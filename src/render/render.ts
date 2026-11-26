@@ -40,6 +40,7 @@ import { ground } from './groundAt';
 /** 特效的錨點（量斜度用）：有 x, y 用它；跟著角色的（f.o）用角色；閃電用起點；都沒有就用主角 */
 const fxX = (f: any) => f.x ?? f.o?.x ?? f.pts?.[0]?.[0] ?? G.me.x, fxY = (f: any) => f.y ?? f.o?.y ?? f.pts?.[0]?.[1] ?? G.me.y;
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
+import { DECO } from '../world/deco';
 
 export const view = { x: 0, y: 0 };                                  // 畫面左上角在世界的哪裡（給 HTML 介面對齊用）
 /* 受傷紅邊／回血綠邊的預繪暗角貼圖（64×36，只畫一次）：避免在手機 Safari 每幀對整張高解析畫布重算 createRadialGradient */
@@ -122,6 +123,7 @@ function renderInner() {
     addLight(L, b.x, b.y - 8, 68 + Math.sin(G.time * 10 + b.x) * 3, 1);
   }
   if (iso.on) flat();
+  if (DECO.draw) DECO.draw(ctx, vis, L, addLight);                     // 外掛的會動的裝飾（一般遊戲是 null；?big 原型才有）
   if (!G.bossDead) for (const fxX of DOOR) {
     const x0 = fxX * TS, y0 = ARENA.y1 * TS;
     if (!vis(x0, y0)) continue;
@@ -331,6 +333,7 @@ function renderInner() {
       lctx.fillStyle = g; lctx.fillRect(x - l.r, y - l.r, l.r * 2, l.r * 2); }
     ctx.drawImage(lightC, 0, 0);
   }
+  if (DECO.screen) DECO.screen(ctx, cx, cy);                           // 外掛的畫面層（雲影、遠方地標的光；?big 原型才有）
   ctx.globalCompositeOperation = 'lighter';
   if (lavaT.length && !iso.on) { ctx.fillStyle = 'rgba(255,110,40,' + (.16 + .05 * Math.sin(G.time * 3)) + ')'; for (let k = 0; k < lavaT.length; k += 2) ctx.fillRect(lavaT[k] * TS - cx, lavaT[k + 1] * TS - cy, TS, TS); }
   const tint = ['', 'rgba(255,140,50,', 'rgba(90,240,220,', 'rgba(170,150,255,', 'rgba(255,215,90,', 'rgba(235,240,255,', 'rgba(110,255,140,'];   // 4 = 金色（金箱）、5 = 白色（霧門）、6 = 綠色（喝藥水）

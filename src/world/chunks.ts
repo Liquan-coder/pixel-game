@@ -7,6 +7,7 @@ import { MH, MW, TS, torches } from './map';
 import { AR, TA } from './gen';
 import { SRAMP, bakeObjectHD, bakeTileHD, tileOpt } from './tileArt';
 import { asn } from '../render/fx';
+import { DECO } from './deco';
 
 export const CH = 16, CPX = CH * TS, chunks = new Map(), CHUNK_MAX = 26;
 export let bakedFrame = -1, bakeCount = 0, mapVer = 0;
@@ -40,6 +41,7 @@ function stepJob(j: Job) {                                                // 做
       const x = (t.x - tx0 * TS) * AR, y = (t.y - ty0 * TS) * AR;
       g.fillStyle = OL; g.fillRect(x - 5, y - 1, 10, 18); g.fillStyle = '#7a5434'; g.fillRect(x - 2, y, 4, 15); g.fillStyle = '#9a7048'; g.fillRect(x - 2, y, 1, 15);
       g.fillStyle = '#4a4858'; g.fillRect(x - 4, y + 10, 8, 3); g.fillStyle = '#7a788a'; g.fillRect(x - 4, y + 10, 8, 1); }
+    if (DECO.bake) DECO.bake(g, tx0, ty0);                              // 外掛的地面裝飾（一般遊戲是 null；?big 原型才有）
     return false; }
   const ty = ty0 + (s - T_STEPS - 1);
   if (ty < MH) for (let tx = Math.max(0, tx0 - 4); tx < Math.min(MW, tx0 + CH + 4); tx++) bakeObjectHD(j.g, tx, ty, (tx - tx0) * TA, (ty - ty0) * TA);

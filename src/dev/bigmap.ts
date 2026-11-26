@@ -12,6 +12,7 @@ import { ARENA, BIG, BRIDGE, CAMPS, CLIFF, GROUND, LAVA, MH, MW, OPEN_REGIONS, P
 import { RBDEF } from '../world/regionBoss';
 import { despeckle, heights, props } from '../world/terrain';
 import { redrawMini } from '../world/minimap';
+import { type Biome, SMOKE, SUB_NAMES, TREE_ADJ, VIGS, carveGorges, carveStreams, initDeco, installDeco, placeVignettes, scatterSub, setLandmarks, subAt } from './bigDeco';
 
 const F = 7 / 3 * (BIG || 1);                                          // 1 格草圖 = F 格地圖
 
@@ -31,6 +32,9 @@ const ell = (x: number, y: number, [cx, cy, rx, ry]: number[]) => Math.hypot((x 
 /* ---------- 地區（草圖座標）。g = 遊戲裡的地區編號（決定地面顏色、植物） ---------- */
 const AREAS = ['外海', '骸骨荒地', '熔岩高地', '鏡湖水網', '起始原野', '南方邊陲岬角', '迷霧森林', '劇毒地脈', '月蝕外域孤島', '霜寒雪原', '王都', '深谷', '星隕內海'];
 const A = Object.fromEntries(AREAS.map((n, i) => [n, i]));
+const BIOME: Biome[] = ['', 'wastes', 'lava', 'green', 'green', 'green', 'forest', 'swamp', 'isle', 'snow', '', '', ''];   // 每一區用哪一套小景點 / 小地形（bigDeco.ts）
+/* 小溪（草圖座標）：橫過起始原野西邊、迷霧森林、劇毒地脈、岬角的路 */
+const STREAMS = [[[128, 150], [124, 172], [118, 192]], [[236, 132], [230, 160], [236, 184]], [[206, 202], [236, 192], [262, 214]], [[126, 206], [150, 214]]];
 const REG = [
   { a: A['骸骨荒地'], g: 2, e: [[62, 62, 62, 46], [28, 28, 40, 30], [96, 38, 30, 20], [50, 102, 44, 24]] },
   { a: A['熔岩高地'], g: 3, e: [[238, 72, 48, 36], [268, 38, 36, 28]] },
@@ -109,6 +113,7 @@ export function genBig(): Uint8Array {
       if (a === A['迷霧森林'] && w > .78) t = WATER; }
     map[i] = t; reg[i] = g; area[i] = a; shade[i] = n4(u * 3, v * 3) > .56 ? 1 : 0;
   }
+  initDeco(area, BIOME, F);
   /* ---- 2. 星災峽谷水道：內海西端 → 鏡湖 ---- */
   stamp([[108, 134], [100, 139], [92, 146], [84, 151], [74, 155]], F * 1.1, i => { if (area[i] !== A['王都']) map[i] = WATER; });
   /* ---- 3. 鏡湖 ↔ 荒地的岩脊：山路（開局能走）、淹水河谷（水） ---- */
@@ -123,10 +128,11 @@ export function genBig(): Uint8Array {
     if (!inF(x, y)) continue; const u = x / F, v = y / F; if (Math.hypot(u - cx, v - cy) < r + (n3(u * 2, v * 2) - .5) * r * .5 && map[I(x, y)] !== WATER) map[I(x, y)] = t; } };
   for (const [x, y, h, w] of [[78, 20, 9, 12], [88, 16, 12, 13], [98, 22, 7, 10], [70, 26, 6, 9], [206, 20, 11, 12], [216, 24, 8, 10], [196, 14, 7, 9], [226, 28, 5, 8], [120, 12, 5, 8], [112, 18, 4, 7]]) blob(x, y - h * .3, w * .32, CLIFF);
   for (const [x, y, r] of [[250, 46, 9], [228, 64, 5], [288, 68, 4], [272, 82, 3]]) { blob(x, y, r * .75, CLIFF); blob(x, y, r * .22, LAVA); }
-  /* ---- 5. 植物 ---- */
+  carveStreams(STREAMS, i => area[i] === A['王都'] || area[i] === A['深谷'] || area[i] === A['外海'] || area[i] === A['星隕內海']);
+  /* ---- 5. 植物（門檻跟著小地形變：花田樹少、雪松林樹多……） ---- */
   const TD: Record<number, number> = { [A['迷霧森林']]: .45, [A['鏡湖水網']]: .74, [A['起始原野']]: .8, [A['南方邊陲岬角']]: .78, [A['霜寒雪原']]: .7, [A['劇毒地脈']]: .6, [A['月蝕外域孤島']]: .55 };
   for (let y = 0; y < WH; y++) for (let x = 0; x < MW; x++) { const i = I(x, y); if (map[i] !== GROUND) continue; const a = area[i], th = TD[a], u = x / F, v = y / F;
-    if (th !== undefined && nT(u, v) * .8 + n5(u, v) * .2 > th && hash(x, y) < .9) map[i] = TREE;
+    if (th !== undefined && nT(u, v) * .8 + n5(u, v) * .2 > th + (TREE_ADJ[BIOME[a]]?.[subAt(x, y)] ?? 0) && hash(x, y) < .9) map[i] = TREE;
     else if ((a === A['骸骨荒地'] || a === A['熔岩高地']) && hash(x, y) < .006) map[i] = ROCK; }
   /* ---- 6. 路、橋（路經過水 / 熔岩 / 深谷就變成橋） ---- */
   const pave = (i: number) => { const t = map[i]; if (t === WATER || t === LAVA || t === CLIFF) map[i] = BRIDGE; else if (t !== RWALL && t !== PILLAR && t !== RFLOOR) map[i] = ROAD; };
@@ -135,6 +141,9 @@ export function genBig(): Uint8Array {
   stamp([[95, 92], [114, 92]], 1.5, pave);                                                         // 馬庫斯的大橋
   stamp([[150, 44], [150, 69]], 1.5, pave);                                                        // 北門 · 高峽巨橋
   stamp([[150, 117], [150, 150]], 1.5, (i, k) => { if (k < .3 || k > .7) pave(i); });               // 斷橋：中間斷掉
+  const nearCamp = (x: number, y: number, r: number) => CAMP_PTS.some(([, , cx, cy]) => Math.hypot(cx * F - x, cy * F - y) < r);
+  const city = (x: number, y: number) => { const a = inF(x, y) ? area[I(x, y)] : 0; return a === A['王都'] || a === A['深谷']; };
+  carveGorges(ROADS, (x, y) => nearCamp(x, y, 16) || city(x, y));          // 路的兩側有一段一段的峽谷
   /* ---- 7. 邊界、營火 ---- */
   for (let y = 0; y < WH; y++) for (let x = 0; x < MW; x++) if ((x < 3 || y < 3 || x >= MW - 3 || y >= WH - 3) && map[I(x, y)] !== WATER) map[I(x, y)] = CLIFF;
   CAMPS.length = 0;
@@ -143,7 +152,14 @@ export function genBig(): Uint8Array {
       if (t !== ROAD && t !== BRIDGE) map[i] = area[i] === A['王都'] ? RFLOOR : GROUND; } }
   despeckle();
   props(mulberry32(4242), (x, y) => CAMPS.some(c => Math.hypot(c.tx - x, c.ty - y) < 7));
+  placeVignettes(ROADS, (x, y) => nearCamp(x, y, 12) || city(x, y));      // 小景點：沿路每 ~25 秒的路一個 + 野外散一些
+  scatterSub();                                                            // 小地形裡的巨菇、晶簇、白骨……
   heights();
+  const P = (x: number, y: number) => ({ x: Math.round(x * F) * TS + 8, y: Math.round(y * F) * TS + 8 });
+  for (const [x, y] of [[250, 40], [228, 60], [288, 66]]) SMOKE.push({ ...P(x, y), big: true });   // 火山的煙
+  const far = (x: number, y: number, col: string, name: string, r: number) => ({ ...P(x, y), col, name, range: r * F * TS });
+  setLandmarks(P(150, 92), [far(150, 92, '#c8a8ff', '觀星塔', 140), far(250, 46, '#ff7a3a', '火山', 90), far(166, 27, '#a8d4f4', '冰封湖', 70), far(268, 242, '#e0e0ff', '月蝕孤島', 70)]);
+  installDeco();
   /* ---- 8. 舊世界的東西搬走：城鎮、地名、區域 Boss、狼王巢穴 ---- */
   TOWNS.length = 0;
   SUBS.length = 0; for (const [name, x, y] of PLACES) SUBS.push({ name, x: Math.round(x * F), y: Math.round(y * F), r: Math.round(6 * F) } as any);
@@ -195,6 +211,7 @@ export async function startBig(startGame: (cont: boolean) => void) {
   box.append(txt, btn); document.body.append(box);
   const s0 = CAMPS[0];
   setInterval(() => { const tx = Math.floor(G.me.x / TS), ty = Math.floor(G.me.y / TS), s = Math.floor((performance.now() - t0) / 1000);
-    const here = inF(tx, ty) ? AREAS[area[I(tx, ty)]] : '';
-    txt.innerHTML = `<b style="color:#c8a8ff">×${BIG}</b> ${MW}×${WH} 格 · 碼錶 <b style="color:#ffe38a;font-size:16px">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b> · ${here} · 離起始營火 <b>${Math.round(Math.hypot(tx - s0.tx, ty - s0.ty))}</b> 格`; }, 200);
+    const a = inF(tx, ty) ? area[I(tx, ty)] : 0, b = BIOME[a], here = (AREAS[a] || '') + (b ? '·' + SUB_NAMES[b][subAt(tx, ty)] : '');
+    const v = VIGS.find(v => Math.abs(v.x - tx) < 9 && Math.abs(v.y - ty) < 7);
+    txt.innerHTML = `<b style="color:#c8a8ff">×${BIG}</b> ${MW}×${WH} 格 · 碼錶 <b style="color:#ffe38a;font-size:16px">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b> · ${here}${v ? ' · <span style="color:#9ad0ff">' + v.name + '</span>' : ''} · 離起始營火 <b>${Math.round(Math.hypot(tx - s0.tx, ty - s0.ty))}</b> 格`; }, 200);
 }
