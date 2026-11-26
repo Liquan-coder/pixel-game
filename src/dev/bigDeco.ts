@@ -14,8 +14,8 @@ export type Biome = 'green' | 'forest' | 'wastes' | 'lava' | 'snow' | 'swamp' | 
 const OL = '#07060b';
 
 /* ---------- 雜訊 / 亂數（不用格子表，地圖多大都可以） ---------- */
-const h32 = (x: number, y: number, s = 0) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 982451653, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-function vnoise(x: number, y: number, cell: number, seed: number) {
+export const h32 = (x: number, y: number, s = 0) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 982451653, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+export function vnoise(x: number, y: number, cell: number, seed: number) {
   const fx = x / cell, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
   const a = h32(ix, iy, seed), b = h32(ix + 1, iy, seed), c = h32(ix, iy + 1, seed), d = h32(ix + 1, iy + 1, seed);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;

@@ -1,7 +1,7 @@
 import { G } from '../core/state';
 import { $, clamp } from '../core/util';
 import { OL } from '../art/sprite';
-import { CAMPS, MH, MW, WH, OPEN_REGIONS, REGIONS, SUBS, TOWNS, TS, discovered, explored } from '../world/map';
+import { BIG, CAMPS, MH, MW, WH, OPEN_REGIONS, REGIONS, SUBS, TOWNS, TS, discovered, explored } from '../world/map';
 import { mctx, miniBase } from '../world/minimap';
 import { merchant } from '../ui/shop';
 import { drawRumors, flags, marks, navT, rumorsOpen } from '../game/quest';
@@ -106,8 +106,8 @@ export function renderBigMap() {
   g.drawImage(miniBase, 0, 0, MW, WH, x0, y0, W, H);   // 地形：自己走過的路 + 星之神像點亮的整塊地區（world/statues.ts）；其他地方一片黑。圖示要親眼看到才畫（world/sight.ts）
   { const [zx, zy] = toScr(OLDZ.x0 - 1, OLDZ.y0 - 1), [zx1, zy1] = toScr(OLDZ.x1 + 1, OLDZ.y1 + 1); g.fillStyle = '#07060b'; g.fillRect(zx, zy, zx1 - zx, zy1 - zy); }   // 以前蓋地城的那塊海上岩石，地圖上不顯示
   const big = mv.z >= 2.2;                                               // 拉近才顯示小地名
-  if (mv.z < 5) for (const k of OPEN_REGIONS) if (flags.has('chart:' + zoneOfReg(k))) { const [x, y] = toScr(REGIONS[k].c[0], REGIONS[k].c[1]); label(REGIONS[k].name, x, y, '#f1e7d0', 16); }   // 地名：那一塊點亮了才寫
-  if (big) for (const s of SUBS) if (discovered.has(s.name)) { const [x, y] = toScr(s.x, s.y); label(s.name, x, y + 18, '#c9bfa8', 11); }
+  if (!BIG && mv.z < 5) for (const k of OPEN_REGIONS) if (flags.has('chart:' + zoneOfReg(k))) { const [x, y] = toScr(REGIONS[k].c[0], REGIONS[k].c[1]); label(REGIONS[k].name, x, y, '#f1e7d0', 16); }   // 地名：那一塊點亮了才寫（?big 原型：地圖上一個地名都不寫，只在走進去時跳一下）
+  if (big && !BIG) for (const s of SUBS) if (discovered.has(s.name)) { const [x, y] = toScr(s.x, s.y); label(s.name, x, y + 18, '#c9bfa8', 11); }
   // 圖示：放大 2 倍的像素圖，中心對準那一格；同時記下位置給「點一下」用
   for (const T of TOWNS) if (saw(townKey(T.id))) icon('town', { kind: 'town', id: T.id, name: T.name, desc: '城鎮 · 有鎮民和鐵匠，可以買賣、強化武器', tx: T.tx, ty: T.ty });
   for (const p of POIS) if (saw(poiKey(p.id))) icon(p.kind, { kind: p.kind, id: p.id, name: p.name, desc: p.desc || (p.kind === 'ruin' ? '遺跡 · 通往地底的入口' : p.kind === 'town' ? '城鎮' : '地標'), tx: p.tx, ty: p.ty });

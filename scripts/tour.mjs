@@ -17,7 +17,7 @@ const { send, onEvent } = await openChrome();                       // scripts/c
 onEvent(m => { if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description); });
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: +w, height: +h, deviceScaleFactor: +dpr, mobile: false });
-await send('Page.navigate', { url: server.resolvedUrls.local[0] }); await wait(2500);
+await send('Page.navigate', { url: server.resolvedUrls.local[0] + (process.env.QS || '') }); await wait(2500);
 const ev = async js => { const r = await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => { const imp = p => import('/src/' + p + '.ts');
   const { G } = await imp('core/state'); if (!G.started) { localStorage.clear(); (await imp('main')).startGame(false); await new Promise(r => setTimeout(r, 300)); }
   ${js} })()` });
