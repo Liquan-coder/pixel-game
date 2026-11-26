@@ -37,6 +37,8 @@ const I = (x: number, y: number) => y * MW + x;
 const inF = (x: number, y: number) => x >= 0 && y >= 0 && x < MW && y < WH;
 const biomeAt = (x: number, y: number): Biome => inF(x, y) ? BIOME[AREA[I(x, y)]] : '';
 export function initDeco(area: Uint8Array, biome: Biome[], f: number) { AREA = area; BIOME = biome; F = f; }
+/** 地點（村子、哨站……，src/dev/bigSites.ts）佔的格子：小景點、雜樹、小地形的東西都不放進來 */
+export const SITE = new Uint8Array(MW * WH);
 
 /* =====================================================================
    圖：在烤區塊的畫布上畫。單位 u = 3 美術像素（= 1 世界像素），黑框 2 美術像素。
@@ -109,12 +111,21 @@ const SP: Record<string, Paint> = {
   pillar: (o) => { const s = o.stone || STONE; shadow(6, 1.5); O(-4, -18, 8, 18, s[2]); R(-4, -19, 3, 1, s[2]); R(1, -18.5, 3, .5, OL); R(-2, -17, .5, 16, s[1]); R(1, -17, .5, 16, s[1]); R(2, -18, 2, 18, s[1]); O(5, -2, 3, 2, s[1]); O(-8, -1.5, 3, 1.5, s[2]); },
   obelisk: (o) => { const c = o.col || '#c8a8ff'; shadow(7, 2); O(-4, -34, 8, 34, '#3a3450'); R(-4, -34, 2, 34, '#4e4668'); Otri(0, -34, 5, 8, '#3a3450'); for (const y of [-29, -23, -17, -11]) R(-1, y, 2, 2, c); },
   tuft: (o) => { const c = o.col || '#4a8a3a'; R(-2, -3, .5, 3, c); R(-1, -4, .5, 4, c); R(0, -3, .5, 3, c); R(1, -2, .5, 2, c); },
+  hay: () => { shadow(9, 2); Odisc(0, -5, 8, 5, '#c8a040'); disc(-2, -7, 5, 3, '#e8c860'); for (const x of [-5, -1, 3]) R(x, -9, .7, 6, '#a88028'); R(-8, -2, 16, 1, '#a88028'); },
+  crops: (o) => { const c = o.c || ['#3a6a2a', '#5a9a3a', '#c8a040']; R(-12, -1, 24, 1, '#5a3a22'); for (let x = -11; x <= 11; x += 2.5) { R(x, -5, .7, 5, c[0]); R(x - 1, -6, 2.5, 2, c[1]); if (o.ripe) R(x - .5, -7, 1.5, 1.2, c[2]); } },
+  scarecrow: () => { shadow(5, 1.5); O(-.7, -24, 1.4, 24, WOOD[1]); O(-9, -19, 18, 1.4, WOOD[1]); O(-4, -18, 8, 9, '#7a5a3a'); R(-4, -18, 8, 1.5, '#9a7a4a'); Odisc(0, -21, 3, 3, '#c8a060'); R(-1.5, -22, 1, 1, OL); R(.5, -22, 1, 1, OL);
+    Otri(0, -23, 4, 10, '#4a3a2a'); R(-9, -19, 3, 3, '#c8a040'); R(6, -19, 3, 3, '#c8a040'); },
+  fence: (o) => { const n = o.n || 3; for (let k = 0; k <= n; k++) O(-n * 4 + k * 8 - .7, -9, 1.6, 9, WOOD[1]); O(-n * 4, -7.5, n * 8, 1.2, WOOD[2]); O(-n * 4, -4, n * 8, 1.2, WOOD[2]); if (o.broken) R(-1, -7.5, 3, 1.2, OL); },
+  letter: () => { shadow(4, 1); Odisc(-3, -1.5, 2, 1.2, STONE[1]); O(-2, -4, 6, 4, '#e8dcc8'); R(-2, -4, 6, .7, '#fff8e8'); R(-1, -2.5, 4, .4, '#8a7a5a'); R(-1, -1.5, 3, .4, '#8a7a5a'); R(3, -4.5, 1, 1, '#c0503a'); },   // 留下的信：石頭壓著的一張紙
+  sack: () => { shadow(5, 1.5); Odisc(0, -4, 4, 4, '#a8946e'); R(-1, -9, 2, 2, '#a8946e'); R(-1.5, -9.5, 3, .7, '#5a4a32'); R(-3, -5, 2, 1, '#c8b088'); },
 };
 const bx0 = (x: number, y: number, fn: () => void) => { const ox = bx, oy = by; bx += x * U; by += y * U; fn(); bx = ox; by = oy; };
 
 /* ---------- 小景點的清單：位置（世界像素，底部中間）+ 哪張圖 ---------- */
 type Dec = { x: number; y: number; k: string; o: any; seed: number };
 const BUCKET = new Map<string, Dec[]>();
+/** 從別的檔案放一張圖（tx / ty 是格子，可以有小數）：bigSites 用 */
+export function putDec(tx: number, ty: number, k: string, o: any = {}) { addDec({ x: tx * TS + 8, y: ty * TS + 12, k, o, seed: Math.floor(h32(Math.round(tx * 10), Math.round(ty * 10), 91) * 1e9) }); }
 const CHUNK = 16 * TS;
 function addDec(d: Dec) { const gx = Math.floor(d.x / CHUNK), gy = Math.floor(d.y / CHUNK);
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = (gx + dx) + ',' + (gy + dy); let a = BUCKET.get(k); if (!a) BUCKET.set(k, a = []); a.push(d); } }
@@ -222,9 +233,9 @@ export function carveGorges(roads: number[][][], avoid: (x: number, y: number) =
 export const VIGS: { x: number; y: number; name: string }[] = [];
 export function placeVignettes(roads: number[][][], avoid: (x: number, y: number) => boolean) {
   const R = rng(2024), idx: Record<string, number> = {};
-  const free = (x: number, y: number) => !avoid(x, y) && !VIGS.some(v => Math.abs(v.x - x) < 26 && Math.abs(v.y - y) < 26);
+  const free = (x: number, y: number) => !avoid(x, y) && !SITE[I(x, y)] && !VIGS.some(v => Math.abs(v.x - x) < 26 && Math.abs(v.y - y) < 26);
   const put = (x: number, y: number) => { const b = biomeAt(x, y), L = RECIPES[b]; if (!L) return false;
-    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) { const t = inF(x + dx, y + dy) ? map[I(x + dx, y + dy)] : -1; if (t === RWALL || t === RFLOOR || t === LAVA) return false; }
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) { const t = inF(x + dx, y + dy) ? map[I(x + dx, y + dy)] : -1; if (t === RWALL || t === RFLOOR || t === LAVA || (t >= 0 && SITE[I(x + dx, y + dy)])) return false; }
     let land = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (inF(x + dx, y + dy) && map[I(x + dx, y + dy)] !== WATER && map[I(x + dx, y + dy)] !== CLIFF) land++; if (land < 60) return false;
     idx[b] = ((idx[b] ?? Math.floor(R() * L.length)) + 1) % L.length; const rc = L[idx[b]];
     for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) { if (dx * dx / 25 + dy * dy / 16 > 1 || !inF(x + dx, y + dy)) continue; const i = I(x + dx, y + dy), t = map[i]; if (t === TREE || t === ROCK) map[i] = GROUND; }
@@ -240,7 +251,7 @@ export function placeVignettes(roads: number[][][], avoid: (x: number, y: number
 /** 小地形裡的「中型」東西（巨菇、晶簇、白骨、焦樹樁、血池……）：會擋路的加碰撞 */
 export function scatterSub() {
   const R = rng(77);
-  for (let y = 6; y < WH - 6; y += 2) for (let x = 6; x < MW - 6; x += 2) { if (map[I(x, y)] !== GROUND) continue; const b = biomeAt(x, y); if (!b) continue; const s = subAt(x, y), h = h32(x, y, 31);
+  for (let y = 6; y < WH - 6; y += 2) for (let x = 6; x < MW - 6; x += 2) { if (map[I(x, y)] !== GROUND || SITE[I(x, y)]) continue; const b = biomeAt(x, y); if (!b) continue; const s = subAt(x, y), h = h32(x, y, 31);
     CUR = { tx: x, ty: y, R };
     if (b === 'forest' && s === 1 && h < .02) { dec(0, 0, 'bigShroom', { cap: R() < .5 ? undefined : ['#2a3a6a', '#3a5a9a', '#6a8ad0'] }); prop(0, -.3, 10); if (R() < .5) glow(1, .5); }
     else if (b === 'forest' && s === 2 && h < .05) { dec(0, 0, 'stump'); prop(0, -.2, 5); if (h < .004) smoke(0, -.3); }

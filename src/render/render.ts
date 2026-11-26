@@ -157,6 +157,7 @@ function renderInner() {
   for (const d of G.drops) if (vis(d.x, d.y)) { list.push({ x:d.x, y:d.y - 1, f:() => drawDrop(d) }); addLight(L, d.x, d.y - 8, 16 + d.item.rarity * 7, 3); }
   for (const c of G.coins) if (vis(c.x, c.y)) list.push({ x:c.x, y:c.y, f:() => drawCoin(c) });
   drawChests(L, vis, addLight, list); drawNPCs(vis, list); drawTablets(vis, list, L, addLight); drawDoors(vis, list, L, addLight); drawPuzzles(vis, list, L, addLight); drawStatues(vis, list, L, addLight); drawAltar(vis, list, L, addLight); drawSecrets(vis, list, L, addLight);
+  if (DECO.sorted) DECO.sorted(vis, list, L, addLight);                // 外掛的、要照 y 排序的東西（?big 原型：風車、瞭望塔、馬車）
   if (merchant && vis(merchant.x, merchant.y, 60)) { list.push({ x:merchant.x, y:merchant.y, f:drawMerchant }); addLight(L, merchant.x - 5, merchant.y - 10, 46 + Math.sin(G.time * 6) * 2, 1); }
   // 殘影：衝刺是紫色剪影（最新的疊白光），翻滾是會跟著轉的縮成一團紫白剪影；3D 模式也送進立體紙片，不會被壓扁在地上
   const drawGhost = (g) => {

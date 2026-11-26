@@ -12,7 +12,8 @@ import { ARENA, BIG, BRIDGE, CAMPS, CLIFF, GROUND, LAVA, MH, MW, OPEN_REGIONS, P
 import { RBDEF } from '../world/regionBoss';
 import { despeckle, heights, props } from '../world/terrain';
 import { redrawMini } from '../world/minimap';
-import { type Biome, SMOKE, SUB_NAMES, TREE_ADJ, VIGS, carveGorges, carveStreams, initDeco, installDeco, placeVignettes, scatterSub, setLandmarks, subAt } from './bigDeco';
+import { buildSites, populateWild, startSites } from './bigSites';
+import { type Biome, SITE, SMOKE, SUB_NAMES, TREE_ADJ, VIGS, carveGorges, carveStreams, initDeco, installDeco, placeVignettes, scatterSub, setLandmarks, subAt } from './bigDeco';
 
 const F = 7 / 3 * (BIG || 1);                                          // 1 格草圖 = F 格地圖
 
@@ -144,6 +145,7 @@ export function genBig(): Uint8Array {
   const nearCamp = (x: number, y: number, r: number) => CAMP_PTS.some(([, , cx, cy]) => Math.hypot(cx * F - x, cy * F - y) < r);
   const city = (x: number, y: number) => { const a = inF(x, y) ? area[I(x, y)] : 0; return a === A['王都'] || a === A['深谷']; };
   carveGorges(ROADS, (x, y) => nearCamp(x, y, 16) || city(x, y));          // 路的兩側有一段一段的峽谷
+  buildSites(F, [150, 179], [150, 160]);                                   // 晨風鎮 + 起始原野的地點（磨坊村、哨站、古哨堡……）
   /* ---- 7. 邊界、營火 ---- */
   for (let y = 0; y < WH; y++) for (let x = 0; x < MW; x++) if ((x < 3 || y < 3 || x >= MW - 3 || y >= WH - 3) && map[I(x, y)] !== WATER) map[I(x, y)] = CLIFF;
   CAMPS.length = 0;
@@ -151,9 +153,10 @@ export function genBig(): Uint8Array {
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { if (dx * dx + dy * dy > 18 || !inF(tx + dx, ty + dy)) continue; const i = I(tx + dx, ty + dy), t = map[i];
       if (t !== ROAD && t !== BRIDGE) map[i] = area[i] === A['王都'] ? RFLOOR : GROUND; } }
   despeckle();
-  props(mulberry32(4242), (x, y) => CAMPS.some(c => Math.hypot(c.tx - x, c.ty - y) < 7));
+  props(mulberry32(4242), (x, y) => SITE[I(x, y)] === 1 || CAMPS.some(c => Math.hypot(c.tx - x, c.ty - y) < 7));
   placeVignettes(ROADS, (x, y) => nearCamp(x, y, 12) || city(x, y));      // 小景點：沿路每 ~25 秒的路一個 + 野外散一些
   scatterSub();                                                            // 小地形裡的巨菇、晶簇、白骨……
+  populateWild(area, [A['起始原野'], A['南方邊陲岬角']]);                  // 野外的怪照邏輯出生（先做起始原野、岬角）
   heights();
   const P = (x: number, y: number) => ({ x: Math.round(x * F) * TS + 8, y: Math.round(y * F) * TS + 8 });
   for (const [x, y] of [[250, 40], [228, 60], [288, 66]]) SMOKE.push({ ...P(x, y), big: true });   // 火山的煙
@@ -203,6 +206,7 @@ export async function startBig(startGame: (cont: boolean) => void) {
   for (const k of OPEN_REGIONS) chartZone(zoneOfReg(k));                 // 大地圖：每一區都算點亮了（地名也會寫出來）
   for (const s of SUBS) discovered.add(s.name);
   for (const c of CAMPS) c.lit = true;
+  await startSites();                                                      // 地點的寶箱、NPC、巡邏、馬車
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(10,8,18,.85);color:#f1e7d0;font:13px/1.4 "PingFang TC",sans-serif;padding:6px 10px;border:1px solid #3b2e66;border-radius:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;align-items:center;max-width:min(96vw,760px);box-sizing:border-box;text-align:center';   // 會換行：窄的視窗 / 手機上按鈕不會被擠出畫面
   const txt = document.createElement('span'), row = document.createElement('div'), btn = document.createElement('button');
