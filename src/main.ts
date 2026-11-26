@@ -7,7 +7,7 @@ import './art/hero';
 import { SPR } from './art/monsters';
 import './art/weapon';
 import { makeGear, makeItem } from './data/items';
-import { ARENA, CAMPS, DOOR, SUBS, discovered, explored, map, reg, spawns } from './world/map';
+import { ARENA, BIG, CAMPS, DOOR, SUBS, discovered, explored, map, reg, spawns } from './world/map';
 import { RBDEF, rbDead, rbs } from './world/regionBoss';
 import './world/bossAI';
 import './world/bossAI3';
@@ -84,7 +84,7 @@ function frame(ts) {
 }
 
 function boot(data) {
-  genWorld(); genChests(reachable); placeTablets(); dressEntrances(CHESTS); setupPuzzles(); placeStatues(); bakeFullMap();   // dressEntrances 要在寶箱之後：只清前院的樹，其他東西的位置不變
+  genWorld(); if (!BIG) { genChests(reachable); placeTablets(); dressEntrances(CHESTS); } setupPuzzles(); if (!BIG) placeStatues(); bakeFullMap();   // ?big = 空白大陸原型：沒有寶箱、石碑、神像   // dressEntrances 要在寶箱之後：只清前院的樹，其他東西的位置不變
   resetPlayers(); placeAtCamp(G.me, 'start'); respawnAll(); resetBoss();
   resize(); window.addEventListener('resize', resize);
   initTitle();                                                          // 標題畫面：三格存檔（ui/title.ts）
@@ -92,7 +92,8 @@ function boot(data) {
   requestAnimationFrame(frame);
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('lab')) import('./dev/lab').then(m => m.startLab(startGame));   // 開發用：?lab = 刻印測試場（不存檔）
   if (import.meta.env.DEV) import('./dev/moveDebug').then(m => m.startMoveDebug());   // 開發用：角色連續移動 3 秒以上，畫面上方顯示是什麼在推她（找「自己一直走」的問題）
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has('test')) import('./dev/test').then(m => m.startTest(startGame));   // 開發用：?test = 地圖全開 + 全部武器（不存檔）
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('test')) import('./dev/test').then(m => m.startTest(startGame));
+  if (BIG) import('./dev/bigmap').then(m => m.startBig(startGame));        // 開發用：?big=1 / 1.5 / 2 = 不對稱大陸的空白原型（量走路要多久）   // 開發用：?test = 地圖全開 + 全部武器（不存檔）
 }
 try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => ({ save: G.started ? serialize() : null, started: G.started, slot })); } catch (e) {}
 /** 小地圖揭開身邊：地城裡只揭開沿著地板走 10 步以內的地方（黑暗迷宮裡 3 步），野外是半徑 12 的圓（world/minimap.ts 的 reveal） */

@@ -1,13 +1,14 @@
 import { G } from '../core/state';
 import { clamp, makeNoise, mulberry32 } from '../core/util';
 import { hash2 } from '../art/monsters';
-import { ARENA, BIGT, BRIDGE, CAMPS, CLIFF, CRATE, DOOR, FOG, GRAVE, GROUND, HOUSE, HOUSES, LAVA, MH, MW, WH, OPEN_REGIONS, PILLAR, PY, REGIONS, TOWNS, RFLOOR, ROAD, ROADS, ROCK, RWALL, STAIRS, SOLID, TREE, TS, WALKABLE, WATER, braziers, glows, map, reg, shade, spawns, torches } from './map';
+import { ARENA, BIG, BIGT, BRIDGE, CAMPS, CLIFF, CRATE, DOOR, FOG, GRAVE, GROUND, HOUSE, HOUSES, LAVA, MH, MW, WH, OPEN_REGIONS, PILLAR, PY, REGIONS, TOWNS, RFLOOR, ROAD, ROADS, ROCK, RWALL, STAIRS, SOLID, TREE, TS, WALKABLE, WATER, braziers, glows, map, reg, shade, spawns, torches } from './map';
 import { RBDEF } from './regionBoss';
-import { addDungeonSpawns, inDZone, stampEntrances } from './dungeons';
+import { OLDZ, addDungeonSpawns, inDZone, stampEntrances } from './dungeons';
 import { registerDungeonBosses } from './dungeonBoss';
 import { buildLandmarks, GLOW_ZONES } from './landmarks';
 import { connectPockets, despeckle, formations, heights, props, unpinch, vegetation } from './terrain';
 import { ELF_ELITES, ELF_SPAWN, buildElfIsland, buildElfLandmarks, elfFormations } from './elfland';
+import { genBig } from '../dev/bigmap';
 export let reachable: Uint8Array = null;                               // 從起點走得到的格子（genWorld 算好）
 
 /* 地圖生成用的小工具（landmarks.ts 也會用） */
@@ -42,6 +43,7 @@ const BARRIERS = [
 ];
 
 export function genWorld() {
+  if (BIG) { Object.assign(OLDZ, { x0: -60, y0: -60, x1: -50, y1: -50 }); reachable = genBig(); return; }   // 開發用：?big= 的空白大陸（src/dev/bigmap.ts）；舊的「海上地城岩石」那塊搬到地圖外
   const R = mulberry32(9137);
   const nA = makeNoise(11, 14), nB = makeNoise(23, 14), nC = makeNoise(37, 5), nD = makeNoise(51, 9), nE = makeNoise(77, 7);
   /* ---- 地區：好幾個中心點 + 雜訊扭曲 → 邊界彎彎曲曲 ---- */
