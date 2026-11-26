@@ -204,15 +204,16 @@ export async function startBig(startGame: (cont: boolean) => void) {
   for (const s of SUBS) discovered.add(s.name);
   for (const c of CAMPS) c.lit = true;
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(10,8,18,.85);color:#f1e7d0;font:13px/1.4 "PingFang TC",sans-serif;padding:6px 12px;border:1px solid #3b2e66;border-radius:6px;display:flex;gap:12px;align-items:center;white-space:nowrap';
-  const txt = document.createElement('span'), btn = document.createElement('button');
+  box.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(10,8,18,.85);color:#f1e7d0;font:13px/1.4 "PingFang TC",sans-serif;padding:6px 10px;border:1px solid #3b2e66;border-radius:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;align-items:center;max-width:min(96vw,760px);box-sizing:border-box;text-align:center';   // 會換行：窄的視窗 / 手機上按鈕不會被擠出畫面
+  const txt = document.createElement('span'), row = document.createElement('div'), btn = document.createElement('button');
   btn.textContent = '碼錶歸零'; btn.style.cssText = 'font:inherit;background:#3b2e66;color:#fff0a8;border:0;border-radius:4px;padding:3px 10px;cursor:pointer';
   let t0 = performance.now(); btn.onclick = () => { t0 = performance.now(); };
-  const nxt = document.createElement('button'); nxt.textContent = '下一個景點 (N)'; nxt.style.cssText = btn.style.cssText;
+  const nxt = document.createElement('button'); nxt.textContent = '下一個景點 (N)'; nxt.style.cssText = btn.style.cssText.replace('#3b2e66', '#6a4ad0');
   let vi = -1; const jump = () => { if (!VIGS.length) return; vi = (vi + 1) % VIGS.length; const v = VIGS[vi];   // 檢查用：傳送到下一個小景點的南邊一點
     G.me.x = v.x * TS + 8; G.me.y = (v.y + 3) * TS + 8; nxt.textContent = `${v.name}（${vi + 1}/${VIGS.length}）→ 下一個 (N)`; };
   nxt.onclick = jump; window.addEventListener('keydown', e => { if (e.key === 'n' || e.key === 'N') jump(); });
-  box.append(txt, btn, nxt); document.body.append(box);
+  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center'; row.append(nxt, btn);
+  box.append(txt, row); document.body.append(box);
   const s0 = CAMPS[0];
   setInterval(() => { const tx = Math.floor(G.me.x / TS), ty = Math.floor(G.me.y / TS), s = Math.floor((performance.now() - t0) / 1000);
     const a = inF(tx, ty) ? area[I(tx, ty)] : 0, b = BIOME[a], here = (AREAS[a] || '') + (b ? '·' + SUB_NAMES[b][subAt(tx, ty)] : '');
