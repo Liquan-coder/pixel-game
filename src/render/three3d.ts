@@ -119,7 +119,6 @@ const roofMatCache = new Map<string, THREE.MeshLambertMaterial>();
 const houseFrontMatCache = new Map<HTMLCanvasElement, THREE.MeshLambertMaterial>();
 const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd678 });
 const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x723e32 });
-const chimneyTopMat = new THREE.MeshLambertMaterial({ color: 0x2a2430 });
 
 function houseFrontMat(c: HTMLCanvasElement) {
   let m = houseFrontMatCache.get(c);
@@ -231,6 +230,29 @@ function makeHippedRoof(lW: number, lD: number, y0: number, y1: number, ovh: num
   g.setIndex(I);
   return g;
 }
+/** 把同材質的多個小幾何體合併成 1 個（減少城鎮房子 draw call，並釋放暫存幾何體） */
+function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let vTot = 0, iTot = 0;
+  for (const g of geos) { vTot += g.attributes.position.count; iTot += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(vTot * 3), nrm = new Float32Array(vTot * 3), uv = new Float32Array(vTot * 2);
+  const idx = vTot > 65535 ? new Uint32Array(iTot) : new Uint16Array(iTot);
+  let vo = 0, io = 0;
+  for (const g of geos) {
+    const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, vc = p.count;
+    pos.set(p.array as Float32Array, vo * 3);
+    if (n) nrm.set(n.array as Float32Array, vo * 3);
+    if (u) uv.set(u.array as Float32Array, vo * 2);
+    if (g.index) { const ia = g.index.array; for (let k = 0; k < ia.length; k++) idx[io++] = ia[k] + vo; }
+    else { for (let k = 0; k < vc; k++) idx[io++] = vo + k; }
+    vo += vc; g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
 function buildHouse3D(idx: number): THREE.Group {
   const h = HOUSES[idx], grp = new THREE.Group();
   const art = houseArt(h), frontMat = houseFrontMat(art);
@@ -248,21 +270,20 @@ function buildHouse3D(idx: number): THREE.Group {
   // 房子的貼圖下半是牆面（eave..H），屋頂與山牆改用專屬乾淨瓦片與閣樓山牆貼圖
   const Hpx = art.height, Wpx = art.width, eavePx = Math.round(Hpx * .5), eaveV = 1 - eavePx / Hpx;
   const wlU = 7 / Wpx, wrU = (Wpx - 7) / Wpx;
-  // 四面實心牆
-  const fWall = new THREE.Mesh(makeBoxFace(lW, wallH, wlU, 0, wrU, eaveV), frontMat);
-  fWall.position.set(0, wallH / 2, lD / 2); fWall.castShadow = fWall.receiveShadow = true; grp.add(fWall);
-  const bWall = new THREE.Mesh(new THREE.PlaneGeometry(lW, wallH), sideMat);
-  bWall.rotation.y = Math.PI; bWall.position.set(0, wallH / 2, -lD / 2); bWall.castShadow = bWall.receiveShadow = true; grp.add(bWall);
-  const eWall = new THREE.Mesh(new THREE.PlaneGeometry(lD, wallH), sideMat);
-  eWall.rotation.y = Math.PI / 2; eWall.position.set(lW / 2, wallH / 2, 0); eWall.castShadow = eWall.receiveShadow = true; grp.add(eWall);
-  const wWall = new THREE.Mesh(new THREE.PlaneGeometry(lD, wallH), sideMat);
-  wWall.rotation.y = -Math.PI / 2; wWall.position.set(-lW / 2, wallH / 2, 0); wWall.castShadow = wWall.receiveShadow = true; grp.add(wWall);
+  // 1. 正面牆（1 draw call）
+  const fGeo = makeBoxFace(lW, wallH, wlU, 0, wrU, eaveV); fGeo.translate(0, wallH / 2, lD / 2);
+  const fWall = new THREE.Mesh(fGeo, frontMat); fWall.castShadow = fWall.receiveShadow = true; grp.add(fWall);
+  // 2. 其餘三面牆合併成 1 個 Mesh（原本 3 個 → 1 個）
+  const bGeo = new THREE.PlaneGeometry(lW, wallH); bGeo.rotateY(Math.PI); bGeo.translate(0, wallH / 2, -lD / 2);
+  const eGeo = new THREE.PlaneGeometry(lD, wallH); eGeo.rotateY(Math.PI / 2); eGeo.translate(lW / 2, wallH / 2, 0);
+  const wGeo = new THREE.PlaneGeometry(lD, wallH); wGeo.rotateY(-Math.PI / 2); wGeo.translate(-lW / 2, wallH / 2, 0);
+  const sideWalls = new THREE.Mesh(mergeGeos([bGeo, eGeo, wGeo]), sideMat);
+  sideWalls.castShadow = sideWalls.receiveShadow = true; grp.add(sideWalls);
+  // 3. 屋頂合併成 1 個 Mesh（雙坡頂原本 2 個 → 1 個）
   if (hipped) {
-    // 四坡頂（四角斜收，輪廓更圓潤多變）
     const hRoof = new THREE.Mesh(makeHippedRoof(lW, lD, wallH - .08, ridgeH, ovh), rMat);
     hRoof.castShadow = hRoof.receiveShadow = true; grp.add(hRoof);
   } else {
-    // 傳統雙坡頂＋兩側山牆三角形（閣樓小圓窗）
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.Float32BufferAttribute([
       lW / 2, wallH, lD / 2,  lW / 2, wallH, -lD / 2,  lW / 2, ridgeH, 0,
@@ -270,28 +291,26 @@ function buildHouse3D(idx: number): THREE.Group {
     ], 3));
     tri.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0], 3));
     tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, .5, 1, 0, 0, 1, 0, .5, 1], 2));
-    const gable = new THREE.Mesh(tri, gMat); gable.castShadow = gable.receiveShadow = true; grp.add(gable);
+    const gable = new THREE.Mesh(tri, gMat); gable.receiveShadow = true; grp.add(gable);   // 屋頂已投影，山牆不用重複算陰影
     const rW = lW + ovh * 2, halfD = lD / 2 + ovh, rH = ridgeH - wallH + .08;
     const slopeLen = Math.hypot(halfD, rH), slopeAng = Math.atan2(rH, halfD);
-    const roofGeo = makeBoxFace(rW, slopeLen, 0, 0, Math.max(1, Math.round(rW / 2)), 1);
-    const sRoof = new THREE.Mesh(roofGeo, rMat);
-    sRoof.rotation.x = -(Math.PI / 2 - slopeAng);
-    sRoof.position.set(0, wallH - .08 + rH / 2, halfD / 2); sRoof.castShadow = sRoof.receiveShadow = true; grp.add(sRoof);
-    const nRoof = new THREE.Mesh(roofGeo, rMat);
-    nRoof.rotation.set(-(Math.PI / 2 - slopeAng), Math.PI, 0, 'YXZ');
-    nRoof.position.set(0, wallH - .08 + rH / 2, -halfD / 2); nRoof.castShadow = nRoof.receiveShadow = true; grp.add(nRoof);
+    const sGeo = makeBoxFace(rW, slopeLen, 0, 0, Math.max(1, Math.round(rW / 2)), 1);
+    sGeo.rotateX(-(Math.PI / 2 - slopeAng)); sGeo.translate(0, wallH - .08 + rH / 2, halfD / 2);
+    const nGeo = makeBoxFace(rW, slopeLen, 0, 0, Math.max(1, Math.round(rW / 2)), 1);
+    nGeo.rotateX(-(Math.PI / 2 - slopeAng)); nGeo.rotateY(Math.PI); nGeo.translate(0, wallH - .08 + rH / 2, -halfD / 2);
+    const roofM = new THREE.Mesh(mergeGeos([sGeo, nGeo]), rMat);
+    roofM.castShadow = roofM.receiveShadow = true; grp.add(roofM);
   }
-  // 磚頭煙囪（左右位置微變）
+  // 4. 磚頭煙囪（1 個 Mesh，不重複開陰影）
   const chSide = (idx & 1) ? .24 : -.24;
-  const ch = new THREE.Mesh(new THREE.BoxGeometry(.42, .95, .42), chimneyMat);
-  ch.position.set(lW * chSide, ridgeH + .12, -lD * .12); ch.castShadow = ch.receiveShadow = true; grp.add(ch);
-  const chTop = new THREE.Mesh(new THREE.BoxGeometry(.5, .12, .5), chimneyTopMat);
-  chTop.position.set(lW * chSide, ridgeH + .62, -lD * .12); grp.add(chTop);
-  // 可見側面的暖黃發光窗片（朝南時看得到 +X 側面；朝東旋轉 90° 時看得到 -X 側面）
+  const chGeo = new THREE.BoxGeometry(.42, .95, .42); chGeo.translate(lW * chSide, ridgeH + .12, -lD * .12);
+  const ch = new THREE.Mesh(chGeo, chimneyMat); ch.receiveShadow = true; grp.add(ch);
+  // 5. 所有發光窗片（側面 + 正面全部合併成 1 個 Mesh，原本 3~4 個 → 1 個）
+  const winGeos: THREE.BufferGeometry[] = [];
   const swSign = faceEast ? -1 : 1;
-  const ew = new THREE.Mesh(new THREE.PlaneGeometry(lD * (12 / 48), wallH * (12 / 48)), winGlowMat);
-  ew.rotation.y = swSign * Math.PI / 2; ew.position.set(swSign * (lW / 2 + .012), wallH * (1 - 21 / 48), 0); grp.add(ew);
-  // 正面發光窗片（照 tileArt.ts 完全相同的窗戶座標精確對齊）
+  const ewGeo = new THREE.PlaneGeometry(lD * (12 / 48), wallH * (12 / 48));
+  ewGeo.rotateY(swSign * Math.PI / 2); ewGeo.translate(swSign * (lW / 2 + .012), wallH * (1 - 21 / 48), 0);
+  winGeos.push(ewGeo);
   const dcx = h.w >= 5 ? Math.round(Wpx * .6) : Math.round(Wpx / 2), big = h.w >= 4;
   const wins = big ? [dcx - 46, dcx + 46].concat(h.w >= 5 ? [dcx - 92] : []) : [dcx - 40, dcx + 40];
   const wallPxW = Wpx - 14, wallPxH = Hpx - eavePx, winYc = 16 + 7.5;
@@ -299,9 +318,10 @@ function buildHouse3D(idx: number): THREE.Group {
     if (h.smith && wcx > dcx) continue;
     if (wcx - 8 < 17 || wcx + 8 > Wpx - 17) continue;
     const fx = ((wcx - 7) / wallPxW - .5) * lW, fy = (1 - winYc / wallPxH) * wallH;
-    const fw = new THREE.Mesh(new THREE.PlaneGeometry(14 / wallPxW * lW, 15 / wallPxH * wallH), winGlowMat);
-    fw.position.set(fx, fy, lD / 2 + .012); grp.add(fw);
+    const fwGeo = new THREE.PlaneGeometry(14 / wallPxW * lW, 15 / wallPxH * wallH);
+    fwGeo.translate(fx, fy, lD / 2 + .012); winGeos.push(fwGeo);
   }
+  grp.add(new THREE.Mesh(mergeGeos(winGeos), winGlowMat));
   if (faceEast) grp.rotation.y = Math.PI / 2;
   grp.position.set(cx, 0, cz);
   scene.add(grp); houseMeshes.set(idx, grp);
@@ -484,13 +504,29 @@ function getBatch(tex: THREE.Texture, add: boolean): Batch {
   map.set(tex, B); return B;
 }
 const WHITE_COL = [1, 1, 1, 1];
+/* 追蹤畫布變換有沒有被改過：大多數 fillRect / drawImage（血條、圖示、小怪、火苗）都沒旋轉縮放，直接跳過 ctx.getTransform() 省掉大量 DOMMatrix 分配 */
+const ctxP = CanvasRenderingContext2D.prototype;
+let tMod = false; const tStack: boolean[] = [];
+function shimSave() { tStack.push(tMod); ctxP.save.call(ctx); }
+function shimRestore() { tMod = tStack.pop() ?? false; ctxP.restore.call(ctx); }
+function shimTranslate(x: number, y: number) { tMod = true; ctxP.translate.call(ctx, x, y); }
+function shimRotate(a: number) { tMod = true; ctxP.rotate.call(ctx, a); }
+function shimScale(x: number, y: number) { tMod = true; ctxP.scale.call(ctx, x, y); }
+function shimTransform(a: number, b: number, c: number, d: number, e: number, f: number) { tMod = true; ctxP.transform.call(ctx, a, b, c, d, e, f); }
+function shimSetTransform(...a: any[]) { tMod = true; (ctxP.setTransform as any).apply(ctx, a); }
+
 /** 一個四邊形：四個角是「這次 drawImage / fillRect 在 2D 畫布上的位置」，換成 3D 裡角色紙片上的位置 */
 function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, col: number[]) {
-  const m = ctx.getTransform(), add = ctx.globalCompositeOperation === 'lighter';
+  const add = ctx.globalCompositeOperation === 'lighter';
   const B = getBatch(tex, add), z = cur.q++ * .002;                       // 後畫的稍微往鏡頭靠（每個角色從 0 開始算，避免角色一多往前凸穿牆）
-  const invF = 1 / F;
-  const sx0 = (m.a * dx + m.c * dy + m.e) * invF - cur.ox, sy0 = (m.b * dx + m.d * dy + m.f) * invF - cur.oy;
-  const dwx = m.a * w * invF, dwy = m.b * w * invF, dhx = m.c * h * invF, dhy = m.d * h * invF;
+  let sx0: number, sy0: number, dwx: number, dwy: number, dhx: number, dhy: number;
+  if (!tMod) {                                                            // 快路徑：未旋轉／縮放，零 DOMMatrix 分配
+    sx0 = dx - cur.x; sy0 = dy - cur.y; dwx = w; dwy = 0; dhx = 0; dhy = h;
+  } else {
+    const m = ctx.getTransform(), invF = 1 / F;
+    sx0 = (m.a * dx + m.c * dy + m.e) * invF - cur.ox; sy0 = (m.b * dx + m.d * dy + m.f) * invF - cur.oy;
+    dwx = m.a * w * invF; dwy = m.b * w * invF; dhx = m.c * h * invF; dhy = m.d * h * invF;
+  }
   const fx = cur.foot.x + CB.x * z, fy = cur.foot.y + CB.y * z, fz = cur.foot.z + CB.z * z;
   const rx = CR.x * U, ry = CR.y * U, rz = CR.z * U, ux = -CU.x * U, uy = -CU.y * U, uz = -CU.z * U;
   const sx1 = sx0 + dwx, sy1 = sy0 + dwy, sx2 = sx1 + dhx, sy2 = sy1 + dhy, sx3 = sx0 + dhx, sy3 = sy0 + dhy;
@@ -506,7 +542,7 @@ function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: numbe
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
   B.n++;
 }
-const realFill = (x: number, y: number, w: number, h: number) => CanvasRenderingContext2D.prototype.fillRect.call(ctx, x, y, w, h);   // 原本的 fillRect（攔截時蓋在 ctx 自己身上，原本的還在 prototype）
+const realFill = (x: number, y: number, w: number, h: number) => ctxP.fillRect.call(ctx, x, y, w, h);   // 原本的 fillRect（攔截時蓋在 ctx 自己身上，原本的還在 prototype）
 function shimDraw(img: any, ...a: number[]) {
   const W = img.width, H = img.height; if (!W || !H) return;
   let sx = 0, sy = 0, sw = W, sh = H, dx: number, dy: number, dw: number, dh: number;
@@ -525,13 +561,17 @@ export function captureEnts(items: any[]) {
   if (!ready) init();
   const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0;
   items.sort((a, b) => (a.x + a.y) - (b.x + b.y));                         // 照 45° 鏡頭的前後順序排（x + y 越大越靠近鏡頭）
-  ctx.save();
-  (ctx as any).drawImage = shimDraw; (ctx as any).fillRect = shimFill;
+  ctxP.save.call(ctx);
+  const cAny = ctx as any;
+  cAny.drawImage = shimDraw; cAny.fillRect = shimFill;
+  cAny.save = shimSave; cAny.restore = shimRestore; cAny.translate = shimTranslate;
+  cAny.rotate = shimRotate; cAny.scale = shimScale; cAny.transform = shimTransform; cAny.setTransform = shimSetTransform;
   try {
     for (const it of items) {
       cur.x = it.x; cur.y = it.y; cur.ox = ovX(it.x, it.y); cur.oy = ovY(it.x, it.y); cur.q = 0;
       snapV(cur.foot.set(it.x * U, 0, it.y * U).addScaledVector(CB, 1.2));   // 往鏡頭推一點：頭不會插進後面的牆
-      ctx.setTransform(F, 0, 0, F, Math.round(F * (cur.ox - it.x)), Math.round(F * (cur.oy - it.y)));
+      ctxP.setTransform.call(ctx, F, 0, 0, F, Math.round(F * (cur.ox - it.x)), Math.round(F * (cur.oy - it.y)));
+      tMod = false; tStack.length = 0;
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       const o = it.o, f0 = o?.face, fl0 = o?.flip;
       if (o) {                                                            // 面向、左右翻面換成「畫面上的方向」（照 3D 鏡頭實際角度）
@@ -542,7 +582,12 @@ export function captureEnts(items: any[]) {
       try { it.f(); } finally { if (o) { o.face = f0; o.flip = fl0; } }
       entCount++;
     }
-  } finally { delete (ctx as any).drawImage; delete (ctx as any).fillRect; ctx.restore(); }   // 拿掉攔截 → 回到 prototype 上原本的方法
+  } finally {
+    delete cAny.drawImage; delete cAny.fillRect;
+    delete cAny.save; delete cAny.restore; delete cAny.translate;
+    delete cAny.rotate; delete cAny.scale; delete cAny.transform; delete cAny.setTransform;
+    ctxP.restore.call(ctx);
+  }
   perf.f.cap = performance.now() - t0; perf.cap += (perf.f.cap - perf.cap) * .05; perf.ents = entCount;
 }
 /* 每個 pool 格子複用同一組頂點緩衝（不夠大才 2 倍擴充），法線固定面向鏡頭，不用每幀 new BufferAttribute 或重算法線 */
@@ -627,22 +672,39 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   for (let gy = gy0 - 3; gy <= gy0 + 3; gy++) for (let gx = gx0 - 3; gx <= gx0 + 3; gx++) if (gx >= 0 && gy >= 0 && gx * CH < MW && gy * CH < MH) want.push([gx, gy]);
   const pcx = me.x / (CH * TS) - .5, pcy = me.y / (CH * TS) - .5; want.sort((a, b) => Math.hypot(a[0] - pcx, a[1] - pcy) - Math.hypot(b[0] - pcx, b[1] - pcy));
   const nearMissing = want.slice(0, 9).some(([x, y]) => !groundReady(x, y));
-  groundBake(want, nearMissing ? 12 : 4);                                // 身邊缺地面：多花一點時間補；不缺：每幀 4ms 慢慢預先烤
-  for (const [gx, gy] of want) if (Math.abs(gx - gx0) <= 2 && Math.abs(gy - gy0) <= 2) { const m = terrainChunk(gx, gy); if (m) m.visible = true; }
-  if (terr.size > 60) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 40) break; }
-  // 實心 3D 房子（只在附近顯示）
-  const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
-  for (let k = 0; k < HOUSES.length; k++) {
-    const h = HOUSES[k], show = Math.abs(h.tx + h.w / 2 - ptx) < 28 && Math.abs(h.ty + h.h / 2 - pty) < 28;
-    const m = houseMeshes.get(k);
-    if (show) { (m || buildHouse3D(k)).visible = true; } else if (m) m.visible = false;
+  groundBake(want, nearMissing ? 5 : 2.5);                               // 嚴格限時烘焙：連滾衝圖也不會在單幀吃掉十幾毫秒
+  let newTerr = 0;
+  for (const [gx, gy] of want) if (Math.abs(gx - gx0) <= 2 && Math.abs(gy - gy0) <= 2) {
+    const key = gy * 1000 + gx;
+    let m = terr.get(key);
+    if (!m) { if (newTerr >= 1) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }   // 每幀最多上傳 1 塊新地形網格＋貼圖（避免同幀塞 2–4 塊 2.36MB 貼圖掉幀）
+    if (m) { m.visible = true; m.castShadow = Math.abs(gx - gx0) <= 1 && Math.abs(gy - gy0) <= 1; }   // 只有中心 3×3 塊進陰影通道，外圈免算陰影
   }
-  // 高聳 3D 遠景地標（附近才顯示，風車葉片緩慢旋轉）
+  if (terr.size > 60) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 40) break; }
+  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切（只畫真正在畫面內的房子）
+  const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
+  let buildIdx = -1, buildBest = 1e9;
+  for (let k = 0; k < HOUSES.length; k++) {
+    const h = HOUSES[k], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
+    const near = Math.abs(dx) < 28 && Math.abs(dy) < 28;
+    const visH = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+    const m = houseMeshes.get(k);
+    if (m) m.visible = visH;
+    else if (near) { const d2 = dx * dx + dy * dy; if (d2 < buildBest) { buildBest = d2; buildIdx = k; } }
+  }
+  if (buildIdx >= 0) {
+    const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
+    buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+  }
+  // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
+  let newLm = 0;
   for (const sp of LANDMARK_SPECS) {
-    const show = Math.abs(sp.tx - ptx) < 40 && Math.abs(sp.ty - pty) < 40;
+    const dx = sp.tx - ptx, dy = sp.ty - pty;
+    const show = Math.abs(dx - dy) < 34 && Math.abs(dx + dy) < 30;
     const e = landmarkMeshes.get(sp.id);
     if (show) {
-      const lm = e || buildLandmark(sp);
+      let lm = e;
+      if (!lm) { if (newLm >= 1) continue; lm = buildLandmark(sp); newLm++; }
       lm.g.visible = true;
       if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
     } else if (e) e.g.visible = false;
@@ -651,6 +713,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const R = 21;
   for (const g of groups.values()) g.length = 0;
   for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
+    const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > 25 || Math.abs(dx + dy) > 23) continue;
     if (map[y * MW + x] === HOUSE) continue;
     const k = objectKey(x, y); if (!k) continue;
     objBill(x, y, k); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);

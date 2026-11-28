@@ -152,24 +152,30 @@ function edgeMir(pl: Player, msw, dir) {
 /* 六格無縫前滾翻：0~3 在翻滾移動期間播放（前傾起滾 → 壓肩下滾 → 倒立背滾 → 甩腳翻正），4~5 在站穩硬直期間起身（隨負重同步快慢） */
 export const rollFrameIdx = (q: number) => q < .2 ? 0 : q < .45 ? 1 : q < .75 ? 2 : 3;
 export const rollLift = (q: number) => q >= .45 && q < .75 ? Math.sin((q - .45) / .3 * Math.PI) * 1.3 : q >= .75 ? Math.sin((q - .75) / .25 * Math.PI) * 1.6 : 0;
-/* 漸粗收尖的風弧（可選外緣亮芯）：只用來畫局部風切與落地氣流，不把角色包成圓球 */
+/* 漸粗收尖的風弧（可選外緣亮芯）：分成 3 段透明度用 beginPath+rect 一次填完，避免每幀呼叫上百次 fillRect 造成翻滾掉幀 */
 function swirlArc(cx: number, cy: number, r0: number, r1: number, sy: number, a0: number, len: number, col: string, alpha: number, wMax = 3, hi?: string) {
-  const a1 = ctx.globalAlpha, rAvg = (r0 + r1) / 2, n = Math.max(6, Math.ceil(rAvg * Math.abs(len) / (HK * 1.1)));
+  const a1 = ctx.globalAlpha, rAvg = (r0 + r1) / 2, n = Math.max(6, Math.ceil(rAvg * Math.abs(len) / (HK * 1.25)));
   ctx.fillStyle = col;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, a = a0 + len * t, r = r0 + (r1 - r0) * t;
-    const w = Math.max(1, Math.round(wMax * Math.sin(Math.pow(t, .72) * Math.PI * .92)));
-    const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r * sy, sz = w * HK;
-    ctx.globalAlpha = a1 * alpha * (.15 + .85 * Math.pow(t, .7));
-    ctx.fillRect(snapF(px - sz / 2), snapF(py - sz / 2), sz, sz);
+  const bands: [number, number, number][] = [[0, Math.floor(n * .34), .32], [Math.floor(n * .34), Math.floor(n * .7), .68], [Math.floor(n * .7), n + 1, 1]];
+  for (const [s, e, al] of bands) {
+    ctx.globalAlpha = a1 * alpha * al;
+    ctx.beginPath();
+    for (let i = s; i < e; i++) {
+      const t = i / n, a = a0 + len * t, r = r0 + (r1 - r0) * t;
+      const w = Math.max(1, Math.round(wMax * Math.sin(Math.pow(t, .72) * Math.PI * .92)));
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r * sy, sz = w * HK;
+      ctx.rect(snapF(px - sz / 2), snapF(py - sz / 2), sz, sz);
+    }
+    ctx.fill();
   }
   if (hi) {
-    ctx.fillStyle = hi;
+    ctx.fillStyle = hi; ctx.globalAlpha = a1 * alpha * .75;
+    ctx.beginPath();
     for (let i = Math.floor(n * .48); i <= n; i++) {
       const t = i / n, a = a0 + len * t, r = r0 + (r1 - r0) * t + HK * .4;
-      ctx.globalAlpha = a1 * alpha * ((t - .48) / .52);
-      ctx.fillRect(snapF(cx + Math.cos(a) * r - HK / 2), snapF(cy + Math.sin(a) * r * sy - HK / 2), HK, HK);
+      ctx.rect(snapF(cx + Math.cos(a) * r - HK / 2), snapF(cy + Math.sin(a) * r * sy - HK / 2), HK, HK);
     }
+    ctx.fill();
   }
   ctx.globalAlpha = a1;
 }
