@@ -447,7 +447,8 @@ function hdHouse(wT, hT, roof, snow, smith) {
   });
 }
 const HOUSE_ART = new Map();
-function houseArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_ART.has(k)) HOUSE_ART.set(k, hdHouse(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_ART.get(k); }
+export const HOUSE_ROOFS = ROOFS;
+export function houseArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_ART.has(k)) HOUSE_ART.set(k, hdHouse(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_ART.get(k); }
 const SCN = {
   trees: [[hdTreeRound(1, SRAMP.leaf, SRAMP.bark), hdTreeRound(2, SRAMP.leaf, SRAMP.bark), hdTreeRound(3, SRAMP.leaf, SRAMP.bark)],
     [hdPine(4), hdPine(5), hdPine(6)], [hdDead(7, SRAMP.dead), hdDead(8, SRAMP.dead)], [hdSpike(9), hdSpike(10)], [hdDead(11, SRAMP.obs), hdTreeRound(12, SRAMP.leafD, SRAMP.bark)],

@@ -1,23 +1,25 @@
 /* three.js 模式（網址加 ?three，或 ?lab 的「3D」按鈕）：遊戲邏輯完全不動，只換掉畫面。
    - 地形：每 16×16 格一塊網格，懸崖 / 牆往上長、水往下凹，頂面貼原本的地形圖（world/chunks.ts 的 groundChunk）
-   - 樹、石頭、房子：原本的圖做成面向鏡頭的紙片（billboard），同一張圖共用貼圖
-   - 角色、怪、掉落物：照原本的畫法畫到 2D 畫布的角落 → 複製成牠自己的貼圖 → 紙片（每一幀更新）
-   - 預警圈、刀光、子彈、粒子、傷害數字：照原本的畫法畫在 2D 畫布上（俯視），整張貼在地面上
-   - 光：太陽（有影子）+ 天空光，營火 / 火把 / 子彈的光變成點光源；霧和天色照地區
+   - 房子：實心 3D 牆面＋斜屋頂＋煙囪＋發光窗戶（延用 tileArt.ts 的 houseArt 貼圖，不是扁紙片）
+   - 樹、石頭、大樹：原本的圖做成面向鏡頭的紙片（InstancedMesh 合批）；草地加上會隨風和踩踏晃動的 3D 小草
+   - 遠景地標：在關鍵地點放高聳 3D 結構（巨劍碑、古橋拱門、風車塔、斷塔、方尖碑、巨獸肋骨），打破審美疲勞
+   - 角色、怪、營火、火把、殘影：攔截原本的 drawImage / fillRect，每張原圖只上傳一次，每幀只送頂點
+   - 鏡頭：純正交 45°、俯角 50°，基準稍微拉近（0.88）＋移動／攻擊前瞻偏移＋依場景自動縮放（營火/城鎮拉近、Boss/懸崖拉遠）
+   - 光影：依 9 個地區做強烈冷暖分區與霧氣，營火與火把在暗區會跳動發光
    單位：1 格 = 1 單位（= 16 世界像素）。世界 (x, y) → 3D (x/16, 高度, y/16)，y 往南 = +Z */
 import * as THREE from 'three';
 import { F, LH, LW, cv, ctx } from '../core/canvas';
 import { G } from '../core/state';
-import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, RWALL, TS, WATER, hgt, map } from '../world/map';
+import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
-import { bakeObjectHD, objectKey } from '../world/tileArt';
+import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, groundBake, groundReady } from '../world/chunks';
 import { perf, three } from './isoState';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
-const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡頭：斜 45°、往下看 50°
+const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡頭：純正交斜 45°、往下看 50°
 /* 像素感：3D 用低解析度畫（1 個畫面像素 = 1 個美術像素 = 1/3 世界像素），再用 CSS 放大成方塊；
-   鏡頭是正交的（沒有透視，遠近一樣大），而且鏡頭和紙片的位置都對齊到像素格子 → 走路時畫面不會閃 */
+   維持 1:1 正交比例並對齊像素格子：走路不會閃、也不會有非整數縮放造成的像素噪點或切換抖動 */
 const RS = 3, RP = U / RS;                                             // RS = 1 世界像素畫成幾個畫面像素；RP = 1 畫面像素是幾個 3D 單位
 const CR = new THREE.Vector3(), CU = new THREE.Vector3(), CB = new THREE.Vector3();   // 鏡頭的右、上、後方向
 function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / RP) * RP, u = Math.round(v.dot(CU) / RP) * RP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
@@ -25,6 +27,25 @@ let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCa
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
 let ready = false;
+
+/* 各地區強烈的 3D 光影與霧氣分區（切換地區時平滑過渡） */
+type BiomeLight = { sunCol: number; sunInt: number; sunOff: [number, number, number]; skyCol: number; gndCol: number; hemiInt: number; fogCol: number; fogN: number; fogF: number; ptBoost: number; lantern: number };
+const BIOME_3D: Record<string, BiomeLight> = {
+  plains:  { sunCol: 0xfff0cc, sunInt: 2.35, sunOff: [-14, 25, 10], skyCol: 0xc2e2ff, gndCol: 0x4b5c34, hemiInt: 1.55, fogCol: 0xb6cde0, fogN: 46, fogF: 94, ptBoost: 1.0, lantern: 0 },
+  forest:  { sunCol: 0x8ec4b8, sunInt: 1.15, sunOff: [-12, 22, 12], skyCol: 0x527a74, gndCol: 0x1c2c20, hemiInt: 0.85, fogCol: 0x263f3c, fogN: 34, fogF: 68, ptBoost: 2.2, lantern: .8 },
+  wastes:  { sunCol: 0xffb874, sunInt: 2.25, sunOff: [-20, 18, 12], skyCol: 0xe4b888, gndCol: 0x5a3e28, hemiInt: 1.15, fogCol: 0x9c7c5c, fogN: 42, fogF: 84, ptBoost: 1.3, lantern: 0 },
+  lava:    { sunCol: 0xff8848, sunInt: 1.35, sunOff: [-16, 20, 8],  skyCol: 0x58241e, gndCol: 0x8a2810, hemiInt: 0.95, fogCol: 0x3a1814, fogN: 34, fogF: 70, ptBoost: 2.1, lantern: .7 },
+  den:     { sunCol: 0x9aa4e8, sunInt: 0.75, sunOff: [-10, 24, 14], skyCol: 0x2a2444, gndCol: 0x141020, hemiInt: 0.52, fogCol: 0x161224, fogN: 32, fogF: 64, ptBoost: 2.6, lantern: 1.2 },
+  snow:    { sunCol: 0xdceeff, sunInt: 2.15, sunOff: [-15, 22, 12], skyCol: 0xcce0ff, gndCol: 0x546888, hemiInt: 1.55, fogCol: 0xc2d6ee, fogN: 40, fogF: 82, ptBoost: 1.4, lantern: 0 },
+  swamp:   { sunCol: 0x88b472, sunInt: 1.05, sunOff: [-12, 20, 10], skyCol: 0x4c6848, gndCol: 0x182616, hemiInt: 0.78, fogCol: 0x243422, fogN: 33, fogF: 66, ptBoost: 2.2, lantern: .9 },
+  dungeon: { sunCol: 0x706898, sunInt: 0.32, sunOff: [-8,  26, 8],  skyCol: 0x1c182c, gndCol: 0x0a0812, hemiInt: 0.34, fogCol: 0x0b0914, fogN: 28, fogF: 58, ptBoost: 3.1, lantern: 1.9 },
+  elf:     { sunCol: 0xb8d4ff, sunInt: 1.65, sunOff: [-16, 24, 14], skyCol: 0x88a8e0, gndCol: 0x283654, hemiInt: 1.22, fogCol: 0x506894, fogN: 38, fogF: 78, ptBoost: 1.7, lantern: .5 },
+};
+const curL = {
+  sunCol: new THREE.Color(0xfff0cc), skyCol: new THREE.Color(0xc2e2ff), gndCol: new THREE.Color(0x4b5c34), fogCol: new THREE.Color(0xb6cde0),
+  sunInt: 2.35, hemiInt: 1.55, fogN: 46, fogF: 94, ptBoost: 1, lantern: 0, sx: -14, sy: 25, sz: 10, init: false,
+};
+const tgtCol = new THREE.Color();
 
 function init() {
   const c3 = document.createElement('canvas'); c3.id = 'cv3';
@@ -36,21 +57,32 @@ function init() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;                // 不做色彩空間轉換：2D 畫布 → 貼圖可以在顯示卡裡直接複製（轉 sRGB 會讓 Chrome 繞回 CPU，一幀多 26ms）
   THREE.ColorManagement.enabled = false;
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xaebccc, 48, 95);                            // 鏡頭離目標 40：近處清楚，畫面上方（遠處）淡淡起霧
+  scene.fog = new THREE.Fog(0xb6cde0, 46, 94);
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
   cam.position.set(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
   CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  hemi = new THREE.HemisphereLight(0xdfe8ff, 0x46503a, 1.6); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xfff2dc, 2.2); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = sc.bottom = -22; sc.right = sc.top = 22; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0008;
+  hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
   scene.add(sun); scene.add(sun.target);
-  for (let i = 0; i < 6; i++) { const p = new THREE.PointLight(0xffa050, 0, 6, 1.5); scene.add(p); pts.push(p); }   // 固定 6 盞，每幀挑最近的光源（燈數固定，shader 不用重編）
+  for (let i = 0; i < 6; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定 6 盞，每幀挑最近的光源（燈數固定，shader 不用重編）
   ready = true;
 }
 function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // premultiplyAlpha：畫布本來就是預乘的，不用再轉
 
 /* ---------- 地形：一塊 16×16 格一個網格 ---------- */
-const hOf = (i: number) => { const t = map[i]; return t === RWALL ? 22 : t === CLIFF ? 10 + Math.min(6, hgt[i]) * 5 : t === WATER || t === LAVA ? -3 : 0; };   // 世界像素
+function rwallH(i: number): number {
+  if (reg[i] === 7) return 24;                                           // 地城裡維持整齊高牆
+  const tx = i % MW, ty = (i / MW) | 0;
+  const n = ty > 0 && map[i - MW] === RWALL ? 1 : 0, s = ty + 1 < MH && map[i + MW] === RWALL ? 1 : 0;
+  const w = tx > 0 && map[i - 1] === RWALL ? 1 : 0, e = tx + 1 < MW && map[i + 1] === RWALL ? 1 : 0;
+  const cnt = n + s + w + e, corner = (n || s) && (w || e);
+  const h = (((tx * 73856093) ^ (ty * 19349663)) >>> 0) % 100 / 100;
+  if (cnt <= 1) return 10 + Math.round(h * 7);                           // 斷口端點：自然坍塌成低矮殘垣
+  if (corner) return 22 + Math.round(h * 7);                             // 轉角：殘存較高的石柱轉角
+  return 16 + Math.round(h * 8);                                         // 牆身：高低錯落風化感
+}
+const hOf = (i: number) => { const t = map[i]; return t === RWALL ? rwallH(i) : t === CLIFF ? 10 + Math.min(6, hgt[i]) * 5 : t === WATER || t === LAVA ? -3 : 0; };   // 世界像素
 const terr = new Map<number, THREE.Mesh>();
 function terrainChunk(gx: number, gy: number) {
   const key = gy * 1000 + gx; let m = terr.get(key); if (m) return m;
@@ -79,14 +111,323 @@ function terrainChunk(gx: number, gy: number) {
   return m;
 }
 
-/* ---------- 樹、石頭、房子：紙片 ---------- */
+/* ---------- 實心 3D 建築（房子不再是扁紙片：實心牆面 + 斜屋頂 + 煙囪 + 暗處會發光的暖黃窗） ---------- */
+const houseMeshes = new Map<number, THREE.Group>();
+const sideMatCache = new Map<string, THREE.MeshLambertMaterial>();
+const gableMatCache = new Map<string, THREE.MeshLambertMaterial>();
+const roofMatCache = new Map<string, THREE.MeshLambertMaterial>();
+const houseFrontMatCache = new Map<HTMLCanvasElement, THREE.MeshLambertMaterial>();
+const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd678 });
+const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x723e32 });
+const chimneyTopMat = new THREE.MeshLambertMaterial({ color: 0x2a2430 });
+
+function houseFrontMat(c: HTMLCanvasElement) {
+  let m = houseFrontMatCache.get(c);
+  if (!m) { m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) }); houseFrontMatCache.set(c, m); }
+  return m;
+}
+function roofMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
+  const key = roof + '_' + (snow ? 1 : 0);
+  let m = roofMatCache.get(key); if (m) return m;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+  const g = c.getContext('2d'), R = HOUSE_ROOFS[roof] || HOUSE_ROOFS[0], beam = roof >= 4 ? '#4a5060' : '#4a321c';
+  // 乾淨柔和的像素瓦片屋頂（較大瓦格＋低對比分隔線，45° 斜看不會碎成噪點）
+  g.fillStyle = R[2]; g.fillRect(0, 0, 64, 48);
+  const rh = 8, sw = 12;
+  for (let row = 0; row < 5; row++) {
+    const y = 4 + row * rh, off = (row & 1) * (sw >> 1);
+    for (let x = -sw; x < 64; x += sw) {
+      const tone = ((x * 3 + row * 7) & 3) === 0 ? R[3] : ((x + row * 5) & 3) === 1 ? R[1] : R[2];
+      g.fillStyle = tone; g.fillRect(x + off, y, sw, rh);
+      g.fillStyle = R[1]; g.fillRect(x + off, y + rh - 1, sw, 1); g.fillRect(x + off, y, 1, rh);
+    }
+  }
+  g.fillStyle = R[4]; g.fillRect(0, 0, 64, 3); g.fillStyle = R[1]; g.fillRect(0, 3, 64, 1);   // 屋脊亮邊
+  g.fillStyle = beam; g.fillRect(0, 44, 64, 4); g.fillStyle = '#1c1410'; g.fillRect(0, 47, 64, 1);   // 屋簷木板
+  if (snow) {                                                            // 雪國房子：屋脊與屋簷積雪
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 5);
+    g.fillStyle = '#dce8f8'; g.fillRect(0, 5, 64, 4);
+    for (let x = 0; x < 64; x += 4) { const d = 2 + ((x * 5) % 4); g.fillStyle = '#e8f2fc'; g.fillRect(x, 9, 4, d); }
+    g.fillStyle = '#ffffff'; g.fillRect(0, 41, 64, 3); g.fillStyle = '#c8dcf2'; g.fillRect(0, 44, 64, 2);
+  }
+  const tex = px(new THREE.CanvasTexture(c));
+  tex.wrapS = THREE.RepeatWrapping;
+  m = new THREE.MeshLambertMaterial({ map: tex });
+  roofMatCache.set(key, m);
+  return m;
+}
+function gableMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
+  const key = roof + '_' + (snow ? 1 : 0);
+  let m = gableMatCache.get(key); if (m) return m;
+  const c = document.createElement('canvas'); c.width = 48; c.height = 32;
+  const g = c.getContext('2d'), elf = roof >= 4;
+  const wall = elf ? '#d4dce6' : snow ? '#7a5838' : '#cbbca0', dark = elf ? '#9aa4b4' : snow ? '#4c341e' : '#96846a';
+  const beam = elf ? '#4a5060' : '#4a321c';
+  g.fillStyle = wall; g.fillRect(0, 0, 48, 32);
+  if (snow) for (let y = 0; y < 32; y += 5) { g.fillStyle = '#9a724a'; g.fillRect(0, y, 48, 1); g.fillStyle = dark; g.fillRect(0, y + 4, 48, 1); }
+  else { g.fillStyle = beam; g.fillRect(22, 0, 4, 32); g.fillRect(0, 28, 48, 4); }
+  // 閣樓小圓窗（暖黃）
+  g.fillStyle = beam; g.fillRect(19, 13, 10, 10);
+  g.fillStyle = '#f2be58'; g.fillRect(21, 15, 6, 6); g.fillStyle = '#fff0b0'; g.fillRect(21, 15, 3, 2);
+  m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) });
+  gableMatCache.set(key, m);
+  return m;
+}
+function sideWallMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
+  const key = roof + '_' + (snow ? 1 : 0);
+  let m = sideMatCache.get(key); if (m) return m;
+  const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+  const g = c.getContext('2d'), elf = roof >= 4, R = HOUSE_ROOFS[roof] || HOUSE_ROOFS[0];
+  const wall = elf ? '#d4dce6' : snow ? '#7a5838' : '#cbbca0', dark = elf ? '#9aa4b4' : snow ? '#4c341e' : '#96846a';
+  const beam = elf ? '#4a5060' : '#4a321c', stone = '#5e5a72';
+  g.fillStyle = wall; g.fillRect(0, 0, 48, 40);
+  if (snow) {                                                            // 原木牆橫條
+    for (let y = 0; y < 40; y += 6) { g.fillStyle = '#9a724a'; g.fillRect(0, y, 48, 1); g.fillStyle = dark; g.fillRect(0, y + 5, 48, 1); }
+  } else {                                                               // 灰泥斑駁＋木頭框柱
+    for (let y = 0; y < 40; y += 4) for (let x = 0; x < 48; x += 6) if (((x * 7 + y * 13) & 7) === 0) { g.fillStyle = dark; g.fillRect(x, y, 3, 2); }
+    g.fillStyle = beam; g.fillRect(0, 0, 4, 40); g.fillRect(44, 0, 4, 40); g.fillRect(0, 0, 48, 3); g.fillRect(0, 36, 48, 4);
+  }
+  // 屋簷陰影 + 石頭地基
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 0, 48, 5);
+  g.fillStyle = stone; g.fillRect(0, 40, 48, 8);
+  g.fillStyle = '#363244'; for (let y = 40; y < 48; y += 4) { g.fillRect(0, y + 3, 48, 1); for (let x = (y & 4) ? 5 : 0; x < 48; x += 10) g.fillRect(x, y, 1, 4); }
+  // 側面暖黃小窗＋百葉窗
+  g.fillStyle = beam; g.fillRect(16, 13, 16, 16);
+  g.fillStyle = R[2]; g.fillRect(11, 14, 4, 14); g.fillRect(33, 14, 4, 14);
+  g.fillStyle = '#f2be58'; g.fillRect(18, 15, 12, 12); g.fillStyle = '#ffe69a'; g.fillRect(18, 15, 12, 4);
+  g.fillStyle = beam; g.fillRect(23, 15, 2, 12); g.fillRect(18, 20, 12, 2);
+  g.fillStyle = snow ? '#eef4ff' : '#5a3a20'; g.fillRect(15, 29, 18, 3);
+  m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) });
+  sideMatCache.set(key, m);
+  return m;
+}
+function makeBoxFace(w: number, h: number, u0: number, v0: number, u1: number, v1: number) {
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv as THREE.BufferAttribute;
+  uv.setXY(0, u0, v1); uv.setXY(1, u1, v1); uv.setXY(2, u0, v0); uv.setXY(3, u1, v0); uv.needsUpdate = true;
+  return g;
+}
+function makeHippedRoof(lW: number, lD: number, y0: number, y1: number, ovh: number): THREE.BufferGeometry {
+  const hx = lW / 2 + ovh, hz = lD / 2 + ovh, rx = Math.max(.2, hx - hz * .68);
+  const P: number[] = [], N: number[] = [], UV: number[] = [], I: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const face = (pts: number[][], uvs: number[][]) => {
+    const o = P.length / 3;
+    a.set(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]);
+    b.set(pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]);
+    n.crossVectors(a, b).normalize();
+    for (let k = 0; k < pts.length; k++) { P.push(...pts[k]); N.push(n.x, n.y, n.z); UV.push(...uvs[k]); }
+    if (pts.length === 4) I.push(o, o + 1, o + 2, o, o + 2, o + 3); else I.push(o, o + 1, o + 2);
+  };
+  const rep = Math.max(1, Math.round(hx));
+  // 南坡、北坡（梯形）、東坡、西坡（三角形），逆時針朝外
+  face([[-hx, y0, hz], [hx, y0, hz], [rx, y1, 0], [-rx, y1, 0]], [[0, 0], [rep, 0], [rep * .85, 1], [rep * .15, 1]]);
+  face([[hx, y0, -hz], [-hx, y0, -hz], [-rx, y1, 0], [rx, y1, 0]], [[0, 0], [rep, 0], [rep * .85, 1], [rep * .15, 1]]);
+  face([[hx, y0, hz], [hx, y0, -hz], [rx, y1, 0]], [[0, 0], [1, 0], [.5, 1]]);
+  face([[-hx, y0, -hz], [-hx, y0, hz], [-rx, y1, 0]], [[0, 0], [1, 0], [.5, 1]]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  g.setIndex(I);
+  return g;
+}
+function buildHouse3D(idx: number): THREE.Group {
+  const h = HOUSES[idx], grp = new THREE.Group();
+  const art = houseArt(h), frontMat = houseFrontMat(art);
+  const sideMat = sideWallMat(h.roof, h.snow), gMat = gableMat(h.roof, h.snow), rMat = roofMat(h.roof, h.snow);
+  const pad = .08, W = h.w - pad * 2, D = h.h - pad * 2;
+  const cx = h.tx + h.w / 2, cz = h.ty + h.h / 2;
+  // 依相對於城鎮廣場的位置決定大門朝東或朝南：西側房子朝東面向廣場、北側／東側朝南，屋脊有橫有直不單調
+  let town = TOWNS[0], bestD = 1e9;
+  for (const t of TOWNS) { const dd = Math.hypot(cx - t.tx, cz - t.ty); if (dd < bestD) { bestD = dd; town = t; } }
+  const faceEast = (cx < town.tx - 2 && Math.abs(cz - town.ty) <= Math.abs(cx - town.tx) + 3) || (idx % 3 === 2 && h.w <= 4);
+  const lW = faceEast ? D : W, lD = faceEast ? W : D;                    // 朝東時把局部旋轉 90°，佔地尺寸對調，完全吻合原本格子
+  const wallH = 1.5 + ((idx * 7) % 3) * .24;                             // 房子高矮錯落（小屋 ~1.5、高屋 ~1.98）
+  const hipped = idx % 3 === 1 && !h.smith;                              // 混搭四坡頂與傳統雙坡頂
+  const ridgeH = wallH + Math.min(1.55, Math.max(.9, lD * .46)), ovh = .18;
+  // 房子的貼圖下半是牆面（eave..H），屋頂與山牆改用專屬乾淨瓦片與閣樓山牆貼圖
+  const Hpx = art.height, Wpx = art.width, eavePx = Math.round(Hpx * .5), eaveV = 1 - eavePx / Hpx;
+  const wlU = 7 / Wpx, wrU = (Wpx - 7) / Wpx;
+  // 四面實心牆
+  const fWall = new THREE.Mesh(makeBoxFace(lW, wallH, wlU, 0, wrU, eaveV), frontMat);
+  fWall.position.set(0, wallH / 2, lD / 2); fWall.castShadow = fWall.receiveShadow = true; grp.add(fWall);
+  const bWall = new THREE.Mesh(new THREE.PlaneGeometry(lW, wallH), sideMat);
+  bWall.rotation.y = Math.PI; bWall.position.set(0, wallH / 2, -lD / 2); bWall.castShadow = bWall.receiveShadow = true; grp.add(bWall);
+  const eWall = new THREE.Mesh(new THREE.PlaneGeometry(lD, wallH), sideMat);
+  eWall.rotation.y = Math.PI / 2; eWall.position.set(lW / 2, wallH / 2, 0); eWall.castShadow = eWall.receiveShadow = true; grp.add(eWall);
+  const wWall = new THREE.Mesh(new THREE.PlaneGeometry(lD, wallH), sideMat);
+  wWall.rotation.y = -Math.PI / 2; wWall.position.set(-lW / 2, wallH / 2, 0); wWall.castShadow = wWall.receiveShadow = true; grp.add(wWall);
+  if (hipped) {
+    // 四坡頂（四角斜收，輪廓更圓潤多變）
+    const hRoof = new THREE.Mesh(makeHippedRoof(lW, lD, wallH - .08, ridgeH, ovh), rMat);
+    hRoof.castShadow = hRoof.receiveShadow = true; grp.add(hRoof);
+  } else {
+    // 傳統雙坡頂＋兩側山牆三角形（閣樓小圓窗）
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([
+      lW / 2, wallH, lD / 2,  lW / 2, wallH, -lD / 2,  lW / 2, ridgeH, 0,
+      -lW / 2, wallH, -lD / 2, -lW / 2, wallH, lD / 2, -lW / 2, ridgeH, 0,
+    ], 3));
+    tri.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0], 3));
+    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, .5, 1, 0, 0, 1, 0, .5, 1], 2));
+    const gable = new THREE.Mesh(tri, gMat); gable.castShadow = gable.receiveShadow = true; grp.add(gable);
+    const rW = lW + ovh * 2, halfD = lD / 2 + ovh, rH = ridgeH - wallH + .08;
+    const slopeLen = Math.hypot(halfD, rH), slopeAng = Math.atan2(rH, halfD);
+    const roofGeo = makeBoxFace(rW, slopeLen, 0, 0, Math.max(1, Math.round(rW / 2)), 1);
+    const sRoof = new THREE.Mesh(roofGeo, rMat);
+    sRoof.rotation.x = -(Math.PI / 2 - slopeAng);
+    sRoof.position.set(0, wallH - .08 + rH / 2, halfD / 2); sRoof.castShadow = sRoof.receiveShadow = true; grp.add(sRoof);
+    const nRoof = new THREE.Mesh(roofGeo, rMat);
+    nRoof.rotation.set(-(Math.PI / 2 - slopeAng), Math.PI, 0, 'YXZ');
+    nRoof.position.set(0, wallH - .08 + rH / 2, -halfD / 2); nRoof.castShadow = nRoof.receiveShadow = true; grp.add(nRoof);
+  }
+  // 磚頭煙囪（左右位置微變）
+  const chSide = (idx & 1) ? .24 : -.24;
+  const ch = new THREE.Mesh(new THREE.BoxGeometry(.42, .95, .42), chimneyMat);
+  ch.position.set(lW * chSide, ridgeH + .12, -lD * .12); ch.castShadow = ch.receiveShadow = true; grp.add(ch);
+  const chTop = new THREE.Mesh(new THREE.BoxGeometry(.5, .12, .5), chimneyTopMat);
+  chTop.position.set(lW * chSide, ridgeH + .62, -lD * .12); grp.add(chTop);
+  // 可見側面的暖黃發光窗片（朝南時看得到 +X 側面；朝東旋轉 90° 時看得到 -X 側面）
+  const swSign = faceEast ? -1 : 1;
+  const ew = new THREE.Mesh(new THREE.PlaneGeometry(lD * (12 / 48), wallH * (12 / 48)), winGlowMat);
+  ew.rotation.y = swSign * Math.PI / 2; ew.position.set(swSign * (lW / 2 + .012), wallH * (1 - 21 / 48), 0); grp.add(ew);
+  // 正面發光窗片（照 tileArt.ts 完全相同的窗戶座標精確對齊）
+  const dcx = h.w >= 5 ? Math.round(Wpx * .6) : Math.round(Wpx / 2), big = h.w >= 4;
+  const wins = big ? [dcx - 46, dcx + 46].concat(h.w >= 5 ? [dcx - 92] : []) : [dcx - 40, dcx + 40];
+  const wallPxW = Wpx - 14, wallPxH = Hpx - eavePx, winYc = 16 + 7.5;
+  for (const wcx of wins) {
+    if (h.smith && wcx > dcx) continue;
+    if (wcx - 8 < 17 || wcx + 8 > Wpx - 17) continue;
+    const fx = ((wcx - 7) / wallPxW - .5) * lW, fy = (1 - winYc / wallPxH) * wallH;
+    const fw = new THREE.Mesh(new THREE.PlaneGeometry(14 / wallPxW * lW, 15 / wallPxH * wallH), winGlowMat);
+    fw.position.set(fx, fy, lD / 2 + .012); grp.add(fw);
+  }
+  if (faceEast) grp.rotation.y = Math.PI / 2;
+  grp.position.set(cx, 0, cz);
+  scene.add(grp); houseMeshes.set(idx, grp);
+  return grp;
+}
+
+/* ---------- 遠景高聳 3D 地標（不改地圖碰撞、純 3D 場景結構，讓探索有明確的視覺焦點） ---------- */
+type LandmarkSpec = { id: string; tx: number; ty: number; kind: 'sword' | 'arch' | 'windmill' | 'tower' | 'obelisk' | 'ribs' | 'spire'; col?: number; glow?: number };
+const LANDMARK_SPECS: LandmarkSpec[] = [
+  { id: 'start_sword', tx: 113, ty: 561, kind: 'sword',    glow: 0xc8a4ff },   // 起始之丘北側路旁：巨劍碑，剛開局往前走幾步就看得到
+  { id: 'old_bridge',  tx: 122, ty: 494, kind: 'arch',     col: 0x868294 },    // 古橋：橫跨道路的風化石拱門
+  { id: 'windmill',    tx: 204, ty: 530, kind: 'windmill', col: 0x9c8c78 },    // 風車丘：高聳風車塔＋緩慢轉動的葉片
+  { id: 'watchtower',  tx: 185, ty: 478, kind: 'tower',    col: 0x767286, glow: 0xffb858 }, // 古哨堡斷塔
+  { id: 'dawn_bell',   tx: 55,  ty: 339, kind: 'tower',    col: 0x8a8298, glow: 0xffd278 }, // 晨風鎮鐘樓
+  { id: 'mist_obelisk',tx: 372, ty: 248, kind: 'obelisk',  col: 0x445860, glow: 0x6ef0e0 }, // 霧之學塔方尖碑
+  { id: 'beast_ribs',  tx: 118, ty: 248, kind: 'ribs',     col: 0xd8cdb8 },    // 巨獸骸骨巨型肋骨拱門
+  { id: 'lava_forge',  tx: 382, ty: 148, kind: 'tower',    col: 0x3e3236, glow: 0xff6a2a }, // 古代熔爐高塔
+  { id: 'frost_spire', tx: 596, ty: 42,  kind: 'spire',    col: 0x98b4d4, glow: 0xb8e4ff }, // 霜頂冰尖塔
+  { id: 'elf_spire',   tx: 366, ty: 432, kind: 'spire',    col: 0xd0dcec, glow: 0xa8d4ff }, // 精靈王城月光尖塔
+];
+const landmarkMeshes = new Map<string, { g: THREE.Group; spin?: THREE.Object3D; tx: number; ty: number }>();
+let stonePixTex: THREE.Texture | null = null;
+function stoneTex() {
+  if (stonePixTex) return stonePixTex;
+  const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#888498'; g.fillRect(0, 0, 32, 32);
+  for (let y = 0; y < 32; y += 8) {
+    const off = (y & 8) ? 8 : 0;
+    for (let x = -8; x < 32; x += 16) {
+      g.fillStyle = ((x + y) & 16) ? '#9894a8' : '#7a768a'; g.fillRect(x + off + 1, y + 1, 14, 6);
+      g.fillStyle = '#b4b0c4'; g.fillRect(x + off + 1, y + 1, 14, 1);
+      g.fillStyle = '#4a4658'; g.fillRect(x + off, y + 7, 16, 1); g.fillRect(x + off, y, 1, 8);
+    }
+  }
+  return stonePixTex = px(new THREE.CanvasTexture(c));
+}
+function safeSpot(tx: number, ty: number, onRoadOk = false): [number, number] {
+  if (onRoadOk) return [tx, ty];
+  const ok = (x: number, y: number) => x > 1 && y > 1 && x < MW - 2 && y < MH - 2 && map[y * MW + x] !== ROAD && map[y * MW + x] !== HOUSE;
+  if (ok(tx, ty)) return [tx, ty];
+  for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ok(tx + dx, ty + dy)) return [tx + dx, ty + dy];
+  return [tx, ty];
+}
+function buildLandmark(sp: LandmarkSpec) {
+  const g = new THREE.Group();
+  const [sx, sy] = safeSpot(sp.tx, sp.ty, sp.kind === 'arch');
+  const stMat = new THREE.MeshLambertMaterial({ map: stoneTex(), color: sp.col ?? 0x9a96aa });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x343040 });
+  const glowMat = sp.glow ? new THREE.MeshBasicMaterial({ color: sp.glow }) : null;
+  let spin: THREE.Object3D | undefined;
+  const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+  };
+  if (sp.kind === 'sword') {                                             // 巨劍碑：石堆底座＋斜插地面的五格高暗鐵巨劍＋微亮星符
+    addBox(2.0, .55, 2.0, 0, .27, 0, stMat, 0, .2, 0);
+    addBox(1.3, .45, 1.3, .1, .72, -.1, stMat, 0, -.3, 0);
+    const sw = new THREE.Group(); sw.position.set(0, .7, 0); sw.rotation.set(-.08, .35, .14);
+    const bladeM = new THREE.MeshLambertMaterial({ color: 0x565a70 }), edgeM = new THREE.MeshLambertMaterial({ color: 0x9ea6c2 });
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(.52, 3.6, .16), bladeM); b1.position.y = 1.8; b1.castShadow = true; sw.add(b1);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(.64, 3.4, .06), edgeM); b2.position.y = 1.75; sw.add(b2);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(1.75, .28, .32), darkMat); guard.position.y = 3.65; guard.castShadow = true; sw.add(guard);
+    const hilt = new THREE.Mesh(new THREE.BoxGeometry(.22, 1.0, .22), darkMat); hilt.position.y = 4.25; sw.add(hilt);
+    const pom = new THREE.Mesh(new THREE.BoxGeometry(.42, .42, .42), edgeM); pom.position.y = 4.82; pom.rotation.set(.4, .7, .3); sw.add(pom);
+    if (glowMat) { const gem = new THREE.Mesh(new THREE.BoxGeometry(.24, .24, .36), glowMat); gem.position.y = 3.65; sw.add(gem); }
+    g.add(sw);
+  } else if (sp.kind === 'arch') {                                       // 古橋石拱門：兩座厚石墩跨過道路，玩家可直接從下面穿過
+    addBox(.85, 3.3, .85, -2.1, 1.65, 0, stMat); addBox(.85, 3.3, .85, 2.1, 1.65, 0, stMat);
+    addBox(1.1, .35, 1.1, -2.1, .18, 0, darkMat); addBox(1.1, .35, 1.1, 2.1, .18, 0, darkMat);
+    addBox(5.2, .65, .95, 0, 3.45, 0, stMat); addBox(4.4, .35, 1.1, 0, 3.9, 0, stMat);
+    addBox(.45, .45, .45, -2.1, 4.1, 0, stMat); addBox(.45, .65, .45, 2.1, 4.2, 0, stMat);
+  } else if (sp.kind === 'windmill') {                                   // 風車高塔：石造塔身＋木頭尖頂＋緩慢旋轉的大葉片
+    addBox(2.2, 2.6, 2.2, 0, 1.3, 0, stMat);
+    addBox(1.8, 2.2, 1.8, 0, 3.6, 0, stMat);
+    const roofM = new THREE.MeshLambertMaterial({ color: 0x7c362c });
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.6, 4), roofM);
+    cap.position.set(0, 5.5, 0); cap.rotation.y = Math.PI / 4; cap.castShadow = true; g.add(cap);
+    const hub = new THREE.Group(); hub.position.set(0, 4.1, 1.05);
+    const sailM = new THREE.MeshLambertMaterial({ color: 0xe6d8b4 }), sparM = new THREE.MeshLambertMaterial({ color: 0x5c3e24 });
+    for (let k = 0; k < 4; k++) {
+      const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 2;
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(.16, 2.8, .12), sparM); spar.position.y = 1.4; spar.castShadow = true; arm.add(spar);
+      const sail = new THREE.Mesh(new THREE.BoxGeometry(.65, 2.1, .06), sailM); sail.position.set(.38, 1.65, .02); sail.castShadow = true; arm.add(sail);
+      hub.add(arm);
+    }
+    g.add(hub); spin = hub;
+  } else if (sp.kind === 'tower') {                                      // 斷塔／鐘樓：6 格高石塔＋殘缺垛口＋發光烽火
+    addBox(2.2, 4.8, 2.2, 0, 2.4, 0, stMat);
+    addBox(2.5, .4, 2.5, 0, 4.95, 0, darkMat);
+    addBox(.55, .9, .55, -.85, 5.55, -.85, stMat); addBox(.55, .6, .55, .85, 5.4, -.85, stMat);
+    addBox(.55, 1.1, .55, -.85, 5.65, .85, stMat); addBox(.55, .45, .55, .85, 5.32, .85, stMat);
+    if (glowMat) addBox(.65, .65, .65, 0, 5.45, 0, glowMat);
+  } else if (sp.kind === 'obelisk') {                                    // 迷霧方尖碑：高聳細長碑身＋發光符文環
+    addBox(1.8, .6, 1.8, 0, .3, 0, darkMat);
+    addBox(1.1, 5.2, 1.1, 0, 3.1, 0, stMat);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.78, 1.2, 4), stMat);
+    tip.position.set(0, 6.3, 0); tip.rotation.y = Math.PI / 4; tip.castShadow = true; g.add(tip);
+    if (glowMat) { addBox(1.22, .16, 1.22, 0, 2.5, 0, glowMat); addBox(1.22, .16, 1.22, 0, 4.3, 0, glowMat); }
+  } else if (sp.kind === 'ribs') {                                       // 巨獸肋骨拱門：兩排巨大的弧形白骨
+    for (let k = -1; k <= 1; k++) {
+      const z = k * 1.9;
+      addBox(.45, 2.6, .45, -1.7, 1.2, z, stMat, 0, 0, -.25); addBox(.4, 2.2, .4, -1.0, 3.3, z, stMat, 0, 0, -.75);
+      addBox(.45, 2.6, .45, 1.7, 1.2, z, stMat, 0, 0, .25);   addBox(.4, 2.2, .4, 1.0, 3.3, z, stMat, 0, 0, .75);
+    }
+  } else if (sp.kind === 'spire') {                                      // 冰尖塔／精靈月光尖塔
+    addBox(2.0, 1.0, 2.0, 0, .5, 0, stMat);
+    const body = new THREE.Mesh(new THREE.ConeGeometry(1.15, 6.2, 6), stMat);
+    body.position.set(0, 4.1, 0); body.castShadow = true; g.add(body);
+    if (glowMat) addBox(.45, .8, .45, 0, 7.35, 0, glowMat, 0, .4, 0);
+  }
+  g.position.set(sx + .5, 0, sy + .5);
+  scene.add(g);
+  const entry = { g, spin, tx: sx, ty: sy };
+  landmarkMeshes.set(sp.id, entry);
+  return entry;
+}
+
+/* ---------- 樹、石頭、大樹：紙片 ---------- */
 type Bill = { tex: THREE.Texture; mat: THREE.MeshLambertMaterial; w: number; h: number; fx: number; fy: number };   // fx, fy = 圖上「腳底」的位置（美術像素）
 const bills = new Map<string, Bill>();
 function objBill(tx: number, ty: number, key: string): Bill {
   let b = bills.get(key); if (b) return b;
-  const t = map[ty * MW + tx], hs = t === HOUSE ? HOUSES.find(h => h.tx === tx && h.ty + h.h - 1 === ty) : null;
-  const cw = hs ? (hs.w + 2) * TA : t === BIGT ? 7 * TA : 3 * TA, chh = hs ? (hs.h + 2) * TA : t === BIGT ? 9 * TA : 4 * TA;
-  const ox = hs ? TA : (cw - TA) / 2, oy = chh - TA;                    // 這一格的左上角畫在圖上的哪裡
+  const t = map[ty * MW + tx];
+  const cw = t === BIGT ? 7 * TA : 3 * TA, chh = t === BIGT ? 9 * TA : 4 * TA;
+  const ox = (cw - TA) / 2, oy = chh - TA;                               // 這一格的左上角畫在圖上的哪裡
   const c = document.createElement('canvas'); c.width = cw; c.height = chh;
   bakeObjectHD(c.getContext('2d'), tx, ty, ox, oy);
   const tex = px(new THREE.CanvasTexture(c));
@@ -178,8 +519,8 @@ function shimFill(x: number, y: number, w: number, h: number) {
   addQuad(WHITE, x, y, w, h, 0, 0, 1, 1, c);
 }
 /** 照 3D 鏡頭的實際投影（45° 偏角 + 50° 俯角）把世界方向換成畫面方向 */
-function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); return Math.atan2(ov.b * c + ov.d * s, ov.a * c + ov.c * s); }
-/** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火…）。2D 疊圖的變換先設成「腳底在畫面上的位置」，攔不到的指令也會畫在對的地方 */
+export function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); return Math.atan2(ov.b * c + ov.d * s, ov.a * c + ov.c * s); }
+/** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影…）。2D 疊圖的變換先設成「腳底在畫面上的位置」，攔不到的指令也會畫在對的地方 */
 export function captureEnts(items: any[]) {
   if (!ready) init();
   const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0;
@@ -243,31 +584,42 @@ export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世�
 const tmp = new THREE.Vector3(), camT = new THREE.Vector3();
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [(tmp.x + 1) / 2 * LW, (1 - tmp.y) / 2 * LH]; }
 export const ovX = (x: number, y: number) => ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => ov.b * x + ov.d * y + ov.f;
-/** 每一幀最先呼叫：鏡頭對準 (wx, wy)（render.ts 傳原本平滑跟隨的鏡頭中心 + 震動），對齊像素格子，算出 2D 疊圖的變換 */
-export function threeCam(wx: number, wy: number) {
+/** 每一幀最先呼叫：鎖定 1:1 美術像素正交比例並對齊像素格（零縮放抖動、零非整數像素噪點），算出 2D 疊圖變換 */
+export function threeCam(wx: number, wy: number, _dt = 1 / 60) {
   if (!ready) init();
   const c3 = renderer.domElement, W = Math.round(LW * RS), H = Math.round(LH * RS);  // 畫面大小跟著原本的鏡頭範圍（LW × LH 世界像素）
   if (c3.width !== W || c3.height !== H) { renderer.setSize(W, H, false); cam.left = -LW * U / 2; cam.right = LW * U / 2; cam.top = LH * U / 2; cam.bottom = -LH * U / 2; cam.updateProjectionMatrix(); }
   const sw = cv.style.width || '100vw', sh = cv.style.height || '100vh';   // 跟 #cv 用同一個 CSS 尺寸，兩張畫布才不會錯位
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
-  snapV(camT.set(wx * U, .5, wy * U));                                   // 鏡頭對準的點對齊像素格子：整個世界跟著整數像素移動，不會閃。用平滑的鏡頭：第三段往前踏一步時世界不會跟著跳
+  snapV(camT.set(wx * U, .5, wy * U));                                   // 對齊 1:1 像素格子：整個世界跟著整數像素移動，乾淨不閃
   cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
   const o = scr(0, 0), px1 = scr(100, 0), py1 = scr(0, 100);
   ov.a = (px1[0] - o[0]) / 100; ov.b = (px1[1] - o[1]) / 100; ov.c = (py1[0] - o[0]) / 100; ov.d = (py1[1] - o[1]) / 100; ov.e = o[0]; ov.f = o[1];
 }
 
 /* ---------- 每一幀 ---------- */
-const fogC = new THREE.Color(), mtx = new THREE.Matrix4(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
+const mtx = new THREE.Matrix4(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
 const groups = new Map<string, number[]>(), want: [number, number][] = [];
-export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string) {
+const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [];
+const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
+export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
-  const me = G.me, tx = me.x * U, tz = me.y * U;
-  // 天色：地區越暗（amb 大），太陽越弱、霧越接近地區的色調
-  const day = Math.max(.15, 1 - amb * 1.6);
-  sun.intensity = 2.4 * day; hemi.intensity = .5 + 1.2 * day;
-  fogC.setRGB(Math.min(1, (150 * day + tint[0] * 2) / 255), Math.min(1, (165 * day + tint[1] * 2) / 255), Math.min(1, (185 * day + tint[2] * 2) / 255));
-  (scene.fog as THREE.Fog).color.copy(fogC); renderer.setClearColor(fogC);
-  sun.position.set(tx - 14, 26, tz + 8); sun.target.position.set(tx, 0, tz);
+  const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
+  // 強烈光影分區：依地區平滑切換日光、天光、地面反光與霧氣
+  const B = BIOME_3D[regionKey] || BIOME_3D.plains;
+  const lk = curL.init ? 1 - Math.exp(-2.2 * d) : 1; curL.init = true;
+  curL.sunCol.lerp(tgtCol.setHex(B.sunCol), lk); curL.skyCol.lerp(tgtCol.setHex(B.skyCol), lk);
+  curL.gndCol.lerp(tgtCol.setHex(B.gndCol), lk); curL.fogCol.lerp(tgtCol.setHex(B.fogCol), lk);
+  curL.sunInt += (B.sunInt - curL.sunInt) * lk; curL.hemiInt += (B.hemiInt - curL.hemiInt) * lk;
+  curL.fogN += (B.fogN - curL.fogN) * lk; curL.fogF += (B.fogF - curL.fogF) * lk;
+  curL.ptBoost += (B.ptBoost - curL.ptBoost) * lk; curL.lantern += (B.lantern - curL.lantern) * lk;
+  curL.sx += (B.sunOff[0] - curL.sx) * lk; curL.sy += (B.sunOff[1] - curL.sy) * lk; curL.sz += (B.sunOff[2] - curL.sz) * lk;
+  sun.color.copy(curL.sunCol); sun.intensity = curL.sunInt;
+  hemi.color.copy(curL.skyCol); hemi.groundColor.copy(curL.gndCol); hemi.intensity = curL.hemiInt;
+  const fog = scene.fog as THREE.Fog;
+  fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
+  const stx = Math.round(tx * 2) / 2, stz = Math.round(tz * 2) / 2;       // 太陽陰影對齊固定格點：走路時陰影邊緣不會閃爍爬行
+  sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
   // 地形：玩家周圍 5×5 塊
   const gx0 = Math.floor(me.x / (CH * TS)), gy0 = Math.floor(me.y / (CH * TS));
   for (const m of terr.values()) m.visible = false;
@@ -278,10 +630,28 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   groundBake(want, nearMissing ? 12 : 4);                                // 身邊缺地面：多花一點時間補；不缺：每幀 4ms 慢慢預先烤
   for (const [gx, gy] of want) if (Math.abs(gx - gx0) <= 2 && Math.abs(gy - gy0) <= 2) { const m = terrainChunk(gx, gy); if (m) m.visible = true; }
   if (terr.size > 60) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 40) break; }
-  // 物件紙片：同一張圖的樹 / 石頭合成一次繪圖（InstancedMesh），森林裡幾百棵樹也只要十幾次
-  const R = 20, ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
+  // 實心 3D 房子（只在附近顯示）
+  const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
+  for (let k = 0; k < HOUSES.length; k++) {
+    const h = HOUSES[k], show = Math.abs(h.tx + h.w / 2 - ptx) < 28 && Math.abs(h.ty + h.h / 2 - pty) < 28;
+    const m = houseMeshes.get(k);
+    if (show) { (m || buildHouse3D(k)).visible = true; } else if (m) m.visible = false;
+  }
+  // 高聳 3D 遠景地標（附近才顯示，風車葉片緩慢旋轉）
+  for (const sp of LANDMARK_SPECS) {
+    const show = Math.abs(sp.tx - ptx) < 40 && Math.abs(sp.ty - pty) < 40;
+    const e = landmarkMeshes.get(sp.id);
+    if (show) {
+      const lm = e || buildLandmark(sp);
+      lm.g.visible = true;
+      if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
+    } else if (e) e.g.visible = false;
+  }
+  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（房子已改實心 3D，這裡跳過）
+  const R = 21;
   for (const g of groups.values()) g.length = 0;
   for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
+    if (map[y * MW + x] === HOUSE) continue;
     const k = objectKey(x, y); if (!k) continue;
     objBill(x, y, k); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
   }
@@ -300,12 +670,32 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     e.m.count = n; e.m.instanceMatrix.needsUpdate = true;
   }
   placeEnts();
-  // 點光源：挑離玩家最近的 6 個暖光（營火、火把、子彈）
-  const cols = [0xfff0d8, 0xff9040, 0x5af0dc, 0xaa96ff, 0xffd75a, 0xebf0ff, 0x6eff8c];
+  // 點光源：複用固定陣列挑最近 6 盞暖光（避免每幀分配陣列與物件造成微卡）
+  const cols = [0xffe8c4, 0xff9442, 0x5af0dc, 0xaa96ff, 0xffd75a, 0xebf0ff, 0x6eff8c];
   perf.lights = L.length;
-  const near = L.filter(l => l.r > 14).map(l => ({ l, d: (l.x - me.x) ** 2 + (l.y - me.y) ** 2 })).sort((a, b) => a.d - b.d).slice(0, pts.length);
-  pts.forEach((p, i) => { const n = near[i]; if (!n) { p.intensity = 0; return; }
-    p.position.set(n.l.x * U, 1.1, n.l.y * U); p.color.setHex(cols[n.l.warm] ?? cols[0]); p.distance = n.l.r * U * 1.6; p.intensity = (n.l.warm ? 3 : 1.5) * (1.2 - day * .6); });
+  nearL.length = 0;
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i]; if (l.r <= 14) continue;
+    const dx = l.x - me.x, dy = l.y - me.y, d2 = dx * dx + dy * dy;
+    if (!l.warm && d2 <= 16) continue;
+    let slot = nearPool[nearL.length]; if (!slot) nearPool.push(slot = { l, d: d2 }); else { slot.l = l; slot.d = d2; }
+    nearL.push(slot);
+  }
+  nearL.sort(byDist);
+  let pi = 0;
+  if (curL.lantern > .05) {
+    const p = pts[pi++];
+    p.position.set(me.x * U, 1.35, me.y * U); p.color.setHex(0xffe6c0);
+    p.distance = 8.5; p.intensity = curL.lantern * (.96 + .04 * Math.sin(G.time * 9));
+  }
+  for (let ni = 0; pi < pts.length; pi++, ni++) {
+    const p = pts[pi], n = nearL[ni];
+    if (!n) { p.intensity = 0; continue; }
+    const fl = n.l.warm === 1 ? (.92 + .08 * Math.sin(G.time * 13 + n.l.x * .3) * Math.cos(G.time * 7 + n.l.y * .2)) : 1;
+    p.position.set(n.l.x * U, 1.25, n.l.y * U); p.color.setHex(cols[n.l.warm] ?? cols[0]);
+    p.distance = Math.max(4.5, n.l.r * U * 1.85);
+    p.intensity = (n.l.warm ? 2.6 : 1.3) * curL.ptBoost * fl;
+  }
   const t2 = performance.now();
   renderer.render(scene, cam);
   const t3 = performance.now();
@@ -313,5 +703,5 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   perf.up += (perf.f.up - perf.up) * .05; perf.gl += (perf.f.gl - perf.gl) * .05;   // up = 這一幀新上傳了幾 MB；gl = 3D 繪圖毫秒
   perf.calls = renderer.info.render.calls;
 }
-export function setThreeVisible(on: boolean) { if (!ready) { if (on) init(); else return; } renderer.domElement.style.display = on ? '' : 'none'; }
+export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; init(); } renderer.domElement.style.display = on ? '' : 'none'; }
 export { three };

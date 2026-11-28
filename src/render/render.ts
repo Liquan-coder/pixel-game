@@ -35,7 +35,7 @@ import { drawSandstorm } from './sand';
 import { drawLost, drawLostBeam } from './lostMark';
 import { gZ } from '../world/elev';
 import { perf, three } from './isoState';
-import { captureEnts, drawThree, ov, ovX, ovY, threeCam } from './three3d';
+import { captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
 
 export const view = { x: 0, y: 0 };                                  // 畫面左上角在世界的哪裡（給 HTML 介面對齊用）
@@ -52,9 +52,9 @@ function renderInner() {
   cam.x += (tx - cam.x) * ck; cam.y += (ty - cam.y) * ck;
   const maxX = Math.max(0, MW * TS - LW), maxY = Math.max(0, MH * TS - LH);
   view.x = clamp(cam.x, 0, maxX); view.y = clamp(cam.y, 0, maxY);
-  const cx = snapF(clamp(cam.x + sx, 0, maxX)), cy = snapF(clamp(cam.y + sy, 0, maxY));   // 對齊實體像素，跟角色同一個格子，畫面不會一格一格跳
+  const cx = snapF(clamp(cam.x + sx + G.kickX, 0, maxX)), cy = snapF(clamp(cam.y + sy + G.kickY, 0, maxY));   // 對齊實體像素，跟角色同一個格子，畫面不會一格一格跳
   const T3 = three.on && !iso.on;                                         // three.js 模式（render/three3d.ts）：2D 畫布只畫「貼在地上的東西」，地形和角色交給 3D
-  if (T3) { ctx.clearRect(0, 0, LW, LH); threeCam(cam.x + LW / 2 + sx, cam.y + 8 + LH / 2 + sy); } else   // 原本的平滑鏡頭 + 震動 { ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, LW, LH); }
+  if (T3) { ctx.clearRect(0, 0, LW, LH); threeCam(cam.x + LW / 2 + sx + G.kickX, cam.y + 8 + LH / 2 + sy + G.kickY, camDt); } else   // 原本的平滑鏡頭 + 震動 + 方向性打擊微推 { ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, LW, LH); }
   if (T3) {}
   else if (iso.on) { isoCam(sx, sy, ck); drawIsoGround(); ctx.setTransform(F, 0, 0, F, 0, 0); }   // 斜視角 demo（render/iso.ts）
   else for (let gy = Math.floor(cy / CPX); gy <= Math.floor((cy + LH) / CPX); gy++) for (let gx = Math.floor(cx / CPX); gx <= Math.floor((cx + LW) / CPX); gx++) {
@@ -74,16 +74,23 @@ function renderInner() {
     if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { const q = HK; ctx.fillStyle = '#b8dcff'; ctx.fillRect(x * TS + (ph % 11) + k, y * TS + 5 + (ph % 7), 7 * q, q); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * TS + (ph % 11) + k + 2 * q, y * TS + 5 + (ph % 7), 2 * q, q); } }
     else if (t === LAVA) { lavaT.push(x, y); const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; ctx.fillStyle = '#ffd27a'; ctx.fillRect(bx, by, 5 * q, 4 * q); ctx.fillStyle = '#fff4c0'; ctx.fillRect(bx + q, by + q, 2 * q, q); ctx.fillStyle = '#b03c18'; ctx.fillRect(bx + 2 * q, by + 2 * q, 2 * q, q); } }
   }
-  for (const t of torches) if (vis(t.x, t.y, 80)) { if (iso.on) upright(t.x, t.y); if (!T3) flame(t.x, t.y, 4, t.ph); addLight(L, t.x, t.y + 4, 74 + Math.sin(G.time * 11 + t.ph) * 3, 1); }
+  const list = [];
+  for (const t of torches) if (vis(t.x, t.y, 80)) {
+    if (T3) list.push({ x: t.x, y: t.y + 4, f: () => flame(t.x, t.y, 4, t.ph) });
+    else { if (iso.on) upright(t.x, t.y); flame(t.x, t.y, 4, t.ph); }
+    addLight(L, t.x, t.y + 4, 74 + Math.sin(G.time * 11 + t.ph) * 3, 1);
+  }
   for (const s of glows) if (vis(s.x, s.y, 50)) {
-    const p = .5 + .5 * Math.sin(G.time * 2 + s.ph), x = Math.round(s.x), y = Math.round(s.y);
-    if (iso.on) upright(s.x, s.y); if (!T3) drawArtSprite(GLOW_SP[p > .5 ? 1 : 0], s.x, s.y + 1);
+    const p = .5 + .5 * Math.sin(G.time * 2 + s.ph);
+    if (T3) list.push({ x: s.x, y: s.y + 1, f: () => drawArtSprite(GLOW_SP[p > .5 ? 1 : 0], s.x, s.y + 1) });
+    else { if (iso.on) upright(s.x, s.y); drawArtSprite(GLOW_SP[p > .5 ? 1 : 0], s.x, s.y + 1); }
     addLight(L, s.x, s.y - 2, 34 + p * 6, 2);
   }
   for (const b of braziers) if (vis(b.x, b.y, 80)) {
     const x = Math.round(b.x), y = Math.round(b.y);
-    if (iso.on) upright(x, y); if (!T3) { drawShadow(x, y + 1, 12); drawArtSprite(BRAZ_SP, x, y + 1);
-    flame(x - 2.5, y - 6, 5, 4); flame(x + 2.5, y - 6, 6, 5); flame(x, y - 6.5, 9, 6); }
+    if (T3) list.push({ x, y: y + 1, f: () => { drawShadow(x, y + 1, 12); drawArtSprite(BRAZ_SP, x, y + 1); flame(x - 2.5, y - 6, 5, 4); flame(x + 2.5, y - 6, 6, 5); flame(x, y - 6.5, 9, 6); } });
+    else { if (iso.on) upright(x, y); drawShadow(x, y + 1, 12); drawArtSprite(BRAZ_SP, x, y + 1);
+      flame(x - 2.5, y - 6, 5, 4); flame(x + 2.5, y - 6, 6, 5); flame(x, y - 6.5, 9, 6); }
     addLight(L, b.x, b.y - 8, 68 + Math.sin(G.time * 10 + b.x) * 3, 1);
   }
   if (iso.on) flat();
@@ -101,7 +108,6 @@ function renderInner() {
   for (const e of G.enemies) if (vis(e.x, e.y)) drawTelegraph(e);
   if (G.B) drawTelegraph(G.B);
   G.RB_L = L; for (const e of rbs) { if (e.dead) continue; if (e.state !== 'sleep') { drawBarrier(e); drawRBTele(e); } else if (Math.hypot(G.me.x - e.def.x, G.me.y - e.def.y) < e.def.R + 120) drawBarrier(e, true); }
-  const list = [];
   for (const e of G.enemies) if (vis(e.x, e.y)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });
   if (G.B && vis(G.B.x, G.B.y, 60)) list.push({ x:G.B.x, y:G.B.y, o:G.B, f:() => drawEnemy(G.B) });
   for (const e of rbs) if (!e.dead && !e.hidden && vis(e.x, e.y, 80)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });   // hidden = 鑽進地底 / 飛上天
@@ -111,21 +117,28 @@ function renderInner() {
   for (const c of G.coins) if (vis(c.x, c.y)) list.push({ x:c.x, y:c.y, f:() => drawCoin(c) });
   drawChests(L, vis, addLight, list); drawNPCs(vis, list); drawTablets(vis, list, L, addLight); drawDoors(vis, list, L, addLight); drawPuzzles(vis, list, L, addLight); drawStatues(vis, list, L, addLight); drawAltar(vis, list, L, addLight); drawSecrets(vis, list, L, addLight);
   if (merchant && vis(merchant.x, merchant.y, 60)) { list.push({ x:merchant.x, y:merchant.y, f:drawMerchant }); addLight(L, merchant.x - 5, merchant.y - 10, 46 + Math.sin(G.time * 6) * 2, 1); }
-  // 殘影：衝刺是紫色剪影（最新的疊白光），翻滾是會跟著轉的縮成一團紫白剪影
-  for (const g of G.ghosts) { if (iso.on) upright(g.x, g.y); const k = g.life / g.max, sp = HERO.walk[0], w = sp.w * HK, h = sp.h * HK;
-    if (g.col === 'wolf') { ctx.globalAlpha = .55 * k; drawWolf(g.x, g.y + 2, g.flip, g.run ?? 0, 'p'); continue; }   // 騎著星狼衝刺：紫色的狼殘影（跟狼停在同一格）
+  // 殘影：衝刺是紫色剪影（最新的疊白光），翻滾是會跟著轉的縮成一團紫白剪影；3D 模式也送進立體紙片，不會被壓扁在地上
+  const drawGhost = (g) => {
+    const k = g.life / g.max, sp = HERO.walk[0], w = sp.w * HK, h = sp.h * HK;
+    if (g.col === 'wolf') { ctx.globalAlpha = .55 * k; drawWolf(g.x, g.y + 2, g.flip, g.run ?? 0, 'p'); return; }   // 騎著星狼衝刺：紫色的狼殘影（跟狼停在同一格）
     if (g.col === 'roll') { const rs = HERO.roll[g.fi ?? 2], rw = rs.w * HK, rh = rs.h * HK, rx = snapF(g.x - rw / 2), ry = snapF(g.y - rh);
       ctx.globalAlpha = .28 * k; ctx.drawImage(g.flip ? rs.f : rs.n, rx, ry, rw, rh);
       ctx.globalAlpha = .16 * k; ctx.drawImage(g.flip ? rs.pf : rs.pn, rx, ry, rw, rh);
-      continue; }
-    if (g.col === 'glitch') { ctx.globalAlpha = .85 * k; heroSlices(sp, snapF(g.x - (g.flip ? HERO_W - 26 : 26) * HK), snapF(g.y + 2 - h), g.flip, HK, (1 - k) * 12 + 1, k > .6); continue; }
+      return; }
+    if (g.col === 'glitch') { ctx.globalAlpha = .85 * k; heroSlices(sp, snapF(g.x - (g.flip ? HERO_W - 26 : 26) * HK), snapF(g.y + 2 - h), g.flip, HK, (1 - k) * 12 + 1, k > .6); return; }
     ctx.save(); ctx.translate(snapF(g.x), snapF(g.y + 2 - h / 2));
     if (g.rot !== undefined) { ctx.rotate(g.rot); ctx.scale(.85, .85); }
     const X = -(g.flip ? HERO_W - 26 : 26) * HK, Y = -h / 2;
     if (g.col === 'w') { ctx.globalAlpha = .4 * k; ctx.drawImage(g.flip ? sp.wf : sp.wn, X, Y, w, h); }
     else { ctx.globalAlpha = .65 * k; ctx.drawImage(g.flip ? sp.pf : sp.pn, X, Y, w, h);
       if (k > .7) { ctx.globalAlpha = .5 * (k - .7) / .3; ctx.drawImage(g.flip ? sp.wf : sp.wn, X, Y, w, h); } }
-    ctx.restore(); }
+    ctx.restore();
+  };
+  for (const g of G.ghosts) {
+    if (T3) { list.push({ x: g.x, y: g.y, f: () => drawGhost(g) }); continue; }
+    if (iso.on) upright(g.x, g.y);
+    drawGhost(g);
+  }
   ctx.globalAlpha = 1;
   for (const pl of G.players) {                                       // 每個玩家都畫，跟其他東西一起依 y 排序
     if (pl.dash) addLight(L, pl.x, pl.y - 8, 50, 3);
@@ -152,9 +165,9 @@ function renderInner() {
     else if (p.kind === 'wave') { drawWaveP(p); addLight(L, p.x, p.y, 40, 3); }
     else if (p.kind === 'boom') { const a = G.time * 16; if (p.seek) { const g = ctx.globalAlpha; ctx.globalAlpha = .18 + .06 * Math.sin(G.time * 9); drawOrb(p.x, p.y, p.R * 1.05, p.cols ? [p.cols[0], p.cols[1], p.cols[2], p.cols[2]] : ['#2c3a8a', '#6a86e0', '#a8c4ff', '#d8e4ff']); ctx.globalAlpha = g; }   // 月牙：邊飛邊轉；月牙刀的外面一圈淡淡的月暈   // 月暈跟著刀光的顏色（沙王的月牙刀是沙色）
       drawWaveP({ x:p.x, y:p.y, vx:Math.cos(a), vy:Math.sin(a), R:p.R, th:p.th, half:p.half, cols:p.cols }); addLight(L, p.x, p.y, p.seek ? 60 : 36, p.seek ? 5 : 3); }
-    else if (p.kind === 'arrow' && p.wood) drawWoodArrow(p.x, p.y, Math.atan2(p.vy, p.vx), p.big ? 13 : 10);   // 長弓：一般的木箭
-    else if (p.kind === 'arrow') { drawArrow(p.x, p.y, Math.atan2(p.vy, p.vx), p.big ? 16 : 11, p.cols, p.big); addLight(L, p.x, p.y, p.big ? 34 : 24, 6); }   // 綠光（箭都是綠色魔法劍）
-    else if (p.kind === 'rain') { const q = p.life / .14; if (q < 1) { if (p.wood) drawWoodArrow(p.x, p.y - q * 70, Math.PI / 2, 10); else drawArrow(p.x, p.y - q * 70, Math.PI / 2, 11, p.cols, false); } }   // 箭雨：最後 0.14 秒從天上掉下來
+    else if (p.kind === 'arrow' && p.wood) { if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); drawWoodArrow(ovX(p.x, p.y), ovY(p.x, p.y) - 6, scrAng3(Math.atan2(p.vy, p.vx)), p.big ? 13 : 10); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else drawWoodArrow(p.x, p.y, Math.atan2(p.vy, p.vx), p.big ? 13 : 10); }   // 長弓：一般的木箭（3D 用畫面角度畫，不壓扁歪斜）
+    else if (p.kind === 'arrow') { if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); drawArrow(ovX(p.x, p.y), ovY(p.x, p.y) - 6, scrAng3(Math.atan2(p.vy, p.vx)), p.big ? 16 : 11, p.cols, p.big); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else drawArrow(p.x, p.y, Math.atan2(p.vy, p.vx), p.big ? 16 : 11, p.cols, p.big); addLight(L, p.x, p.y, p.big ? 34 : 24, 6); }   // 綠光（箭都是綠色魔法劍）
+    else if (p.kind === 'rain') { const q = p.life / .14; if (q < 1) { if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); const rx = ovX(p.x, p.y), ry = ovY(p.x, p.y) - q * 70; if (p.wood) drawWoodArrow(rx, ry, Math.PI / 2, 10); else drawArrow(rx, ry, Math.PI / 2, 11, p.cols, false); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else { if (p.wood) drawWoodArrow(p.x, p.y - q * 70, Math.PI / 2, 10); else drawArrow(p.x, p.y - q * 70, Math.PI / 2, 11, p.cols, false); } } }   // 箭雨：3D 垂直從天上掉下來
     else if (p.kind === 'claw') { drawWaveP(p); addLight(L, p.x, p.y, 34, 1); }
     else if (p.kind === 'ember') { drawOrb(p.x, p.y, 4.5, p.cols || FIREC); addLight(L, p.x, p.y, 30, 1); }
     else if (p.kind === 'snowball') { ctx.globalAlpha = .3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(p.x, p.y + p.r + 3, p.r, p.r * .35, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;   // 會反彈的大雪球（雪原巨人）
@@ -177,8 +190,7 @@ function renderInner() {
       G.parts.push({ x:mx + rr(-3, 3), y:my + rr(-3, 3), vx:rr(10, 30), vy:-rr(20, 60), life:.3, max:.3, col:pick(f.cols ? [f.cols[1], f.cols[2], '#5a5054'] : ['#ffb040', '#ff6a2a', '#5a5054']), s:2 }); addLight(L, mx, my, 40, 1); }
     else if (f.k === 'rghost') { const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; /* 有骨架的 Boss：殘影只畫身體 */ ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
     else if (f.k === 'bghost') { const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
-    else if (f.k === 'flash' && T3) continue;
-    else if (f.k === 'flash') { ctx.globalAlpha = f.a * (1 - k); ctx.fillStyle = f.col; if (iso.on) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); flat(); } else ctx.fillRect(cx, cy, LW, LH); }
+    else if (f.k === 'flash') { ctx.globalAlpha = f.a * (1 - k); ctx.fillStyle = f.col; if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else if (iso.on) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); flat(); } else ctx.fillRect(cx, cy, LW, LH); }
     else if (f.k === 'arc') drawSmear({ x:f.x, y:f.y, a0:f.a - f.arc / 2, a1:f.a + f.arc / 2, r:f.r, w:Math.min(12, f.r * .3), sw:f.d * .35, hold:f.d * .65, t:f.t, cols:fxCols(f.col), sy:.8 });
     else if (f.k === 'ring') { if (f.delay) ctx.globalAlpha = 1; drawWarp({ x:f.x, y:f.y, r0:f.r0, r1:f.r1, th:3, sy:.6, col:f.col, t:f.t, d:f.d, delay:f.delay }, k);
       if (f.col === '#f2c14e') addLight(L, f.x, f.y, 60 * (1 - k), 1); else if (f.col === '#7dff8a') addLight(L, f.x, f.y - 6, 64 * (1 - k), 6); }   // 金 = 升級，綠 = 喝藥水
@@ -214,10 +226,23 @@ function renderInner() {
 
   const RG = regionLook(regAt(G.me.x, G.me.y));                       // 主線 Boss 倒下的地區，天色亮一點（game/quest.ts）
   light.amb += (RG.amb - light.amb) * .03; for (let k = 0; k < 3; k++) light.t[k] += (RG.tint[k] - light.t[k]) * .03;
-  if (T3) {                                                             // three.js：傷害數字畫在地面貼花上，然後交給 3D 畫整個畫面
-    if (SET.nums) for (const n of G.nums) { const k = n.t / n.d, rise = 1 - (1 - Math.min(1, k * 2.2)) ** 2; ctx.globalAlpha = k > .7 ? Math.max(0, 1 - (k - .7) / .3) : 1; drawNum(n.txt, ovX(n.x, n.y), ovY(n.x, n.y) - rise * 10, n.col, n.big ? 4 / 3 : 1); }
+  if (T3) {                                                             // three.js：補齊全畫面回饋（目盲、黑暗迷宮、魂晶光柱、傷害數字、回血綠邊、受擊紅邊、死亡變暗、碎光）
+    const tmcx = G.me.x - ovX(G.me.x, G.me.y), tmcy = G.me.y - ovY(G.me.x, G.me.y);
+    drawBlind(tmcx, tmcy, LW, LH);
+    { const dr = G.started && !G.me.dead ? puzzleDark(G.me) : 0; if (dr) { const x = ovX(G.me.x, G.me.y), y = ovY(G.me.x, G.me.y) - 10, g = ctx.createRadialGradient(x, y, dr * .5, x, y, dr * 2.2);
+      g.addColorStop(0, 'rgba(4,4,10,0)'); g.addColorStop(1, 'rgba(4,4,10,.97)'); ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); } }
+    if (G.lost) drawLostBeam(G.lost.x - ovX(G.lost.x, G.lost.y), G.lost.y - ovY(G.lost.x, G.lost.y));
+    if (SET.nums) for (const n of G.nums) { const k = n.t / n.d, rise = 1 - (1 - Math.min(1, k * 2.2)) ** 2, pop = k < .12 ? 1 + (1 - k / .12) * .6 : 1;
+      const sc = (n.big ? 4 / 3 : 1) * (pop > 1.3 ? 4 / 3 : 1);
+      ctx.globalAlpha = k > .7 ? Math.max(0, 1 - (k - .7) / .3) : 1; drawNum(n.txt, ovX(n.x, n.y), ovY(n.x, n.y) - rise * 10, n.col, sc); }
     ctx.globalAlpha = 1;
-    drawThree(cx, cy, L, light.amb, light.t, G.region);
+    if (G.me.healGlow > 0) { const a = Math.min(1, G.me.healGlow / .7) * .35, g = ctx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * .32, LW / 2, LH / 2, Math.max(LW, LH) * .72);
+      g.addColorStop(0, 'rgba(90,255,130,0)'); g.addColorStop(1, 'rgba(90,255,130,' + a + ')'); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); ctx.globalCompositeOperation = 'source-over'; }
+    if (G.me.hurt > 0) { const k = Math.min(1, G.me.hurt / .3), g = ctx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * .25, LW / 2, LH / 2, Math.max(LW, LH) * .72);
+      g.addColorStop(0, 'rgba(210,25,40,' + (k * .12) + ')'); g.addColorStop(1, 'rgba(210,20,35,' + (k * .62) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); }
+    if (G.me.dead) { ctx.fillStyle = 'rgba(0,0,0,' + Math.min(.78, G.me.deathT * .4) + ')'; ctx.fillRect(0, 0, LW, LH); }
+    drawPfx(tmcx, tmcy, G.paused ? 0 : camDt);
+    drawThree(cx, cy, L, light.amb, light.t, G.region, camDt);
     return;
   }
   if (G.region === 'forest' || light.amb > .25) {

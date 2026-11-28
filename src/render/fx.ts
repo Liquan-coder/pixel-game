@@ -247,7 +247,7 @@ export function enemyJuice(e, sp) {
   if (e.hitT > 0) { const k = e.hitT / .32;
     if (e.beh === 'slime' && !e.boss && !e.rb) { const w = Math.sin((1 - k) * 22) * k;   // 史萊姆被打：果凍般晃一下
       lean += e.hitDir * .22 * k * k; sx *= 1 + .16 * w; sy *= 1 - .16 * w; }
-    else if (k > .6) { lean += e.hitDir * .2; shiver += e.hitDir * 1.5; } }   // 其他怪被打：往後一頓（被推開一點、後仰），然後馬上站回來
+    else if (k > .55) { lean += e.hitDir * .28; shiver += e.hitDir * 2.2; } }   // 其他怪被打：更明顯地往後一頓與抖動，加強打擊實感
   if (e.stun > 0) rot += Math.sin(G.time * 9) * .1;                       // 暈眩：搖搖晃晃
   return { sx, sy, lean, rot, lift, shiver, wf, pose };
 }

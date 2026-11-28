@@ -12,7 +12,7 @@ import { gZ, hill } from '../world/elev';
 import { sfx } from '../core/audio';
 import { killEnemy } from './enemies';
 import { bossDie } from './boss';
-import { burst, hitSpark, quakeFx, shake } from './worldUpdate';
+import { burst, hitSpark, kick, quakeFx, shake } from './worldUpdate';
 import { STARC, dustPuff } from '../render/fx';
 import { bumpPot, showBanner, toast } from '../ui/hud';
 import type { Enemy } from '../types';
@@ -48,6 +48,7 @@ function calcDmg(pl: Player, mult, cb = 0) {                                   /
   if (crit) v *= sureMul(pl);   // forcedCrit：完美閃避後的下一擊（game/builds.ts）
   return { v: Math.max(1, Math.round(v)), crit };
 }
+let lastStopT = -9;
 export function damageEnemy(pl: Player, e: Enemy, mult: number, sx: number, sy: number, opts: { heavy?: boolean; stun?: number; crit?: boolean; heal?: number; proc?: boolean; cb?: number; kb?: number } = {}) {
   if (e.hp <= 0) return;
   if (!canSee(sx, sy - 6, e.x, e.y - 6)) return;                         // 隔著牆（懸崖、石牆、房子）打不到
@@ -63,7 +64,7 @@ export function damageEnemy(pl: Player, e: Enemy, mult: number, sx: number, sy: 
   if (opts.heal) { if (G.time - (pl.healT0 || -9) > .6) { pl.healT0 = G.time; pl.healN = 0; }   // 鐮刀收割：打中一隻回一點血，一次技能最多算 3 隻
     if (pl.healN < 3) { pl.healN++; pl.hp = Math.min(pl.maxHp, pl.hp + Math.round(pl.maxHp * opts.heal * (e.boss ? .5 : 1) * healMul(pl))); } }
   v = buildHit(pl, e, v, crit, !!opts.proc);                           // 流派：怒氣、吸血、暴擊減冷卻（game/builds.ts）
-  e.hp -= v; e.flash = .1; e.hitT = .32; e.hitDir = Math.sign(e.x - sx) || 1;
+  e.hp -= v; e.flash = .12; e.hitT = .32; e.hitDir = Math.sign(e.x - sx) || 1;
   G.nums.push({ x:e.x + rr(-3, 3), y:e.y - (e.boss ? 26 : 16), txt:String(v), col: crit ? '#ffd84a' : '#ffffff', t:0, d:.7, big:crit });
   const a = Math.atan2(e.y - sy, e.x - sx);
   if (!e.boss && !e.elite && !BEH[e.beh].heavy) { const k = 110 * (opts.kb ?? 1); e.kx = Math.cos(a) * k; e.ky = Math.sin(a) * k; }   // kb = 擊退倍率（雙頭刀風車：只推一點點，不然一下就把怪推出圈外）
@@ -71,9 +72,11 @@ export function damageEnemy(pl: Player, e: Enemy, mult: number, sx: number, sy: 
   if (!e.boss && (e.state === 'idle' || e.state === 'return')) e.state = 'chase';
   if (pl.ls > 0) pl.hp = Math.min(pl.maxHp, pl.hp + Math.min(v * pl.ls, pl.maxHp * .01) * (e.boss ? .5 : 1) * healMul(pl));   // 吸血：每一下最多回 1% 生命，打 Boss 減半
   hitSpark(e.x, e.y - 7, crit, a);
-  if (opts.heavy) { G.hitStop = Math.max(G.hitStop, .055); shake(3, .1); }
+  const canStop = G.time - lastStopT > .14;                               // 停幀加冷卻：連續打中多隻怪時不會卡成幻燈片
+  if (opts.heavy) { if (canStop) { G.hitStop = Math.max(G.hitStop, .048); lastStopT = G.time; } shake(3.2, .11); kick(Math.cos(a) * 4.2, Math.sin(a) * 4.2); }
+  else if (crit) { if (canStop) { G.hitStop = Math.max(G.hitStop, .032); lastStopT = G.time; } shake(2.2, .09); kick(Math.cos(a) * 3.0, Math.sin(a) * 3.0); }
+  else if (!opts.proc) { shake(1.1, .055); kick(Math.cos(a) * 1.8, Math.sin(a) * 1.8); }
   crit ? sfx.crit() : sfx.hit();
-  if (crit) shake(2, .1);
   if (!opts.proc) onHit(pl, e, v, crit);                                // 刻印效果（出血、燃燒、寒霜、雷鳴…）
   if (!opts.proc) sigHit(pl, e, crit);                                         // 獨特武器的招牌（game/signatures.ts）
   finish(pl, e);
@@ -680,7 +683,7 @@ export function hurtPlayer(pl: Player, v, sx, sy, extra?: FX) {
   if (T.counter) pl.counterT = G.time + 2;                               // 反擊之誓：接下來 2 秒的下一擊必定暴擊
   const a = Math.atan2(pl.y - sy, pl.x - sx), kb = pl.acls === 'heavy' || armor ? 0 : 120; pl.kx = Math.cos(a) * kb; pl.ky = Math.sin(a) * kb;   // 重甲：不會被擊退
   G.nums.push({ x:pl.x, y:pl.y - 28, txt:String(v), col:'#ff5a5a', t:0, d:.8 });
-  if (pl === G.me) { shake(3, .2); sfx.hurt(); }                       // 震動、音效只給自己（隊友受傷不震你的畫面）
+  if (pl === G.me) { shake(3, .2); kick(Math.cos(a) * 5, Math.sin(a) * 5); sfx.hurt(); }                       // 震動、方向微推與音效只給自己（隊友受傷不震你的畫面）
   burst(pl.x, pl.y - 6, 8, '#d8434e', 60);
   if (C && C.fx) applyFx(pl, C.fx); if (extra) applyFx(pl, extra);
   if (T.thorns && C && C.src && !C.src.dead && C.src.hp > 0) {             // 反傷流：把一部分傷害還給打你的那隻（毒池、子彈也算是牠打的）

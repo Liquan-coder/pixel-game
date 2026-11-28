@@ -1,7 +1,7 @@
 import { G } from '../core/state';
 import { TAU, dist, pick, rr } from '../core/util';
 import { LH, LW } from '../core/canvas';
-import { ARENA, CAMPS, MW, REGIONS, ROAD, SUBS, TS, discovered, map } from '../world/map';
+import { ARENA, BRIDGE, CAMPS, MW, REGIONS, RFLOOR, ROAD, SUBS, TS, discovered, map } from '../world/map';
 import { fightingRB, rbs, resetRegionBosses } from '../world/regionBoss';
 import { cam, held, input, keys, pressed } from './player';
 import { canSee, collides, moveEnt, regAt } from './collision';
@@ -96,7 +96,25 @@ export function updatePlayer(pl: Player, dt) {
     if (pl.aimLock <= 0) { pl.face = Math.atan2(input.my, input.mx); updFlip(pl); }
   }
   pl.moving = m > .05 && !pl.dodge && !(pl.rollRec > 0) && !locked(pl) && !rooted(pl);
-  if (pl.moving) pl.anim += dt;
+  if (pl.moving) {
+    pl.anim += dt;
+    if (!pl.ride) {
+      const pAny = pl as any; pAny._stepT = (pAny._stepT || 0) - dt;
+      if (pAny._stepT <= 0) {
+        pAny._stepT = .24;
+        const gt = map[(pl.y / TS | 0) * MW + (pl.x / TS | 0)], rk = REGIONS[regAt(pl.x, pl.y)].key;
+        const surf = gt === ROAD || gt === BRIDGE ? 'road' : gt === RFLOOR || rk === 'dungeon' || rk === 'den' ? 'stone' : rk === 'snow' ? 'snow' : rk === 'swamp' ? 'water' : 'grass';
+        if (pl === G.me) sfx.step(surf);
+        // 踏步揚塵／草屑／雪沫：依踩到的地面噴出極細小粒子
+        const cols = surf === 'grass' ? (rk === 'elf' ? ['#9ac8dc', '#d4eef8'] : rk === 'forest' ? ['#427848', '#70a862'] : ['#6ea844', '#a8cc62'])
+          : surf === 'snow' ? ['#eef6ff', '#c8dcf0'] : surf === 'water' ? ['#5a8a56', '#92c478'] : ['#b8a888', '#8a7a64'];
+        for (let k = 0; k < 2; k++) {
+          const ba = pl.face + Math.PI + rr(-.8, .8), sp = rr(10, 24);
+          G.parts.push({ x: pl.x + rr(-2.5, 2.5), y: pl.y + rr(-1, 1), vx: Math.cos(ba) * sp, vy: Math.sin(ba) * sp * .5 - rr(6, 15), life: rr(.18, .32), max: .32, col: pick(cols), s: 1, g: 55, drag: 3 });
+        }
+      }
+    }
+  } else (pl as any)._stepT = .06;
   updateMount(pl, dt);                                                 // 星狼：呼喚、奔跑步伐、走進城鎮 / 地城自動下來
 
   if (locked(pl) || (rooted(pl) && pressed.dodge)) {                  // 冰凍 / 暈眩：什麼都不能做；被冰住 / 纏住時狂按攻擊或翻滾可以提早掙脫

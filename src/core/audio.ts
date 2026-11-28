@@ -23,8 +23,8 @@ function noiseHit(dur, vol, freq = 1200) {
 }
 export const sfx = {
   swing: () => tone(500, .07, 'triangle', .03, -260),
-  hit: () => { if (G.time - lastHitSfx < .04) return; lastHitSfx = G.time; noiseHit(.08, .12, 1600); tone(140, .06, 'square', .03, -60); },
-  crit: () => { noiseHit(.12, .16, 2600); tone(880, .08, 'square', .03, 300); },
+  hit: () => { if (G.time - lastHitSfx < .035) return; lastHitSfx = G.time; const j = .9 + Math.random() * .22; noiseHit(.06, .16, 2200 * j); tone(128 * j, .075, 'triangle', .095, -78); tone(260 * j, .035, 'square', .022, -130); },
+  crit: () => { const j = .95 + Math.random() * .12; noiseHit(.11, .2, 3200 * j); tone(105 * j, .1, 'triangle', .11, -60); tone(880 * j, .09, 'square', .035, 360); tone(1320 * j, .11, 'triangle', .028, 220, .02); },
   hurt: () => { tone(200, .2, 'sawtooth', .06, -120); noiseHit(.1, .1, 700); },
   pick: () => { tone(880, .06, 'square', .035); tone(1320, .09, 'square', .035, 0, .06); },
   epic: () => { [660, 880, 1100, 1320].forEach((f, i) => tone(f, .12, 'square', .035, 0, i * .07)); },
@@ -33,7 +33,7 @@ export const sfx = {
   dodge: () => noiseHit(.12, .06, 500),
   drink: () => { tone(400, .12, 'sine', .05, 300); tone(600, .15, 'sine', .04, 300, .1); },
   heal: () => { [523, 784, 1046, 1568].forEach((f, i) => tone(f, .22, 'sine', .045, 0, i * .055)); tone(2093, .3, 'triangle', .02, 0, .2); },   // 回血：往上爬的叮叮聲
-  kill: () => { tone(300, .12, 'square', .035, -200); },
+  kill: () => { noiseHit(.09, .12, 1400); tone(240, .13, 'triangle', .07, -170); tone(420, .07, 'square', .022, -220, .02); },
   skill: () => { tone(300, .2, 'sawtooth', .04, 500); noiseHit(.15, .08, 2000); },
   howl: () => { tone(180, 1.0, 'sawtooth', .06, 200); tone(240, .9, 'square', .025, 160, .05); },
   boom: () => { noiseHit(.35, .2, 500); tone(80, .3, 'sine', .08, -40); },
@@ -60,5 +60,14 @@ export const sfx = {
   splash: () => { noiseHit(.3, .14, 1800); tone(300, .2, 'sine', .03, -150); },                                             // 潮汐：水浪
   block: () => { tone(1320, .12, 'square', .03, -300); tone(660, .18, 'triangle', .04, 0, .02); noiseHit(.08, .1, 4000); },   // 近衛之盾擋下：「鏘」
   soulTake: () => { tone(660, .12, 'sine', .035, 500); tone(990, .16, 'sine', .025, 400, .06); },                                 // 靈魂被吸進武器
+  // 腳步聲：依踩到的地面微調音色（音量很輕，增加踩在地面上的實體感、不吵耳）
+  step: (kind: 'grass' | 'road' | 'snow' | 'stone' | 'water' = 'grass') => {
+    const j = .88 + Math.random() * .24;
+    if (kind === 'grass') { noiseHit(.045, .028, 950 * j); }
+    else if (kind === 'snow') { noiseHit(.055, .034, 2400 * j); tone(260 * j, .03, 'triangle', .008, -80); }
+    else if (kind === 'water') { noiseHit(.065, .038, 1600 * j); tone(320 * j, .04, 'sine', .012, -120); }
+    else if (kind === 'stone') { noiseHit(.032, .032, 2200 * j); tone(220 * j, .028, 'triangle', .012, -70); }
+    else { noiseHit(.035, .028, 1500 * j); tone(185 * j, .025, 'triangle', .01, -55); }
+  },
 };
 

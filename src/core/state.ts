@@ -32,6 +32,8 @@ export const G = {
   uiTime: 0,                    // 選單開著也一直走的時鐘（G.time 會停住）：地圖上閃爍的標記用
   shakeT: 0,
   shakeMag: 0,
+  kickX: 0,                     // 攻擊／受擊瞬間的方向性鏡頭微推（畫面會往揮刀方向頂一下再彈回）
+  kickY: 0,
   hitStop: 0,
   region: '',
   sub: '',

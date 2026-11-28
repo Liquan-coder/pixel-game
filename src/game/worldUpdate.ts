@@ -135,9 +135,11 @@ export function quakeFx(x, y, R, red?) {                                        
   G.fx.push({ k:'quake', x, y, r:R, rays, red, t:0, d:.55 });
   for (let i = 0; i < 16; i++) { const a = rr(0, TAU), sp = rr(40, 120); G.parts.push({ x:x + Math.cos(a) * 6, y, vx:Math.cos(a) * sp, vy:-rr(60, 140), life:rr(.4, .7), max:.7, col:pick(['#8a7a64', '#5a4a3a', '#c8b496', '#ffb040']), s:1, g:420 }); }
 }
-export function hitSpark(x, y, crit, a) {                                     // 受擊：小光圈 + 順著攻擊方向噴出的星光
-  G.fx.push({ k:'warp', x, y, r0:2, r1:crit ? 12 : 8, th:2, sy:1, t:0, d:.13, col:crit ? '#ffd84a' : '#ffffff' });
-  for (let i = 0; i < (crit ? 7 : 4); i++) { const b = a + rr(-.9, .9), sp = rr(60, 140); G.parts.push({ x, y, vx:Math.cos(b) * sp, vy:Math.sin(b) * sp, life:rr(.15, .3), max:.3, col:crit ? '#ffd84a' : '#ffffff', star:rr(.8, crit ? 2.6 : 1.8), drag:7 }); }
+export function hitSpark(x, y, crit, a) {                                     // 受擊：俐落斬痕＋衝擊小光圈＋順著揮刀方向噴出的星光
+  G.fx.push({ k:'warp', x, y, r0:2, r1:crit ? 16 : 11, th:crit ? 3 : 2, sy:1, t:0, d:.14, col:crit ? '#ffd84a' : '#ffffff' });
+  G.fx.push({ k:'slash', x, y, a:a + rr(-.28, .28), len:crit ? 24 : 16, t:0, d:.09, col:crit ? '#ffe680' : '#ffffff' });
+  if (crit) G.fx.push({ k:'slash', x, y, a:a + Math.PI / 2 + rr(-.2, .2), len:15, t:0, d:.09, col:'#ffffff' });
+  for (let i = 0; i < (crit ? 10 : 6); i++) { const b = a + rr(-.85, .85), sp = rr(75, crit ? 180 : 150); G.parts.push({ x, y, vx:Math.cos(b) * sp, vy:Math.sin(b) * sp, life:rr(.14, .28), max:.28, col:crit ? (i % 2 ? '#ffd84a' : '#ffffff') : (i % 3 === 0 ? '#ffe8b0' : '#ffffff'), star:rr(.9, crit ? 2.8 : 2.0), drag:6.5 }); }
 }
 export function killFx(e) {                                                    // 擊殺：紫色魂光往上飄 + 一圈光
   G.fx.push({ k:'warp', x:e.x, y:e.y, r0:3, r1:e.elite ? 26 : 16, th:3, t:0, d:.35, col:'#b49cff' });
@@ -220,6 +222,7 @@ function separate() {
 }
 export function burst(x, y, n, col, spd) { for (let i = 0; i < n; i++) { const a = rr(0, TAU), s = rr(spd * .3, spd); G.parts.push({ x, y, vx:Math.cos(a) * s, vy:Math.sin(a) * s - 20, life:rr(.25, .6), max:.6, col, s: Math.random() < .3 ? 2 : 1, g:120 }); } }
 export function shake(m, t) { if (!SET.shake) return; G.shakeMag = Math.max(G.shakeMag, m); G.shakeT = Math.max(G.shakeT, t); }
+export function kick(dx: number, dy: number) { if (!SET.shake) return; G.kickX = Math.max(-7, Math.min(7, G.kickX + dx)); G.kickY = Math.max(-7, Math.min(7, G.kickY + dy)); }
 const MOTE = { plains:{ col:'#fff4b0', vy:[-3, 3], vx:[4, 10], glow:false, n:16 }, forest:{ col:'#d8ff7a', vy:[-6, 6], vx:[-6, 6], glow:true, n:22 },
   wastes:{ col:'#d8c8a8', vy:[-2, 4], vx:[10, 22], glow:false, n:30 }, lava:{ col:'#ffb04a', vy:[-22, -10], vx:[-5, 5], glow:true, n:28 }, den:{ col:'#c8c0d8', vy:[-3, 3], vx:[-3, 3], glow:false, n:16 },
   snow:{ col:'#ffffff', vy:[14, 26], vx:[-10, 2], glow:false, n:46 }, swamp:{ col:'#9aff6a', vy:[-5, 5], vx:[-5, 5], glow:true, n:26 } };
@@ -250,5 +253,6 @@ export function update(dt) {
   for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.life -= dt; if (p.life <= 0) { G.parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; if (p.g) p.vy += p.g * dt; if (p.drag) { const q = Math.exp(-p.drag * dt); p.vx *= q; p.vy *= q; } }
   for (let i = G.nums.length - 1; i >= 0; i--) { G.nums[i].t += dt; if (G.nums[i].t >= G.nums[i].d) G.nums.splice(i, 1); }
   if (G.shakeT > 0) { G.shakeT -= dt; if (G.shakeT <= 0) G.shakeMag = 0; }
+  if (G.kickX || G.kickY) { const kd = Math.exp(-22 * dt); G.kickX *= kd; G.kickY *= kd; if (Math.abs(G.kickX) + Math.abs(G.kickY) < .05) G.kickX = G.kickY = 0; }
 }
 

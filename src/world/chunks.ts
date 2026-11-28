@@ -92,13 +92,37 @@ export function invalidate(tx, ty) { for (let y = ty - 6; y <= ty + 6; y += 2) f
   chunks.delete(gx + ',' + gy); if (job && job.cx === gx && job.cy === gy) job = null; } }
 
 /* ---------- 會動的場景：火焰、營火、火盆、發光蘑菇 ---------- */
+/* 預先烘好 4 格像素火苗圖（每組配色只做一次）：3D 模式攔截 drawImage 只要 1 個方塊，不再每幀跑上百次 fillRect 造成 GC 微卡 */
+const FLAME_CACHE = new Map<string, HTMLCanvasElement[]>();
+function flameFrames(cols?: string[]): HTMLCanvasElement[] {
+  const key = cols ? cols.join(',') : 'def';
+  let arr = FLAME_CACHE.get(key); if (arr) return arr;
+  const pal: [string, number][] = cols
+    ? [[cols[0], 1], [cols[1], .78], [cols[2], .54], [cols[3], .28]]
+    : [['#c8401e', 1], ['#f08a2e', .78], ['#ffd04a', .54], ['#fff6d0', .28]];
+  arr = [];
+  for (let f = 0; f < 4; f++) {
+    const c = document.createElement('canvas'); c.width = 24; c.height = 36;
+    const g = c.getContext('2d'), ph = f * Math.PI / 2;
+    const H = 30 + Math.round(Math.sin(ph) * 2), W = 15, cx = 12;
+    for (const [col, s] of pal) {
+      const hh = Math.max(2, Math.round(H * (.3 + .7 * s))), ww = W * s;
+      g.fillStyle = col;
+      for (let r = 0; r < hh; r++) {
+        const u = r / hh, w = Math.max(1, Math.round(ww * Math.pow(1 - u, .65) * (u < .2 ? .7 + u * 1.5 : 1)));
+        const xo = Math.round(Math.sin(ph + r * .45) * u * 1.8);
+        g.fillRect(cx + xo - (w >> 1), 35 - r, w, 1);
+      }
+    }
+    arr.push(c);
+  }
+  FLAME_CACHE.set(key, arr);
+  return arr;
+}
 export function flame(x, y, h, seed, cols?: string[]) {                        // cols：換色（區域 Boss 的冰火之類），沒給就是一般的火
-  const q = HK, f = Math.sin(G.time * 14 + seed) * .5 + .5, H = Math.round((h + f * 2) / q * .9), W = Math.max(4, Math.round(H * .5)), X = asn(x), Y = asn(y);
-  for (const [col, s] of (cols ? [[cols[0], 1], [cols[1], .78], [cols[2], .54], [cols[3], .28]] : [['#c8401e', 1], ['#f08a2e', .78], ['#ffd04a', .54], ['#fff6d0', .28]]) as [string, number][]) {
-    const hh = Math.max(2, Math.round(H * (.3 + .7 * s))), ww = W * s; ctx.fillStyle = col; ctx.beginPath();
-    for (let r = 0; r < hh; r++) { const u = r / hh, w = Math.max(1, Math.round(ww * Math.pow(1 - u, .65) * (u < .2 ? .7 + u * 1.5 : 1)));
-      const xo = Math.round(Math.sin(G.time * 17 + seed * 3 + r * .5) * u * 1.6); ctx.rect(X + (xo - (w >> 1)) * q, Y - (r + 1) * q, w * q, q); }
-    ctx.fill(); }
+  const frames = flameFrames(cols), idx = Math.floor(G.time * 11 + seed * 3) & 3;
+  const f = frames[idx], dh = (h + 1.5) * 1.05, dw = dh * (f.width / f.height);
+  ctx.drawImage(f, snapF(x - dw / 2), snapF(y - dh), dw, dh);                 // 用一般疊色：三團重疊的紅橘火苗不會被加法混成整片黃白
 }
 export const CAMP_SP = (() => { const st = SRAMP.rock[0], parts = [];
   parts.push({ sh: SH.cap(10, 14, 38, 20, 2.6, 2.2), ramp: SRAMP.bark, tex: .3, grp: 1 }, { sh: SH.cap(38, 14, 10, 20, 2.6, 2.2), ramp: SRAMP.bark, tex: .3, grp: 2 });
