@@ -1495,7 +1495,11 @@ const pageScript = async () => {
       input.mx = 0; input.my = 0;
       const cv = document.getElementById('cv'), cv3 = document.getElementById('cv3');
       if (!cv3) throw new Error('沒有建立 #cv3 畫布');
-      if (cv3.style.width !== cv.style.width || cv3.style.height !== cv.style.height) throw new Error(`畫布尺寸沒對齊：cv3=${cv3.style.width}x${cv3.style.height} cv=${cv.style.width}x${cv.style.height}`);
+      const r2 = cv.getBoundingClientRect(), r3 = cv3.getBoundingClientRect();
+      if (r3.left > r2.left + .5 || r3.top > r2.top + .5 || r3.right < r2.right - .5 || r3.bottom < r2.bottom - .5) {
+        throw new Error(`3D 畫布沒完整覆蓋 2D 畫面：cv3=${r3.left.toFixed(1)},${r3.top.toFixed(1)},${r3.width.toFixed(1)}x${r3.height.toFixed(1)} cv=${r2.left.toFixed(1)},${r2.top.toFixed(1)},${r2.width.toFixed(1)}x${r2.height.toFixed(1)}`);
+      }
+      if (!cv3.style.transform.includes('translate3d(')) throw new Error('3D 畫布沒有套用 sub-pixel 平滑位移：' + cv3.style.transform);
       if (!(perf.gl > 0)) throw new Error('perf.gl 沒有更新（一直是 0）');
       if (!(perf.ents > 0) || !(perf.calls > 0)) throw new Error(`3D 沒有畫出東西：ents=${perf.ents} calls=${perf.calls}`);
       // 驗證受擊紅邊、回血綠邊、戰技刀光與高速前瞻預烤都不報錯

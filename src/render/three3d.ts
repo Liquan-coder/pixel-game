@@ -8,7 +8,7 @@
    - 光影：依 9 個地區做強烈冷暖分區與霧氣，營火與火把在暗區會跳動發光
    單位：1 格 = 1 單位（= 16 世界像素）。世界 (x, y) → 3D (x/16, 高度, y/16)，y 往南 = +Z */
 import * as THREE from 'three';
-import { F, LH, LW, cv, ctx } from '../core/canvas';
+import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch } from '../core/canvas';
 import { G } from '../core/state';
 import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
@@ -18,11 +18,12 @@ import { perf, three } from './isoState';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
 const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡頭：純正交斜 45°、往下看 50°
-/* 像素感：3D 用低解析度畫（1 個畫面像素 = 1 個美術像素 = 1/3 世界像素），再用 CSS 放大成方塊；
-   維持 1:1 正交比例並對齊像素格子：走路不會閃、也不會有非整數縮放造成的像素噪點或切換抖動 */
-const RS = 3, RP = U / RS;                                             // RS = 1 世界像素畫成幾個畫面像素；RP = 1 畫面像素是幾個 3D 單位
+/* 像素感＋不抖動：3D 用低解析度畫（電腦／高畫質 RS=3；手機省電 ECO 時 RS=2，像素量剩 4/9 大幅降溫），
+   3D 內部鏡頭對齊整數像素格（地板與建築不閃爍），再把四捨五入掉的 -0.5..+0.5 小數偏移用 CSS translate3d 平滑補回 */
+let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
+const wantRS = () => (isTouch && ECO ? 2 : 3);
 const CR = new THREE.Vector3(), CU = new THREE.Vector3(), CB = new THREE.Vector3();   // 鏡頭的右、上、後方向
-function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / RP) * RP, u = Math.round(v.dot(CU) / RP) * RP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
+function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * curRP, u = Math.round(v.dot(CU) / curRP) * curRP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
 let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCamera;
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
@@ -49,11 +50,13 @@ const tgtCol = new THREE.Color();
 
 function init() {
   const c3 = document.createElement('canvas'); c3.id = 'cv3';
-  c3.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges';
+  c3.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;image-rendering:pixelated;image-rendering:crisp-edges';
   cv.parentElement.insertBefore(c3, cv);                                 // 3D 在下面，2D 畫布（預警圈、刀光、數字）疊在上面
-  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: false });
+  // 手機關掉沒用到的 stencil 緩衝並要求低功耗模式，省 Tile-Based GPU 頻寬與發熱
+  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: false, stencil: false, powerPreference: isTouch ? 'low-power' : 'default' });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;   // 硬邊影子：跟像素風比較搭，也比較省
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;        // 陰影改成按需更新：太陽格點移動或新建築上架才重畫，原地打怪 0 陰影算圖
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;                // 不做色彩空間轉換：2D 畫布 → 貼圖可以在顯示卡裡直接複製（轉 sRGB 會讓 Chrome 繞回 CPU，一幀多 26ms）
   THREE.ColorManagement.enabled = false;
   scene = new THREE.Scene();
@@ -63,9 +66,11 @@ function init() {
   CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
+  const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
+  sun.shadow.mapSize.set(shSize, shSize); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
   scene.add(sun); scene.add(sun.target);
-  for (let i = 0; i < 6; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定 6 盞，每幀挑最近的光源（燈數固定，shader 不用重編）
+  const maxPts = isTouch ? 3 : 6;                                        // 手機點光源減至 3 盞，像素著色器光照迴圈直接少一半
+  for (let i = 0; i < maxPts; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定燈數（電腦 6 / 手機 3），shader 不用重編
   // 預先編譯一般與發光（AdditiveBlending）實體材質的 shader，避免第一次放發光技能或受擊白閃時臨時編譯造成單幀卡頓
   const wm1 = new THREE.Mesh(quadGeo, entMat(WHITE, false)), wm2 = new THREE.Mesh(quadGeo, entMat(WHITE, true));
   wm1.position.set(0, -999, 0); wm2.position.set(0, -999, 0);
@@ -573,7 +578,7 @@ export function captureEnts(items: any[]) {
   try {
     for (const it of items) {
       cur.x = it.x; cur.y = it.y; cur.ox = ovX(it.x, it.y); cur.oy = ovY(it.x, it.y); cur.q = 0;
-      snapV(cur.foot.set(it.x * U, 0, it.y * U).addScaledVector(CB, 1.2));   // 往鏡頭推一點：頭不會插進後面的牆
+      cur.foot.set(it.x * U, 0, it.y * U).addScaledVector(CB, 1.2);        // 動態角色用精準世界位置（不獨立四捨五入），避免跑步時跟平滑鏡頭互相錯位跳格
       ctxP.setTransform.call(ctx, F, 0, 0, F, Math.round(F * (cur.ox - it.x)), Math.round(F * (cur.oy - it.y)));
       tMod = false; tStack.length = 0;
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -630,20 +635,37 @@ function placeEnts() {
 /* ---------- 疊在 3D 上面的 2D 畫布：預警圈、刀光、子彈、數字（不用上傳，直接蓋在上面） ----------
    鏡頭沒有透視 → 地面到畫面是「斜轉 + 壓扁」的固定變換，2D 用 setTransform 就能精確貼在地上 */
 export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世界像素 → 畫面（世界像素為單位）的變換
-const tmp = new THREE.Vector3(), camT = new THREE.Vector3();
-function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [(tmp.x + 1) / 2 * LW, (1 - tmp.y) / 2 * LH]; }
+const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
+let spanW = 320, spanH = 180;
+function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
 export const ovX = (x: number, y: number) => ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => ov.b * x + ov.d * y + ov.f;
-/** 每一幀最先呼叫：鎖定 1:1 美術像素正交比例並對齊像素格（零縮放抖動、零非整數像素噪點），算出 2D 疊圖變換 */
+/** 每一幀最先呼叫：3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回 -0.5..+0.5 像素偏移達成絲滑移動；同時用平滑位置算 2D 疊圖變換 */
 export function threeCam(wx: number, wy: number, _dt = 1 / 60) {
   if (!ready) init();
-  const c3 = renderer.domElement, W = Math.round(LW * RS), H = Math.round(LH * RS);  // 畫面大小跟著原本的鏡頭範圍（LW × LH 世界像素）
-  if (c3.width !== W || c3.height !== H) { renderer.setSize(W, H, false); cam.left = -LW * U / 2; cam.right = LW * U / 2; cam.top = LH * U / 2; cam.bottom = -LH * U / 2; cam.updateProjectionMatrix(); }
-  const sw = cv.style.width || '100vw', sh = cv.style.height || '100vh';   // 跟 #cv 用同一個 CSS 尺寸，兩張畫布才不會錯位
+  const rs = wantRS();
+  if (rs !== curRS) { curRS = rs; curRP = U / rs; lastObjVer = -1; }
+  const c3 = renderer.domElement, W = Math.round(LW * curRS) + 2, H = Math.round(LH * curRS) + 2;   // 四邊各多開 1 個 3D 像素，確保平移 ±0.5 格不露縫
+  if (c3.width !== W || c3.height !== H) {
+    renderer.setSize(W, H, false);
+    spanW = W / curRS; spanH = H / curRS;
+    cam.left = -spanW * U / 2; cam.right = spanW * U / 2; cam.top = spanH * U / 2; cam.bottom = -spanH * U / 2;
+    cam.updateProjectionMatrix();
+  }
+  const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
-  snapV(camT.set(wx * U, .5, wy * U));                                   // 對齊 1:1 像素格子：整個世界跟著整數像素移動，乾淨不閃
-  cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
+  // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（與最後加上 CSS 偏移後的 3D 畫面精準重合）
+  rawT.set(wx * U, .5, wy * U);
+  cam.position.copy(rawT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
   const o = scr(0, 0), px1 = scr(100, 0), py1 = scr(0, 100);
   ov.a = (px1[0] - o[0]) / 100; ov.b = (px1[1] - o[1]) / 100; ov.c = (py1[0] - o[0]) / 100; ov.d = (py1[1] - o[1]) / 100; ov.e = o[0]; ov.f = o[1];
+  // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
+  const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
+  const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
+  const dR = (rRaw - rSnap) / curRP, dU = (uRaw - uSnap) / curRP;
+  camT.copy(CR).multiplyScalar(rSnap).addScaledVector(CU, uSnap).addScaledVector(CB, bRaw);
+  cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
+  const txCss = (-1 - dR) * pxCss, tyCss = (-1 + dU) * pxCss;
+  c3.style.transform = 'translate3d(' + txCss.toFixed(2) + 'px,' + tyCss.toFixed(2) + 'px,0)';
 }
 
 /* ---------- 每一幀 ---------- */
@@ -654,6 +676,7 @@ const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
 let lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
 let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
+let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9, shadowSpinTick = 0;
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
   const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
@@ -672,9 +695,10 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
   const stx = Math.round(tx * 2) / 2, stz = Math.round(tz * 2) / 2;       // 太陽陰影對齊固定格點：走路時陰影邊緣不會閃爍爬行
   sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
+  let shadowDirty = stx !== lastSunX || stz !== lastSunZ || Math.abs(curL.sx - lastSunOx) + Math.abs(curL.sy - lastSunOy) + Math.abs(curL.sz - lastSunOz) > .08;
   // 地形：機關等改過地圖格子時，清掉已失效的 3D 地形網格以便重建
   if (lastTerrVer !== mapVer) {
-    lastTerrVer = mapVer;
+    lastTerrVer = mapVer; shadowDirty = true;
     for (const [k, m] of terr) {
       const gy = (k / 1000) | 0, gx = k - gy * 1000;
       if (!groundReady(gx, gy)) { m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); }
@@ -740,21 +764,28 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     if (buildIdx >= 0) {
       const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
       buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+      shadowDirty = true;
     }
     housePending = moreNear > 1;
   }
   // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
-  let newLm = 0;
+  let newLm = 0, hasSpin = false;
   for (const sp of LANDMARK_SPECS) {
     const dx = sp.tx - ptx, dy = sp.ty - pty;
     const show = Math.abs(dx - dy) < 34 && Math.abs(dx + dy) < 30;
     const e = landmarkMeshes.get(sp.id);
     if (show) {
       let lm = e;
-      if (!lm) { if (newLm >= 1) continue; lm = buildLandmark(sp); newLm++; }
+      if (!lm) { if (newLm >= 1) continue; lm = buildLandmark(sp); newLm++; shadowDirty = true; }
       lm.g.visible = true;
-      if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
+      if (lm.spin && !G.paused) { lm.spin.rotation.z -= d * .65; hasSpin = true; }
     } else if (e) e.g.visible = false;
+  }
+  if (newTerr > 0) shadowDirty = true;
+  if (hasSpin && (++shadowSpinTick % 4 === 0)) shadowDirty = true;
+  if (shadowDirty) {
+    lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
+    renderer.shadowMap.needsUpdate = true;
   }
   // 物件紙片：樹 / 石頭 / 大樹 / 石柱（只在玩家跨格或地圖格子變動時重掃與更新實例矩陣，原地在格內不重複掃 2,000 格）
   if (tileChanged) {

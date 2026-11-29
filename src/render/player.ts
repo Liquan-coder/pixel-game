@@ -26,10 +26,17 @@ export function drawNum(str, x, y, col, s = 1) {
     for (const ch of str) { const g = DIG[ch]; if (g) for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === '1') ctx.fillRect(cx + c * s + (pass ? 0 : 1), y + r * s + (pass ? 0 : 1), s, s); cx += 4 * s; }
   }
 }
-export function drawShadow(x, y, w) {                                     // 橢圓陰影，用細像素一列一列畫
-  const q = HK, rx = w / 2, ry = Math.max(1.2, w * .17); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath();
-  for (let dy = -ry; dy <= ry + .01; dy += q) { const hw = rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)); if (hw >= q) ctx.rect(asn(x - hw), asn(y + dy), Math.round(hw * 2 / q) * q, q); }
-  ctx.fill(); }
+/* 預繪一張像素橢圓陰影貼圖（32×12，只做一次）：2D 更快，3D 模式會自動被攔截進同批 3D 繪圖，不再畫在 2D 疊圖上 */
+const SHAD_IMG = (() => {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 12;
+  const g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.3)';
+  for (let y = 0; y < 12; y++) { const dy = (y + .5 - 6) / 6, hw = Math.round(16 * Math.sqrt(Math.max(0, 1 - dy * dy))); if (hw > 0) g.fillRect(16 - hw, y, hw * 2, 1); }
+  return c;
+})();
+export function drawShadow(x, y, w) {                                     // 橢圓陰影：直接貼圖，3D 模式自動合批且不會穿透蓋到前面角色
+  const rx = w / 2, ry = Math.max(1.2, w * .17);
+  ctx.drawImage(SHAD_IMG, asn(x - rx), asn(y - ry), rx * 2, ry * 2);
+}
 export function heroSlices(sp, X, Y, flip, k, amt, white) {                  // 把角色切成橫條左右錯開：瞬移的「訊號干擾」感
   const img = white ? (flip ? sp.wf : sp.wn) : (flip ? sp.pf : sp.pn), H = sp.h, W = sp.w, st = 3;
   for (let y = 0; y < H; y += st) { const off = Math.round(Math.sin(y * 1.7 + G.time * 40) * amt) * k, hh = Math.min(st, H - y);

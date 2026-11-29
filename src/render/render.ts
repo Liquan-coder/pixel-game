@@ -57,6 +57,7 @@ function drawVig(k: 'hurt' | 'heal', alpha: number, add = false) {
   if (add) ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
 }
+let t3OvDirty = true;                                                // 3D 模式 2D 疊圖畫布上一幀是否畫過東西（完全乾淨時跳過 clearRect，減少 Safari 雙畫布重合成）
 export function render() {
   const t0 = performance.now(); perf.f.cap = perf.f.up = perf.f.gl = 0; renderInner(); const ms = performance.now() - t0; perf.render += (ms - perf.render) * .05;   // 平均畫一幀多久（?lab 顯示）
   if (ms > perf.worst.ms) perf.worst = { ms, cap: perf.f.cap, up: perf.f.up, gl: perf.f.gl, ents: perf.ents, lights: perf.lights };   // 最卡的一幀（?lab 每 2 秒歸零）
@@ -72,7 +73,13 @@ function renderInner() {
   view.x = clamp(cam.x, 0, maxX); view.y = clamp(cam.y, 0, maxY);
   const cx = snapF(clamp(cam.x + sx + G.kickX, 0, maxX)), cy = snapF(clamp(cam.y + sy + G.kickY, 0, maxY));   // 對齊實體像素，跟角色同一個格子，畫面不會一格一格跳
   const T3 = three.on && !iso.on;                                         // three.js 模式（render/three3d.ts）：2D 畫布只畫「貼在地上的東西」，地形和角色交給 3D
-  if (T3) { ctx.clearRect(0, 0, LW, LH); threeCam(cam.x + LW / 2 + sx + G.kickX, cam.y + 8 + LH / 2 + sy + G.kickY, camDt); } else   // 原本的平滑鏡頭 + 震動 + 方向性打擊微推 { ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, LW, LH); }
+  if (T3) {
+    if (t3OvDirty) { ctx.clearRect(0, 0, LW, LH); t3OvDirty = false; }
+    threeCam(cam.x + LW / 2 + sx + G.kickX, cam.y + 8 + LH / 2 + sy + G.kickY, camDt);
+  } else {
+    t3OvDirty = true;
+    ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, LW, LH);
+  }
   if (T3) {}
   else if (iso.on) { isoCam(sx, sy, ck); drawIsoGround(); ctx.setTransform(F, 0, 0, F, 0, 0); }   // 斜視角 demo（render/iso.ts）
   else for (let gy = Math.floor(cy / CPX); gy <= Math.floor((cy + LH) / CPX); gy++) for (let gx = Math.floor(cx / CPX); gx <= Math.floor((cx + LW) / CPX); gx++) {
@@ -89,8 +96,8 @@ function renderInner() {
   const lavaT = [];
   for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
     const t = map[y * MW + x];
-    if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { const q = HK; ctx.fillStyle = '#b8dcff'; ctx.fillRect(x * TS + (ph % 11) + k, y * TS + 5 + (ph % 7), 7 * q, q); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * TS + (ph % 11) + k + 2 * q, y * TS + 5 + (ph % 7), 2 * q, q); } }
-    else if (t === LAVA) { lavaT.push(x, y); const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; ctx.fillStyle = '#ffd27a'; ctx.fillRect(bx, by, 5 * q, 4 * q); ctx.fillStyle = '#fff4c0'; ctx.fillRect(bx + q, by + q, 2 * q, q); ctx.fillStyle = '#b03c18'; ctx.fillRect(bx + 2 * q, by + 2 * q, 2 * q, q); } }
+    if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { t3OvDirty = true; const q = HK; ctx.fillStyle = '#b8dcff'; ctx.fillRect(x * TS + (ph % 11) + k, y * TS + 5 + (ph % 7), 7 * q, q); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * TS + (ph % 11) + k + 2 * q, y * TS + 5 + (ph % 7), 2 * q, q); } }
+    else if (t === LAVA) { lavaT.push(x, y); const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { t3OvDirty = true; const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; ctx.fillStyle = '#ffd27a'; ctx.fillRect(bx, by, 5 * q, 4 * q); ctx.fillStyle = '#fff4c0'; ctx.fillRect(bx + q, by + q, 2 * q, q); ctx.fillStyle = '#b03c18'; ctx.fillRect(bx + 2 * q, by + 2 * q, 2 * q, q); } }
   }
   const list = [];
   for (const t of torches) if (vis(t.x, t.y, 80)) {
@@ -115,6 +122,7 @@ function renderInner() {
   if (!G.bossDead) for (const fxX of DOOR) {
     const x0 = fxX * TS, y0 = ARENA.y1 * TS;
     if (!vis(x0, y0)) continue;
+    t3OvDirty = true;
     ctx.globalAlpha = G.fogLocked ? .55 : .3; ctx.fillStyle = '#b8b2e0'; ctx.fillRect(x0, y0 + 2, 16, 14);
     for (let i = 0; i < 10; i++) { const a = G.time * 1.6 + i * .9 + fxX; ctx.globalAlpha = G.fogLocked ? .8 : .5; ctx.fillStyle = i % 2 ? '#e8e4ff' : '#9a94c8';
       ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6), asn(y0 + 8 + Math.sin(a * 1.3) * 6), 4 * HK, 4 * HK); ctx.fillStyle = '#ffffff'; ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6) + HK, asn(y0 + 8 + Math.sin(a * 1.3) * 6) + HK, HK, HK); }
@@ -123,9 +131,9 @@ function renderInner() {
   }
   for (const c of CAMPS) if (c.lit && vis(c.x, c.y, 100)) addLight(L, c.x, c.y - 6, 104 + Math.sin(G.time * 7) * 4, 1);
   drawLost(L, vis);                                                     // 倒下掉的魂晶：大顆魂晶 + 光環（光柱在後面畫，render/lostMark.ts）
-  for (const e of G.enemies) if (vis(e.x, e.y)) drawTelegraph(e);
-  if (G.B) drawTelegraph(G.B);
-  G.RB_L = L; for (const e of rbs) { if (e.dead) continue; if (e.state !== 'sleep') { drawBarrier(e); drawRBTele(e); } else if (Math.hypot(G.me.x - e.def.x, G.me.y - e.def.y) < e.def.R + 120) drawBarrier(e, true); }
+  for (const e of G.enemies) if (vis(e.x, e.y)) { if (e.state === 'windup') t3OvDirty = true; drawTelegraph(e); }
+  if (G.B) { t3OvDirty = true; drawTelegraph(G.B); }
+  G.RB_L = L; for (const e of rbs) { if (e.dead) continue; if (e.state !== 'sleep') { t3OvDirty = true; drawBarrier(e); drawRBTele(e); } else if (Math.hypot(G.me.x - e.def.x, G.me.y - e.def.y) < e.def.R + 120) { t3OvDirty = true; drawBarrier(e, true); } }
   for (const e of G.enemies) if (vis(e.x, e.y)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });
   if (G.B && vis(G.B.x, G.B.y, 60)) list.push({ x:G.B.x, y:G.B.y, o:G.B, f:() => drawEnemy(G.B) });
   for (const e of rbs) if (!e.dead && !e.hidden && vis(e.x, e.y, 80)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });   // hidden = 鑽進地底 / 飛上天
@@ -163,7 +171,8 @@ function renderInner() {
     list.push({ x:pl.x, y:pl.y, o:pl, f:() => { drawPlayer(pl); drawStatus(pl); } });   // 身上的冰塊、星星、藤蔓、累積條（game/status.ts）
   }
   if (T3) {                                                             // three.js：有腳底座標的擷取成 3D 紙片，其他的貼在地上
-    const up = list.filter(it => it.x !== undefined); list.sort((a, b) => a.y - b.y); for (const it of list) if (it.x === undefined) it.f();
+    const up = list.filter(it => it.x !== undefined); list.sort((a, b) => a.y - b.y);
+    for (const it of list) if (it.x === undefined) { t3OvDirty = true; it.f(); }
     captureEnts(up);
   } else if (iso.on) {                                                          // 斜視角：依 x + y 排前後；有腳底座標的站著畫，沒有的貼在地上
     for (const it of list) it.k = it.x !== undefined ? dep(it.x, it.y) + (it.o?.z || gZ(it.x, it.y)) + 2 : dep(G.me.x, it.y);   // 站在高台上 → 排在高台那幾格後面（腳才不會被地面蓋住）
@@ -171,7 +180,7 @@ function renderInner() {
     for (const it of list) { if (it.y === undefined) { it.f(); continue; } if (it.x === undefined) { flat(); it.f(); continue; } isoUp(it); }
     flat();
   } else { list.sort((a, b) => a.y - b.y); for (const it of list) it.f(); }
-  drawQuestArrow();
+  if (drawQuestArrow()) t3OvDirty = true;
   for (const p of G.projs) {
     if (iso.on) upright(p.x, p.y);
     if (drawBossProj(p, L)) continue;                                  // Boss 專屬的子彈（render/bossFx.ts）
@@ -245,9 +254,10 @@ function renderInner() {
   const RG = regionLook(regAt(G.me.x, G.me.y));                       // 主線 Boss 倒下的地區，天色亮一點（game/quest.ts）
   light.amb += (RG.amb - light.amb) * .03; for (let k = 0; k < 3; k++) light.t[k] += (RG.tint[k] - light.t[k]) * .03;
   if (T3) {                                                             // three.js：補齊全畫面回饋（目盲、黑暗迷宮、魂晶光柱、傷害數字、回血綠邊、受擊紅邊、死亡變暗、碎光）
+    if (G.projs.length || G.fx.length || G.parts.length || G.motes.length || G.nums.length || G.lost || G.me.healGlow > 0 || G.me.hurt > 0 || G.me.dead || (G.me.sx && G.me.sx.blind > 0)) t3OvDirty = true;
     const tmcx = G.me.x - ovX(G.me.x, G.me.y), tmcy = G.me.y - ovY(G.me.x, G.me.y);
     drawBlind(tmcx, tmcy, LW, LH);
-    { const dr = G.started && !G.me.dead ? puzzleDark(G.me) : 0; if (dr) { const x = ovX(G.me.x, G.me.y), y = ovY(G.me.x, G.me.y) - 10, g = ctx.createRadialGradient(x, y, dr * .5, x, y, dr * 2.2);
+    { const dr = G.started && !G.me.dead ? puzzleDark(G.me) : 0; if (dr) { t3OvDirty = true; const x = ovX(G.me.x, G.me.y), y = ovY(G.me.x, G.me.y) - 10, g = ctx.createRadialGradient(x, y, dr * .5, x, y, dr * 2.2);
       g.addColorStop(0, 'rgba(4,4,10,0)'); g.addColorStop(1, 'rgba(4,4,10,.97)'); ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); } }
     if (G.lost) drawLostBeam(G.lost.x - ovX(G.lost.x, G.lost.y), G.lost.y - ovY(G.lost.x, G.lost.y));
     if (SET.nums) for (const n of G.nums) { const k = n.t / n.d, rise = 1 - (1 - Math.min(1, k * 2.2)) ** 2, pop = k < .12 ? 1 + (1 - k / .12) * .6 : 1;

@@ -63,8 +63,13 @@ export let lastT = 0, camDt = 1 / 60;
 let lastTs = 0, ecoAcc = 0, menuDrawT = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
-  // 省電：120Hz / 90Hz 的手機也只畫每秒 60 格（多畫的那些格眼睛幾乎看不出來，但會讓手機發燙）
-  if (ECO) { ecoAcc += ts - lastTs; lastTs = ts; if (ecoAcc < 1000 / 60 - 4) return; ecoAcc = Math.min(1000 / 60, Math.max(0, ecoAcc - 1000 / 60)); }
+  // 省電：120Hz / 90Hz 的手機穩定鎖 60 格（60Hz 每幀必過、120Hz 固定兩幀畫一幀，不忽長忽短造成畫面抖動）
+  if (ECO) {
+    if (!lastTs) lastTs = ts;
+    ecoAcc += Math.min(50, ts - lastTs); lastTs = ts;
+    if (ecoAcc < 15.2) return;
+    ecoAcc %= (1000 / 60);
+  } else lastTs = ts;
   const t = ts / 1000; const dt = Math.min(.05, Math.max(0, t - lastT)); lastT = t;
   readInput();
   const frozen = G.started && !!openMenu;                               // 選單開著（角色、背包、營火、商店、地圖、暫停）：整個世界停在這一格，連動畫時鐘、飄浮的光點、鏡頭都不動
