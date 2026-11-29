@@ -9,50 +9,67 @@ import { SRAMP, bakeObjectHD, bakeTileHD } from './tileArt';
 import { asn } from '../render/fx';
 
 export const CH = 16, CPX = CH * TS, chunks = new Map(), CHUNK_MAX = 26;
-export let bakedFrame = -1, bakeCount = 0;
-/* 地形烘焙分成三段：地面像素（16 列）→ 放上畫布 + 火把座 → 物件（樹、石頭、房子…，22 列）。
+export let bakedFrame = -1, bakeCount = 0, mapVer = 0;
+/* 地形烘焙分成三段：地面像素（每步只烤 4 格，共 64 步，手機上也能精準守住每幀預算）→ 放上畫布 + 火把座 → 物件（樹、石頭、房子…，22 列）。
    預先烘焙（prefetch）每幀只做幾毫秒，下一幀接著做 → 走路時不會因為一次烤一整塊而卡一下。
    真的要畫但還沒烤好的那一塊，才會一次烤完（getChunk）。 */
 type Job = { cx: number; cy: number; c: HTMLCanvasElement; g: CanvasRenderingContext2D; img: ImageData; buf: Uint32Array; step: number };
-const OBJ_ROWS = CH + 6;
+const SUB = 4, STEP_W = CH / SUB, T_STEPS = CH * SUB, OBJ_ROWS = CH + 6;
 function beginJob(cx, cy): Job {
   const CA = CH * TA, c = document.createElement('canvas'); c.width = c.height = CA; const g = c.getContext('2d');
   const img = g.createImageData(CA, CA); return { cx, cy, c, g, img, buf: new Uint32Array(img.data.buffer), step: 0 };
 }
-function stepJob(j: Job) {                                                // 做一小段；做完回傳 true
+function stepJob(j: Job) {                                                // 做一小段（每次 4 格地面，或放圖，或 1 列物件）；做完回傳 true
   const CA = CH * TA, tx0 = j.cx * CH, ty0 = j.cy * CH, s = j.step++;
-  if (s < CH) { const ty = ty0 + s; if (ty < MH) for (let tx = tx0; tx < tx0 + CH; tx++) if (tx < MW) bakeTileHD(j.buf, CA, tx, ty, (tx - tx0) * TA, (ty - ty0) * TA); return false; }
-  if (s === CH) { const g = j.g; g.putImageData(j.img, 0, 0);
+  if (s < T_STEPS) {
+    const ly = (s / SUB) | 0, lx0 = (s % SUB) * STEP_W, ty = ty0 + ly;
+    if (ty < MH) {
+      const lx1 = Math.min(CH, lx0 + STEP_W);
+      for (let lx = lx0; lx < lx1; lx++) {
+        const tx = tx0 + lx;
+        if (tx < MW) bakeTileHD(j.buf, CA, tx, ty, lx * TA, ly * TA);
+      }
+    }
+    return false;
+  }
+  if (s === T_STEPS) { const g = j.g; g.putImageData(j.img, 0, 0);
     for (const t of torches) if (t.tx >= tx0 && t.tx < tx0 + CH && t.ty >= ty0 && t.ty < ty0 + CH) {     // 牆上的火把座
       const x = (t.x - tx0 * TS) * AR, y = (t.y - ty0 * TS) * AR;
       g.fillStyle = OL; g.fillRect(x - 5, y - 1, 10, 18); g.fillStyle = '#7a5434'; g.fillRect(x - 2, y, 4, 15); g.fillStyle = '#9a7048'; g.fillRect(x - 2, y, 1, 15);
       g.fillStyle = '#4a4858'; g.fillRect(x - 4, y + 10, 8, 3); g.fillStyle = '#7a788a'; g.fillRect(x - 4, y + 10, 8, 1); }
     return false; }
-  const ty = ty0 + (s - CH - 1);
+  const ty = ty0 + (s - T_STEPS - 1);
   if (ty < MH) for (let tx = Math.max(0, tx0 - 4); tx < Math.min(MW, tx0 + CH + 4); tx++) bakeObjectHD(j.g, tx, ty, (tx - tx0) * TA, (ty - ty0) * TA);
-  return s - CH >= OBJ_ROWS;
+  return s - T_STEPS >= OBJ_ROWS;
 }
 let job: Job | null = null;
 /* 斜視角 demo（render/iso.ts）用：只有地面像素的區塊（樹、房子另外站著畫） */
 export const gChunks = new Map<number, HTMLCanvasElement>();
 export function groundChunk(cx, cy) {
   const key = cy * 1000 + cx; let c = gChunks.get(key); if (c) return c;
-  const j = beginJob(cx, cy); while (j.step <= CH) stepJob(j);
+  const j = beginJob(cx, cy); while (j.step <= T_STEPS) stepJob(j);
   gChunks.set(key, j.c); if (gChunks.size > 40) gChunks.delete(gChunks.keys().next().value);
   return j.c;
 }
-/* 3D 模式（render/three3d.ts）用：一點一點烤，不要一次烤完卡住畫面（一塊要 ~90ms）。
+/* 3D 模式（render/three3d.ts）用：一點一點烤，不要一次烤完卡住畫面。
    want = 想要的區塊（近的在前），每次最多花 budget 毫秒；烤好的才拿得到（groundReady） */
 let gJob: Job | null = null;
 export const groundReady = (cx: number, cy: number) => gChunks.get(cy * 1000 + cx) || null;
 export function groundBake(want: [number, number][], budget: number) {
+  if (budget <= 0) return;
   const t0 = performance.now();
-  while (performance.now() - t0 < budget) {
+  let steps = 0;
+  while (steps === 0 || performance.now() - t0 < budget) {
     if (!gJob) { const nx = want.find(([x, y]) => !gChunks.has(y * 1000 + x)); if (!nx) return; gJob = beginJob(nx[0], nx[1]); }
+    // putImageData(768×768) 較吃時間：本幀已用掉超過一半預算就留到下一幀開頭做，跑完也立刻收手避免同幀疊加尖峰
+    const isPut = gJob.step === T_STEPS;
+    if (isPut && steps > 0 && performance.now() - t0 >= budget * .5) return;
     stepJob(gJob);
-    if (gJob.step > CH) {
+    steps++;
+    if (gJob.step > T_STEPS) {
       gChunks.set(gJob.cy * 1000 + gJob.cx, gJob.c); gJob = null;
-      if (gChunks.size > 70) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= 55) break; } }
+      if (gChunks.size > 60) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= 44) break; } }
+      if (isPut) return;
     }
   }
 }
@@ -71,13 +88,19 @@ function evict(keep: string) {
   if (chunks.size <= CHUNK_MAX) return;
   let old = null, ou = Infinity; for (const [kk, v] of chunks) if (v.used < ou && kk !== keep) { ou = v.used; old = kk; } if (old) chunks.delete(old);
 }
-const BUDGET_MS = 3;                                                      // 每幀最多花幾毫秒在背景烘焙
+const BUDGET_MS = 2.5;                                                    // 每幀最多花幾毫秒在背景烘焙
 export function prefetchChunks(cx, cy) {
   if (bakedFrame === G.frameNo) return;                                   // 這一幀已經同步烤過一塊了，不要再加重
   const t0 = performance.now();
-  while (performance.now() - t0 < BUDGET_MS) {
+  let steps = 0;
+  while (steps === 0 || performance.now() - t0 < BUDGET_MS) {
     if (!job) { const n = nextMissing(cx, cy); if (!n) return; job = beginJob(n[0], n[1]); }
-    if (stepJob(job)) { const k = job.cx + ',' + job.cy; chunks.set(k, { c: job.c, used: G.frameNo - 1 }); evict(k); bakeCount++; job = null; }
+    const isPut = job.step === T_STEPS;
+    if (isPut && steps > 0 && performance.now() - t0 >= BUDGET_MS * .5) return;
+    const done = stepJob(job);
+    steps++;
+    if (done) { const k = job.cx + ',' + job.cy; chunks.set(k, { c: job.c, used: G.frameNo - 1 }); evict(k); bakeCount++; job = null; }
+    if (isPut) return;
   }
 }
 function nextMissing(cx, cy) {                                            // 畫面周圍一圈還沒烤的塊，離中心近的先烤
@@ -88,8 +111,14 @@ function nextMissing(cx, cy) {                                            // 畫
     const d = (gx + .5 - mx) ** 2 + (gy + .5 - my) ** 2; if (d < bd) { bd = d; best = [gx, gy]; } }
   return best;
 }
-export function invalidate(tx, ty) { for (let y = ty - 6; y <= ty + 6; y += 2) for (let x = tx - 4; x <= tx + 4; x += 2) { const gx = Math.floor(clamp(x, 0, MW - 1) / CH), gy = Math.floor(clamp(y, 0, MH - 1) / CH);
-  chunks.delete(gx + ',' + gy); if (job && job.cx === gx && job.cy === gy) job = null; } }
+export function invalidate(tx, ty) {
+  mapVer++;
+  for (let y = ty - 6; y <= ty + 6; y += 2) for (let x = tx - 4; x <= tx + 4; x += 2) {
+    const gx = Math.floor(clamp(x, 0, MW - 1) / CH), gy = Math.floor(clamp(y, 0, MH - 1) / CH), gk = gy * 1000 + gx;
+    chunks.delete(gx + ',' + gy); if (job && job.cx === gx && job.cy === gy) job = null;
+    gChunks.delete(gk); if (gJob && gJob.cx === gx && gJob.cy === gy) gJob = null;
+  }
+}
 
 /* ---------- 會動的場景：火焰、營火、火盆、發光蘑菇 ---------- */
 /* 預先烘好 4 格像素火苗圖（每組配色只做一次）：3D 模式攔截 drawImage 只要 1 個方塊，不再每幀跑上百次 fillRect 造成 GC 微卡 */

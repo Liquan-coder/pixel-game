@@ -2,169 +2,377 @@ import { mulberry32 } from '../core/util';
 import { SH, hash2, sculpt } from '../art/monsters';
 import { SLATE, chiselRock } from '../art/stoneArt';
 import { STAIRS, ARENA, BIGT, BRIDGE, CLIFF, CRATE, DOOR, FOG, GRAVE, GROUND, HOUSE, HOUSES, LAVA, MH, MW, PILLAR, RFLOOR, ROAD, ROCK, RWALL, TREE, WALKABLE, WATER, hgt, map, reg } from './map';
-import { CARPU, CRUSTU, ICEW, LAVU, MUDW, NZ0, NZ1, NZ2, RUIN, RUINU, SCU, TA, UL, WATU, WOODU, groundK, hexU, isLavaish, isRoadish, isWallT, isWaterish, nz, tileAt } from './gen';
+import { CARPU, CRUSTU, ICEW, LAVU, MUDW, NZ0, NZ1, NZ2, RUIN, RUINU, SCU, TA, UL, WATU, WOODU, hexU, isLavaish, isRoadish, isWallT, isWaterish, tileAt } from './gen';
 
 /* 岩壁的「高度層」：0（山腳那一圈）～ 3（山頂）；不是岩壁 = -1 */
 const lvAt = (x: number, y: number) => (x < 0 || y < 0 || x >= MW || y >= MH || map[y * MW + x] !== CLIFF) ? -1 : Math.max(0, hgt[y * MW + x] - 1);
 const STAIR_U = UL(['#0a080e', '#16121c', '#241e2c', '#342c3e', '#463c52']);
+/* 烘焙快路徑用的雜訊陣列參考與整數常數（ax/ay 恆為非負整數，且 960、192 皆為 TA=48 的整數倍，免去內層取模與閉包） */
+const N0O = NZ0.out, N1O = NZ1.out, N2O = NZ2.out;
+const X1B = new Int32Array(TA), X2D = new Int32Array(TA);
+const H_012 = 51539608, H_045 = 193273529, H_500 = 2147483648, H_985 = 4230542786, H_990 = 4252017623, H_992 = 4260607557;
+/** 非負座標用的快速雜訊查表（對應 NZ0/NZ1/NZ2，省去 Math.floor 與負數修正） */
+const nz0 = (x: number, y: number) => N0O[((y | 0) % 960) * 960 + ((x | 0) % 960)];
+const nz1 = (x: number, y: number) => N1O[((y | 0) % 192) * 192 + ((x | 0) % 192)];
+const nz2 = (x: number, y: number) => N2O[((y | 0) % 160) * 160 + ((x | 0) % 160)];
+/** 與 hash2(x, y) 相同的無號 32-bit 雜湊值（0..4294967295），比較整數閾值免浮點除法 */
+function hashU(x: number, y: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+/** 單點地面色階（與 gen.ts 的 groundK 完全一致，改走非負快速查表） */
+function groundKFast(r: number, ax: number, ay: number): number {
+  const big = N0O[(ay % 960) * 960 + (ax % 960)];
+  const mid = .5 * N1O[(ay % 192) * 192 + (ax % 192)] + .5 * N1O[(((ay * .83 + 41) | 0) % 192) * 192 + (((ax * .83 + 97) | 0) % 192)];
+  let k = big > .6 ? 3 : big < .4 ? 1 : 2;
+  if (Math.abs(big - .6) < .018 || Math.abs(big - .4) < .018) k = (big > .5 ? 2 : 1) + ((ax + ay) & 1);
+  if (mid > .69) k++; else if (mid < .31) k--;
+  if (r < 2) { const h = hashU(ax, (ay / 3) | 0); if (h < H_045) k++; else if (h > H_985) k--; }
+  else if (r === 2) { if (Math.abs(nz2(ax * .5, ay * 2.2) - .5) < .025) k++; else if (hashU(ax, ay) > H_992) k -= 2; }
+  else { const h = hashU(ax, ay); if (h < H_012) k++; else if (h > H_990) k -= 2; }
+  return k < 0 ? 0 : k > 5 ? 5 : k;
+}
+/** 純地面（無地區混色、無相鄰牆影）高速填滿整格 48×48，結果與 groundK 逐像素一致 */
+function fillGroundPure(buf: Uint32Array, CA: number, r: number, sg: number[], AX: number, AY: number, ox: number, oy: number) {
+  const ax0 = AX % 960, ax1 = AX % 192, ay0 = AY % 960, ay1 = AY % 192;
+  for (let lx = 0; lx < TA; lx++) X1B[lx] = (((AX + lx) * .83 + 97) | 0) % 192;
+  if (r === 2) for (let lx = 0; lx < TA; lx++) X2D[lx] = (((AX + lx) * .5) | 0) % 160;
+  for (let ly = 0; ly < TA; ly++) {
+    const ay = AY + ly, row = (oy + ly) * CA + ox;
+    const y0 = (ay0 + ly) * 960 + ax0, y1 = (ay1 + ly) * 192 + ax1;
+    const y1b = (((ay * .83 + 41) | 0) % 192) * 192;
+    if (r < 2) {
+      const hy = Math.imul((ay / 3) | 0, 668265263);
+      for (let lx = 0; lx < TA; lx++) {
+        const big = N0O[y0 + lx];
+        const mid = .5 * (N1O[y1 + lx] + N1O[y1b + X1B[lx]]);
+        let k = big > .6 ? 3 : big < .4 ? 1 : 2;
+        if (Math.abs(big - .6) < .018 || Math.abs(big - .4) < .018) k = (big > .5 ? 2 : 1) + ((AX + lx + ay) & 1);
+        if (mid > .69) k++; else if (mid < .31) k--;
+        let h = (Math.imul(AX + lx, 374761393) + hy) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        const hu = (h ^ (h >>> 16)) >>> 0;
+        if (hu < H_045) k++; else if (hu > H_985) k--;
+        buf[row + lx] = sg[k < 0 ? 0 : k > 5 ? 5 : k];
+      }
+    } else if (r === 2) {
+      const y2 = (((ay * 2.2) | 0) % 160) * 160, hy = Math.imul(ay, 668265263);
+      for (let lx = 0; lx < TA; lx++) {
+        const big = N0O[y0 + lx];
+        const mid = .5 * (N1O[y1 + lx] + N1O[y1b + X1B[lx]]);
+        let k = big > .6 ? 3 : big < .4 ? 1 : 2;
+        if (Math.abs(big - .6) < .018 || Math.abs(big - .4) < .018) k = (big > .5 ? 2 : 1) + ((AX + lx + ay) & 1);
+        if (mid > .69) k++; else if (mid < .31) k--;
+        if (Math.abs(N2O[y2 + X2D[lx]] - .5) < .025) k++;
+        else {
+          let h = (Math.imul(AX + lx, 374761393) + hy) | 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177);
+          if (((h ^ (h >>> 16)) >>> 0) > H_992) k -= 2;
+        }
+        buf[row + lx] = sg[k < 0 ? 0 : k > 5 ? 5 : k];
+      }
+    } else {
+      const hy = Math.imul(ay, 668265263);
+      for (let lx = 0; lx < TA; lx++) {
+        const big = N0O[y0 + lx];
+        const mid = .5 * (N1O[y1 + lx] + N1O[y1b + X1B[lx]]);
+        let k = big > .6 ? 3 : big < .4 ? 1 : 2;
+        if (Math.abs(big - .6) < .018 || Math.abs(big - .4) < .018) k = (big > .5 ? 2 : 1) + ((AX + lx + ay) & 1);
+        if (mid > .69) k++; else if (mid < .31) k--;
+        let h = (Math.imul(AX + lx, 374761393) + hy) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        const hu = (h ^ (h >>> 16)) >>> 0;
+        if (hu < H_012) k++; else if (hu > H_990) k -= 2;
+        buf[row + lx] = sg[k < 0 ? 0 : k > 5 ? 5 : k];
+      }
+    }
+  }
+}
 export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
   const i = ty * MW + tx, t = map[i], r = reg[i], S = SCU[r], U = RUINU[r];
   const up = tileAt(tx, ty - 1), dn = tileAt(tx, ty + 1), lf = tileAt(tx - 1, ty), rt = tileAt(tx + 1, ty);
   const AX = tx * TA, AY = ty * TA, wallUp = isWallT(up), wallL = isWallT(lf), wallR = isWallT(rt);
-  const at = (lx, ly) => (oy + ly) * CA + ox + lx;
   /* 地區交界：靠近邊的地面像素，有機會改用隔壁地區的顏色（越靠邊機會越大）→ 顏色是漸漸混過去的，不是一條直線 */
-  const rAt = (x, y) => reg[Math.min(MH - 1, Math.max(0, y)) * MW + Math.min(MW - 1, Math.max(0, x))];
-  const rU = rAt(tx, ty - 1), rD = rAt(tx, ty + 1), rL = rAt(tx - 1, ty), rR = rAt(tx + 1, ty), mix = rU !== r || rD !== r || rL !== r || rR !== r;
-  const ground = (lx, ly) => { const ax = AX + lx, ay = AY + ly;
-    if (mix) { let d = 99, o = r; if (rL !== r && lx < d) { d = lx; o = rL; } if (rR !== r && 47 - lx < d) { d = 47 - lx; o = rR; } if (rU !== r && ly < d) { d = ly; o = rU; } if (rD !== r && 47 - ly < d) { d = 47 - ly; o = rD; }
-      if (o !== r && o !== 4 && hash2(ax, ay * 3 + 1) < (24 - d) / 48) { const k2 = groundK(o, ax, ay); return SCU[o].g[k2]; } }
-    let k = groundK(r, ax, ay);
-    if (wallUp && ly < 15) k -= ly < 5 ? 2 : ly < 10 ? 1 : (hash2(ax, ay) < .5 ? 1 : 0);
-    if (wallL && lx < 7) k -= lx < 3 ? 2 : 1; if (wallR && lx > 40) k -= lx > 44 ? 2 : 1;   // 牆腳的影子：一看就知道牆比地面高
-    return S.g[k < 0 ? 0 : k]; };
+  const rU = reg[(ty > 0 ? ty - 1 : 0) * MW + tx], rD = reg[(ty + 1 < MH ? ty + 1 : MH - 1) * MW + tx];
+  const rL = reg[ty * MW + (tx > 0 ? tx - 1 : 0)], rR = reg[ty * MW + (tx + 1 < MW ? tx + 1 : MW - 1)];
+  const mix = rU !== r || rD !== r || rL !== r || rR !== r;
+  const ground = (lx: number, ly: number) => {
+    const ax = AX + lx, ay = AY + ly;
+    if (mix) {
+      let d = 99, o = r;
+      if (rL !== r && lx < d) { d = lx; o = rL; }
+      if (rR !== r && 47 - lx < d) { d = 47 - lx; o = rR; }
+      if (rU !== r && ly < d) { d = ly; o = rU; }
+      if (rD !== r && 47 - ly < d) { d = 47 - ly; o = rD; }
+      if (o !== r && o !== 4 && hashU(ax, ay * 3 + 1) < ((24 - d) / 48) * 4294967296) return SCU[o].g[groundKFast(o, ax, ay)];
+    }
+    let k = groundKFast(r, ax, ay);
+    if (wallUp && ly < 15) k -= ly < 5 ? 2 : ly < 10 ? 1 : (hashU(ax, ay) < H_500 ? 1 : 0);
+    if (wallL && lx < 7) k -= lx < 3 ? 2 : 1;
+    if (wallR && lx > 40) k -= lx > 44 ? 2 : 1;                           // 牆腳的影子：一看就知道牆比地面高
+    return S.g[k < 0 ? 0 : k];
+  };
   if (t === CLIFF) {
     const L = lvAt(tx, ty), Ld = lvAt(tx, ty + 1), Ll = lvAt(tx - 1, ty), Lr = lvAt(tx + 1, ty), Lu = lvAt(tx, ty - 1);
     const lowL = !isWallT(lf) || (Ll >= 0 && Ll < L), lowR = !isWallT(rt) || (Lr >= 0 && Lr < L);
     if (!isWallT(dn) || (Ld >= 0 && Ld < L)) {                           // 崖壁正面：直條岩紋 + 橫向岩層 + 上緣草皮/岩唇（山裡面每升一層也是一道崖壁）
-      for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-        const v = nz(NZ1, ax, ay * .22); let k = 2 + (v > .58 ? 1 : 0) + (v > .7 ? 1 : 0) - (v < .4 ? 1 : 0);
-        if ((ay + Math.floor(nz(NZ2, ax * .25, 3) * 7)) % 15 === 0) k = 1;
-        if (hash2(ax >> 1, (ay / 7) | 0) < .012) k = 0;
-        if (ly >= 40) k -= 1; if (ly >= 45) k -= 1;
-        if ((lowL && lx < 2) || (lowR && lx > 45)) k = 0;
-        if (L >= 2 && ly < 40) k++;                                      // 高的地方亮一點
-        let c = S.face[k < 0 ? 0 : k > 4 ? 4 : k];
-        const lh = 3 + Math.floor(nz(NZ2, ax * 2.5, AY) * 6);
-        if (ly < lh) c = ly === lh - 1 ? S.lip[0] : (ly === 0 ? S.lip[3] : S.lip[(ax + ly) % 3 === 0 ? 1 : 2]);
-        buf[at(lx, ly)] = c; }
+      const ax1 = AX % 192;
+      const lipH = X1B;
+      const ay2 = (AY % 160) * 160;
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx;
+        lipH[lx] = 3 + ((N2O[ay2 + ((((ax * 2.5) | 0) % 160))] * 6) | 0);
+        X2D[lx] = (N2O[3 * 160 + ((((ax * .25) | 0) % 160))] * 7) | 0;
+      }
+      const sFace = S.face, sLip = S.lip;
+      for (let ly = 0; ly < TA; ly++) {
+        const ay = AY + ly, row = (oy + ly) * CA + ox, y1 = (((ay * .22) | 0) % 192) * 192 + ax1;
+        const hy7 = Math.imul((ay / 7) | 0, 668265263);
+        for (let lx = 0; lx < TA; lx++) {
+          const ax = AX + lx, v = N1O[y1 + lx];
+          let k = 2 + (v > .58 ? 1 : 0) + (v > .7 ? 1 : 0) - (v < .4 ? 1 : 0);
+          if ((ay + X2D[lx]) % 15 === 0) k = 1;
+          let h = (Math.imul(ax >> 1, 374761393) + hy7) | 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177);
+          if (((h ^ (h >>> 16)) >>> 0) < H_012) k = 0;
+          if (ly >= 40) k -= 1; if (ly >= 45) k -= 1;
+          if ((lowL && lx < 2) || (lowR && lx > 45)) k = 0;
+          if (L >= 2 && ly < 40) k++;                                      // 高的地方亮一點
+          let c = sFace[k < 0 ? 0 : k > 4 ? 4 : k];
+          const lh = lipH[lx];
+          if (ly < lh) c = ly === lh - 1 ? sLip[0] : (ly === 0 ? sLip[3] : sLip[(ax + ly) % 3 === 0 ? 1 : 2]);
+          buf[row + lx] = c;
+        }
+      }
     } else {                                                             // 崖頂：一整片大石塊（跟崖壁同色系），外圈亮邊 + 黑框 → 一看就是走不上去的岩石高地
       /* 山的層次（v10）：離山腳越遠 = 越高。每一層的邊緣有亮邊 + 黑框，往上一層的崖壁在上面那格畫；越高越亮，最高一層是山頂（雪原 = 積雪） */
       const eL = lowL, eR = lowR, eU = !isWallT(up) || (Lu >= 0 && Lu < L), shUp = Lu > L; boulderCells(AX, AY);
-      for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-        const b = boulder(ax, ay), s2 = -(b.bx + b.by) / BC;
-        let k = 2 + (s2 > .2 ? 1 : 0) + (s2 > .55 ? 1 : 0) - (s2 < -.3 ? 1 : 0) + (L - 1);
-        if (shUp && ly < 9) k -= ly < 4 ? 2 : 1;                           // 上面一層崖壁的影子
-        if (hash2(ax, ay) < .06) k--;
-        let c = S.face[k < 0 ? 0 : k > 4 ? 4 : k];
-        if (L === 3 && r !== 3 && s2 > -.35) c = r === 5 || r === 2 ? S.lip[s2 > .3 ? 3 : 2] : S.face[s2 > .3 ? 4 : 3];   // 山頂：雪原積雪、其他地方是亮色的岩頂
-        else if (r === 5 && s2 > -.05 && hash2(b.id, 5) < .85) c = S.lip[s2 > .45 ? 3 : 2];                    // 雪原：石頭上積雪
-        else if ((r <= 1 || r === 6) && s2 > .1 && nz(NZ1, ax * .7, ay * .7) > .6) c = S.lip[s2 > .5 ? 3 : 2]; // 平原 / 森林 / 沼澤：石頭上長青苔
-        else if (r === 3 && b.gap < 3.2 && b.gap >= 1.6 && hash2(b.id, 3) < .35) c = LAVU[3];                  // 熔岩：石縫透出紅光
-        if (b.gap < 1.6) c = S.face[0]; else if (b.gap < 2.8 && b.bx + b.by > 0) c = S.face[1];
-        const e = Math.min(eL ? lx : 99, eR ? 47 - lx : 99, eU ? ly : 99);
-        if (e < 2) c = DK; else if (e < 4) c = S.face[4];
-        buf[at(lx, ly)] = c; }
+      const sFace = S.face, sLip = S.lip, mossR = r <= 1 || r === 6;
+      const invBC = 1 / BC;
+      for (let lx = 0; lx < TA; lx++) X1B[lx] = (((AX + lx) / BC) | 0) - bgx0;
+      if (mossR) for (let lx = 0; lx < TA; lx++) X2D[lx] = (((AX + lx) * .7) | 0) % 192;
+      for (let ly = 0; ly < TA; ly++) {
+        const ay = AY + ly, row = (oy + ly) * CA + ox, cj = ((ay / BC) | 0) - bgy0;
+        const hy = Math.imul(ay, 668265263), y1m = mossR ? (((ay * .7) | 0) % 192) * 192 : 0;
+        const eUp = eU ? ly : 99, shK = shUp && ly < 9 ? (ly < 4 ? 2 : 1) : 0;
+        for (let lx = 0; lx < TA; lx++) {
+          const ax = AX + lx, ci = X1B[lx];
+          let d1 = 1e9, d2 = 1e9, bx = 0, by = 0, id = 0;
+          for (let j = cj - 1; j <= cj + 1; j++) {
+            const jOff = j * BN, jId = bgy0 + j;
+            for (let ii = ci - 1; ii <= ci + 1; ii++) {
+              const idx = jOff + ii, dx = ax - BPX[idx], dy = (ay - BPY[idx]) * 1.2, d = dx * dx + dy * dy;
+              if (d < d1) { d2 = d1; d1 = d; bx = dx; by = dy; id = (bgx0 + ii) * 7919 + jId; }
+              else if (d < d2) d2 = d;
+            }
+          }
+          const gap = Math.sqrt(d2) - Math.sqrt(d1), s2 = -(bx + by) * invBC;
+          let k = 2 + (s2 > .2 ? 1 : 0) + (s2 > .55 ? 1 : 0) - (s2 < -.3 ? 1 : 0) + (L - 1) - shK;
+          let h = (Math.imul(ax, 374761393) + hy) | 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177);
+          if (((h ^ (h >>> 16)) >>> 0) < 257698038) k--;
+          let c = sFace[k < 0 ? 0 : k > 4 ? 4 : k];
+          if (L === 3 && r !== 3 && s2 > -.35) c = r === 5 || r === 2 ? sLip[s2 > .3 ? 3 : 2] : sFace[s2 > .3 ? 4 : 3];   // 山頂：雪原積雪、其他地方是亮色的岩頂
+          else if (r === 5 && s2 > -.05 && hashU(id, 5) < 3650722202) c = sLip[s2 > .45 ? 3 : 2];                    // 雪原：石頭上積雪
+          else if (mossR && s2 > .1 && N1O[y1m + X2D[lx]] > .6) c = sLip[s2 > .5 ? 3 : 2];                           // 平原 / 森林 / 沼澤：石頭上長青苔
+          else if (r === 3 && gap < 3.2 && gap >= 1.6 && hashU(id, 3) < 1503238554) c = LAVU[3];                     // 熔岩：石縫透出紅光
+          if (gap < 1.6) c = sFace[0]; else if (gap < 2.8 && bx + by > 0) c = sFace[1];
+          let e = eUp;
+          if (eL && lx < e) e = lx;
+          if (eR && 47 - lx < e) e = 47 - lx;
+          if (e < 2) c = DK; else if (e < 4) c = sFace[4];
+          buf[row + lx] = c;
+        }
+      }
     }
     return;
   }
   if (t === RWALL) {
     if (!isWallT(dn)) {                                                  // 磚牆：交錯磚塊 + 灰縫 + 頂石 + 青苔垂落
-      for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx;
-        const row = ly >> 3, off = ((row + tx) & 1) * 8, bx = (lx + off) & 15, by = ly & 7, brick = (tx * 4 + ((lx + off) >> 4)) * 31 + ty * 8 + row;
-        let c;
-        if (by === 7 || bx === 15) c = U.mo;
-        else { const h = hash2(brick, 3); c = h < .3 ? U.wf2 : h < .85 ? U.wf : U.hi; if (by === 0 || bx === 0) c = h < .3 ? U.wf : U.hi; if (by === 6) c = U.wf2;
-          if (hash2(ax, AY + ly) < .04) c = U.mo; }
-        if (ly < 4) c = ly === 3 ? U.mo : ly === 0 ? U.hi : U.cap;
-        if (U.moss && hash2(ax, AY) < .3 && ly >= 3 && ly < 4 + Math.floor(hash2(ax + 7, AY) * 10)) c = (ly + ax) % 3 ? U.moss : RUINU[1].moss;
-        if (ly >= 45) c = U.mo;
-        if ((!isWallT(lf) && lx < 1) || (!isWallT(rt) && lx > 46)) c = U.mo;
-        buf[at(lx, ly)] = c; }
+      const noL = !isWallT(lf), noR = !isWallT(rt);
+      for (let ly = 0; ly < TA; ly++) {
+        const ay = AY + ly, row = (oy + ly) * CA + ox, brRow = ly >> 3, off = ((brRow + tx) & 1) * 8, by = ly & 7;
+        const hy = Math.imul(ay, 668265263);
+        for (let lx = 0; lx < TA; lx++) {
+          const ax = AX + lx, bx = (lx + off) & 15, brick = (tx * 4 + ((lx + off) >> 4)) * 31 + ty * 8 + brRow;
+          let c;
+          if (by === 7 || bx === 15) c = U.mo;
+          else {
+            const h = hash2(brick, 3);
+            c = h < .3 ? U.wf2 : h < .85 ? U.wf : U.hi;
+            if (by === 0 || bx === 0) c = h < .3 ? U.wf : U.hi;
+            if (by === 6) c = U.wf2;
+            let hh = (Math.imul(ax, 374761393) + hy) | 0; hh = Math.imul(hh ^ (hh >>> 13), 1274126177);
+            if (((hh ^ (hh >>> 16)) >>> 0) < 171798692) c = U.mo;
+          }
+          if (ly < 4) c = ly === 3 ? U.mo : ly === 0 ? U.hi : U.cap;
+          if (U.moss && hash2(ax, AY) < .3 && ly >= 3 && ly < 4 + Math.floor(hash2(ax + 7, AY) * 10)) c = (ly + ax) % 3 ? U.moss : RUINU[1].moss;
+          if (ly >= 45) c = U.mo;
+          if ((noL && lx < 1) || (noR && lx > 46)) c = U.mo;
+          buf[row + lx] = c;
+        }
+      }
     } else {                                                             // 牆頂：深色大石磚 + 外圈亮邊 + 黑框（以前是一片黑，看起來像洞）
       const eL = !isWallT(lf), eR = !isWallT(rt), eU = !isWallT(up);
-      for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-        const row = Math.floor(ay / 12), off = (row & 1) * 8, u = (ax + off) % 16, v = ay % 12, h = hash2(Math.floor((ax + off) / 16), row);
-        let c = u === 0 || v === 0 ? U.top : (u === 1 || v === 1) ? U.wf2 : h < .35 ? U.mo : U.edge;
-        if (hash2(ax, ay) < .04) c = U.top;
-        const e = Math.min(eL ? lx : 99, eR ? 47 - lx : 99, eU ? ly : 99);
-        if (e < 2) c = DK; else if (e < 4) c = U.cap;
-        buf[at(lx, ly)] = c; }
+      for (let ly = 0; ly < TA; ly++) {
+        const ay = AY + ly, row = (oy + ly) * CA + ox, brRow = (ay / 12) | 0, off = (brRow & 1) * 8, v = ay % 12;
+        const hy = Math.imul(ay, 668265263), eUp = eU ? ly : 99;
+        for (let lx = 0; lx < TA; lx++) {
+          const ax = AX + lx, u = (ax + off) & 15, h = hashU((ax + off) >> 4, brRow);
+          let c = u === 0 || v === 0 ? U.top : (u === 1 || v === 1) ? U.wf2 : h < 1503238554 ? U.mo : U.edge;
+          let hh = (Math.imul(ax, 374761393) + hy) | 0; hh = Math.imul(hh ^ (hh >>> 13), 1274126177);
+          if (((hh ^ (hh >>> 16)) >>> 0) < 171798692) c = U.top;
+          let e = eUp;
+          if (eL && lx < e) e = lx;
+          if (eR && 47 - lx < e) e = 47 - lx;
+          if (e < 2) c = DK; else if (e < 4) c = U.cap;
+          buf[row + lx] = c;
+        }
+      }
     }
     return;
   }
   if (t === WATER || (t === BRIDGE && r !== 3)) {                       // 水：橫向波紋、深淺、白色浪花、北岸土坡
-    const deep = isWaterish(up) && isWaterish(dn) && isWaterish(lf) && isWaterish(rt);
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-      const n = nz(NZ1, ax, ay * 3); let k = 3 + (n > .62 ? 1 : 0) - (n < .36 ? 1 : 0) - (deep ? 1 : 0);
-      if (Math.abs(nz(NZ2, ax * .5, ay * 2) - .5) < .025) k = 5;
-      let d = 99; if (!isWaterish(lf)) d = Math.min(d, lx); if (!isWaterish(rt)) d = Math.min(d, 47 - lx); if (!isWaterish(dn)) d = Math.min(d, 47 - ly);
-      if (d < 2) k = 6; else if (d < 5) k = Math.max(k, 5); else if (d < 10) k = Math.max(k, 4);
-      if (d < 1) { buf[at(lx, ly)] = S.bank[0]; continue; }             // 岸邊一圈深色描邊：水和陸地的界線一眼就看得出來
-      const WP = r === 5 ? ICEU : r === 6 ? MUDU : WATU;                // 雪原是結冰的湖、沼澤是混濁的泥水
-      if (r === 5 && k < 5 && hash2(ax >> 3, ay >> 3) < .05 && Math.abs(((ax + ay * 2) % 13) - 6) < 1) k = 6;   // 冰面裂紋
-      let c = WP[k];
-      if (!isWaterish(up)) { if (ly < 7) c = S.bank[ly < 2 ? 2 : (hash2(ax, ay >> 2) < .3 ? 0 : 1)]; else if (ly < 9) c = WP[6]; else if (ly < 14) c = WP[Math.max(k, 5)]; }
-      buf[at(lx, ly)] = c; }
+    const wU = isWaterish(up), wD = isWaterish(dn), wL = isWaterish(lf), wR = isWaterish(rt);
+    const deep = wU && wD && wL && wR, WP = r === 5 ? ICEU : r === 6 ? MUDU : WATU, ax1 = AX % 192;
+    for (let lx = 0; lx < TA; lx++) X2D[lx] = (((AX + lx) * .5) | 0) % 160;
+    for (let ly = 0; ly < TA; ly++) {
+      const ay = AY + ly, row = (oy + ly) * CA + ox, y1 = ((ay * 3) % 192) * 192 + ax1, y2 = ((ay * 2) % 160) * 160;
+      const dDn = !wD ? 47 - ly : 99;
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx, n = N1O[y1 + lx];
+        let k = 3 + (n > .62 ? 1 : 0) - (n < .36 ? 1 : 0) - (deep ? 1 : 0);
+        if (Math.abs(N2O[y2 + X2D[lx]] - .5) < .025) k = 5;
+        let d = dDn; if (!wL && lx < d) d = lx; if (!wR && 47 - lx < d) d = 47 - lx;
+        if (d < 2) k = 6; else if (d < 5) k = Math.max(k, 5); else if (d < 10) k = Math.max(k, 4);
+        if (d < 1) { buf[row + lx] = S.bank[0]; continue; }             // 岸邊一圈深色描邊：水和陸地的界線一眼就看得出來
+        if (r === 5 && k < 5 && hashU(ax >> 3, ay >> 3) < 214748365 && Math.abs(((ax + ay * 2) % 13) - 6) < 1) k = 6;   // 冰面裂紋
+        let c = WP[k];
+        if (!wU) { if (ly < 7) c = S.bank[ly < 2 ? 2 : (hashU(ax, ay >> 2) < 1288490189 ? 0 : 1)]; else if (ly < 9) c = WP[6]; else if (ly < 14) c = WP[Math.max(k, 5)]; }
+        buf[row + lx] = c;
+      }
+    }
     if (t === WATER && (r === 6 || r === 1 || r === 8) && hash2(tx, ty) < (r === 6 ? .45 : .2)) lily(buf, CA, ox + 8 + ((hash2(ty, tx) * 26) | 0), oy + 14 + ((hash2(tx + 5, ty) * 22) | 0), hash2(tx, ty + 9));
   } else if (t === LAVA || (t === BRIDGE && r === 3)) {                 // 熔岩：流動紋 + 黑色結痂 + 發光邊
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-      const n = .65 * nz(NZ1, ax * .45, ay * 1.1) + .35 * nz(NZ0, ax * 2, ay * 2), m = nz(NZ1, ax * .3 + 70, ay * .3 + 20);
-      let k = 3 + (n > .55 ? 1 : 0) + (n > .64 ? 1 : 0) + (n > .74 ? 1 : 0) - (n < .36 ? 1 : 0);
-      if (Math.abs(n - .64) < .012) k = 4 + ((ax + ay) & 1);
-      let c = LAVU[k];
-      if (m > .72) c = m > .745 ? CRUSTU[m > .8 ? 0 : m > .77 ? 1 : 2] : LAVU[6];
-      let d = 99; if (!isLavaish(lf)) d = Math.min(d, lx); if (!isLavaish(rt)) d = Math.min(d, 47 - lx); if (!isLavaish(dn)) d = Math.min(d, 47 - ly);
-      if (d < 2) c = CRUSTU[1]; else if (d < 4) c = LAVU[6];
-      if (!isLavaish(up)) { if (ly < 7) c = S.bank[ly < 2 ? 2 : (hash2(ax, ay >> 2) < .3 ? 0 : 1)]; else if (ly < 9) c = LAVU[7]; else if (ly < 12) c = LAVU[6]; }
-      buf[at(lx, ly)] = c; }
+    const lU = isLavaish(up), lD = isLavaish(dn), lL = isLavaish(lf), lR = isLavaish(rt);
+    for (let ly = 0; ly < TA; ly++) {
+      const ay = AY + ly, row = (oy + ly) * CA + ox, dDn = !lD ? 47 - ly : 99;
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx;
+        const n = .65 * nz1(ax * .45, ay * 1.1) + .35 * nz0(ax * 2, ay * 2), m = nz1(ax * .3 + 70, ay * .3 + 20);
+        let k = 3 + (n > .55 ? 1 : 0) + (n > .64 ? 1 : 0) + (n > .74 ? 1 : 0) - (n < .36 ? 1 : 0);
+        if (Math.abs(n - .64) < .012) k = 4 + ((ax + ay) & 1);
+        let c = LAVU[k];
+        if (m > .72) c = m > .745 ? CRUSTU[m > .8 ? 0 : m > .77 ? 1 : 2] : LAVU[6];
+        let d = dDn; if (!lL && lx < d) d = lx; if (!lR && 47 - lx < d) d = 47 - lx;
+        if (d < 2) c = CRUSTU[1]; else if (d < 4) c = LAVU[6];
+        if (!lU) { if (ly < 7) c = S.bank[ly < 2 ? 2 : (hashU(ax, ay >> 2) < 1288490189 ? 0 : 1)]; else if (ly < 9) c = LAVU[7]; else if (ly < 12) c = LAVU[6]; }
+        buf[row + lx] = c;
+      }
+    }
   }
   if (t === BRIDGE) {
     const horiz = WALKABLE(lf) && WALKABLE(rt) && lf !== FOG;
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-      if (r === 3) { const u = ax % 16, v = ay % 12, s = hash2((ax >> 4) + (((ay / 12) | 0) & 1) * 7, (ay / 12) | 0);
-        buf[at(lx, ly)] = (u === 0 || v === 0) ? S.road[0] : v === 1 || u === 1 ? S.road[4] : S.road[s < .4 ? 2 : 3]; continue; }
-      const a = horiz ? lx : ly, b = horiz ? ly : lx, pa = horiz ? ax : ay, pb = horiz ? ay : ax;
-      const board = Math.floor(a / 12), u = a % 12;
-      let k = 3 + (nz(NZ2, pa * 3 + board * 40, pb * .25) > .55 ? 1 : 0) - (hash2(board, horiz ? tx : ty) < .3 ? 1 : 0);
-      if (u === 11) k = 0; else if (u === 0) k = 4; else if (u === 10) k = 2;
-      if ((u === 3 || u === 8) && (b === 6 || b === 41)) k = 5;
-      const e0 = horiz ? up !== BRIDGE : lf !== BRIDGE, e1 = horiz ? dn !== BRIDGE : rt !== BRIDGE;
-      if ((e0 && b < 4) || (e1 && b > 43)) k = (b === 0 || b === 47) ? 0 : (b === 1 || b === 46) ? 2 : 1;
-      buf[at(lx, ly)] = WOODU[k < 0 ? 0 : k]; }
+    const e0 = horiz ? up !== BRIDGE : lf !== BRIDGE, e1 = horiz ? dn !== BRIDGE : rt !== BRIDGE;
+    for (let ly = 0; ly < TA; ly++) {
+      const ay = AY + ly, row = (oy + ly) * CA + ox;
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx;
+        if (r === 3) { const u = ax & 15, v = ay % 12, s = hash2((ax >> 4) + (((ay / 12) | 0) & 1) * 7, (ay / 12) | 0);
+          buf[row + lx] = (u === 0 || v === 0) ? S.road[0] : v === 1 || u === 1 ? S.road[4] : S.road[s < .4 ? 2 : 3]; continue; }
+        const a = horiz ? lx : ly, b = horiz ? ly : lx, pa = horiz ? ax : ay, pb = horiz ? ay : ax;
+        const board = (a / 12) | 0, u = a % 12;
+        let k = 3 + (nz2(pa * 3 + board * 40, pb * .25) > .55 ? 1 : 0) - (hash2(board, horiz ? tx : ty) < .3 ? 1 : 0);
+        if (u === 11) k = 0; else if (u === 0) k = 4; else if (u === 10) k = 2;
+        if ((u === 3 || u === 8) && (b === 6 || b === 41)) k = 5;
+        if ((e0 && b < 4) || (e1 && b > 43)) k = (b === 0 || b === 47) ? 0 : (b === 1 || b === 46) ? 2 : 1;
+        buf[row + lx] = WOODU[k < 0 ? 0 : k];
+      }
+    }
     return;
   }
   if (t === WATER || t === LAVA) return;
   if (t === STAIRS) {                                                    // 地底遺跡的入口：石框 + 一階一階往下、越下面越暗（最上面一階最亮）
     const D = STAIR_U;
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { let c;
-      if (lx < 5 || lx > 42 || ly < 4) c = (lx < 2 || lx > 45 || ly < 2) ? U.gr : U.cap;      // 石框
-      else { const step = Math.floor((ly - 4) / 9), v = (ly - 4) % 9; c = v < 2 ? D[Math.max(0, 4 - step)] : D[Math.max(0, 3 - step)]; if (v === 8) c = D[0];
-        if (lx < 8 || lx > 39) c = D[Math.max(0, 2 - step)]; }
-      buf[at(lx, ly)] = c; }
+    for (let ly = 0; ly < TA; ly++) {
+      const row = (oy + ly) * CA + ox;
+      for (let lx = 0; lx < TA; lx++) { let c;
+        if (lx < 5 || lx > 42 || ly < 4) c = (lx < 2 || lx > 45 || ly < 2) ? U.gr : U.cap;      // 石框
+        else { const step = ((ly - 4) / 9) | 0, v = (ly - 4) % 9; c = v < 2 ? D[Math.max(0, 4 - step)] : D[Math.max(0, 3 - step)]; if (v === 8) c = D[0];
+          if (lx < 8 || lx > 39) c = D[Math.max(0, 2 - step)]; }
+        buf[row + lx] = c; }
+    }
     return;
   }
   if (t === RFLOOR || t === PILLAR || t === CRATE || t === FOG) {        // 石板地：交錯石板 + 斜面光影 + 裂痕 + 青苔
     const door = r === 4 && tx >= DOOR[0] && tx <= DOOR[2] && ty > ARENA.y0;
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-      if (door) { const ex = (tx === DOOR[0] && lx < 4) || (tx === DOOR[2] && lx > 43);
-        buf[at(lx, ly)] = ex ? CARPU[lx === 2 || lx === 45 ? 5 : 4] : CARPU[((ax + ay) % 12 === 0 || (ax - ay) % 12 === 0) ? 3 : (tx === DOOR[1] ? 2 : 1)]; continue; }
-      const sr = Math.floor(ay / 24), off = (sr & 1) * 12, sc = Math.floor((ax + off) / 24), u = (ax + off) % 24, v = ay % 24, h = hash2(sc, sr);
-      let c = h < .4 ? U.fl2 : U.fl;
-      if (u === 0 || v === 0) c = U.gr; else if (u === 1 || v === 1) c = U.hi; else if (u === 23 || v === 23) c = U.mo || U.gr;
-      else { const s = hash2(ax, ay); if (s < .025) c = U.hi; else if (s > .975) c = U.gr;
-        if (h > .82 && Math.abs((u - v) - ((h * 40) % 8)) < .8 && u > 4 && u < 20) c = U.gr; }
-      if (U.moss && nz(NZ1, ax, ay) > .74 && (u === 0 || v === 0 || hash2(ax, ay) < .3)) c = U.moss;
-      if (wallUp && ly < 12) c = ly < 5 ? U.gr : (hash2(ax, ay) < .5 ? U.gr : c);
-      buf[at(lx, ly)] = c; }
+    const ax1 = AX % 192, ay1 = AY % 192;
+    for (let ly = 0; ly < TA; ly++) {
+      const ay = AY + ly, row = (oy + ly) * CA + ox, sr = (ay / 24) | 0, off = (sr & 1) * 12, v = ay % 24;
+      const y1 = (ay1 + ly) * 192 + ax1, hy = Math.imul(ay, 668265263);
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx;
+        if (door) { const ex = (tx === DOOR[0] && lx < 4) || (tx === DOOR[2] && lx > 43);
+          buf[row + lx] = ex ? CARPU[lx === 2 || lx === 45 ? 5 : 4] : CARPU[((ax + ay) % 12 === 0 || (ax - ay) % 12 === 0) ? 3 : (tx === DOOR[1] ? 2 : 1)]; continue; }
+        const sc = ((ax + off) / 24) | 0, u = (ax + off) % 24, h = hash2(sc, sr);
+        let c = h < .4 ? U.fl2 : U.fl;
+        let hh = (Math.imul(ax, 374761393) + hy) | 0; hh = Math.imul(hh ^ (hh >>> 13), 1274126177);
+        const hu = (hh ^ (hh >>> 16)) >>> 0;
+        if (u === 0 || v === 0) c = U.gr; else if (u === 1 || v === 1) c = U.hi; else if (u === 23 || v === 23) c = U.mo || U.gr;
+        else { if (hu < 107374183) c = U.hi; else if (hu > 4187593113) c = U.gr;
+          if (h > .82 && Math.abs((u - v) - ((h * 40) % 8)) < .8 && u > 4 && u < 20) c = U.gr; }
+        if (U.moss && N1O[y1 + lx] > .74 && (u === 0 || v === 0 || hu < 1288490189)) c = U.moss;
+        if (wallUp && ly < 12) c = ly < 5 ? U.gr : (hu < H_500 ? U.gr : c);
+        buf[row + lx] = c;
+      }
+    }
     if (r === 4 && !door && hash2(tx, ty) < .06) decoBones(buf, CA, ox + 14 + ((hash2(ty, tx) * 16) | 0), oy + 22);
     return;
   }
   if (t === ROAD) {                                                    // 道路：泥土路，邊緣不規則地吃進草地（以前荒地用鵝卵石，看起來像磚牆，已拿掉）
-    const nr = [!isRoadish(up), !isRoadish(dn), !isRoadish(lf), !isRoadish(rt)];
-    for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) { const ax = AX + lx, ay = AY + ly;
-      let d = 99; if (nr[0]) d = Math.min(d, ly); if (nr[1]) d = Math.min(d, 47 - ly); if (nr[2]) d = Math.min(d, lx); if (nr[3]) d = Math.min(d, 47 - lx);
-      const th = 2 + Math.floor(nz(NZ2, ax * 1.7, ay * 1.7) * 9);
-      if (d < th) { buf[at(lx, ly)] = ground(lx, ly); continue; }
-      let c;
-      { const big = nz(NZ0, ax + 300, ay), mid = nz(NZ1, ax + 50, ay), s = hash2(ax, ay); let k = big > .58 ? 3 : 2;
-        if (Math.abs(big - .58) < .02) k = 2 + ((ax + ay) & 1); if (mid > .74) k++; else if (mid < .25) k--;
-        if (s < .012) k = 4; else if (s > .99) k = 0; else if (hash2(ax, ay - 1) < .012) k = 1; c = S.road[k < 0 ? 0 : k > 4 ? 4 : k]; }
-      if (d < th + 2) c = S.road[0];
-      if (wallUp && ly < 10) c = S.road[0];
-      buf[at(lx, ly)] = c; }
+    const nr0 = !isRoadish(up), nr1 = !isRoadish(dn), nr2 = !isRoadish(lf), nr3 = !isRoadish(rt);
+    const anyEdge = nr0 || nr1 || nr2 || nr3, sRoad = S.road;
+    const ax0 = (AX + 300) % 960, ax1 = (AX + 50) % 192, ay0 = AY % 960, ay1 = AY % 192;
+    if (anyEdge) for (let lx = 0; lx < TA; lx++) X2D[lx] = (((AX + lx) * 1.7) | 0) % 160;
+    for (let ly = 0; ly < TA; ly++) {
+      const ay = AY + ly, row = (oy + ly) * CA + ox;
+      const y0 = (ay0 + ly) * 960, y1 = (ay1 + ly) * 192, y2 = anyEdge ? (((ay * 1.7) | 0) % 160) * 160 : 0;
+      const hy = Math.imul(ay, 668265263), hy1 = Math.imul(ay - 1, 668265263);
+      let dY = 99; if (nr0 && ly < dY) dY = ly; if (nr1 && 47 - ly < dY) dY = 47 - ly;
+      for (let lx = 0; lx < TA; lx++) {
+        const ax = AX + lx;
+        let d = dY; if (nr2 && lx < d) d = lx; if (nr3 && 47 - lx < d) d = 47 - lx;
+        const th = anyEdge ? 2 + ((N2O[y2 + X2D[lx]] * 9) | 0) : 0;
+        if (d < th) { buf[row + lx] = ground(lx, ly); continue; }
+        let x0 = ax0 + lx; if (x0 >= 960) x0 -= 960;
+        let x1 = ax1 + lx; if (x1 >= 192) x1 -= 192;
+        const big = N0O[y0 + x0], mid = N1O[y1 + x1];
+        let h = (Math.imul(ax, 374761393) + hy) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177);
+        const hu = (h ^ (h >>> 16)) >>> 0;
+        let k = big > .58 ? 3 : 2;
+        if (Math.abs(big - .58) < .02) k = 2 + ((ax + ay) & 1);
+        if (mid > .74) k++; else if (mid < .25) k--;
+        if (hu < H_012) k = 4; else if (hu > H_990) k = 0;
+        else {
+          let h1 = (Math.imul(ax, 374761393) + hy1) | 0; h1 = Math.imul(h1 ^ (h1 >>> 13), 1274126177);
+          if (((h1 ^ (h1 >>> 16)) >>> 0) < H_012) k = 1;
+        }
+        let c = sRoad[k < 0 ? 0 : k > 4 ? 4 : k];
+        if (d < th + 2) c = sRoad[0];
+        if (wallUp && ly < 10) c = sRoad[0];
+        buf[row + lx] = c;
+      }
+    }
     return;
   }
-  for (let ly = 0; ly < TA; ly++) for (let lx = 0; lx < TA; lx++) buf[at(lx, ly)] = ground(lx, ly);
+  if (!mix && !wallUp && !wallL && !wallR) fillGroundPure(buf, CA, r, S.g, AX, AY, ox, oy);
+  else {
+    for (let ly = 0; ly < TA; ly++) {
+      const row = (oy + ly) * CA + ox;
+      for (let lx = 0; lx < TA; lx++) buf[row + lx] = ground(lx, ly);
+    }
+  }
   if (t === GROUND) decoGround(buf, CA, r, tx, ty, ox, oy);
 }
 /* 崖頂的石塊：Worley 雜訊（每個格點一顆石頭）。gap = 離兩顆石頭交界多近（越小越接近石縫），bx/by = 離石頭中心的偏移（拿來打光） */
@@ -174,13 +382,6 @@ function boulderCells(AX, AY) {
   bgx0 = Math.floor(AX / BC) - 1; bgy0 = Math.floor(AY / BC) - 1;
   for (let j = 0; j < BN; j++) for (let i = 0; i < BN; i++) { const gx = bgx0 + i, gy = bgy0 + j;
     BPX[j * BN + i] = (gx + .15 + hash2(gx, gy) * .7) * BC; BPY[j * BN + i] = (gy + .15 + hash2(gy + 911, gx) * .7) * BC; }
-}
-const BQ = { gap: 0, bx: 0, by: 0, id: 0 };
-function boulder(ax, ay) {                                              // 先呼叫 boulderCells(這一格的左上角)
-  const ci = Math.floor(ax / BC) - bgx0, cj = Math.floor(ay / BC) - bgy0; let d1 = 1e9, d2 = 1e9, bx = 0, by = 0, id = 0;
-  for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { const k = j * BN + i, dx = ax - BPX[k], dy = (ay - BPY[k]) * 1.2, d = dx * dx + dy * dy;
-    if (d < d1) { d2 = d1; d1 = d; bx = dx; by = dy; id = (bgx0 + i) * 7919 + bgy0 + j; } else if (d < d2) d2 = d; }
-  BQ.gap = Math.sqrt(d2) - Math.sqrt(d1); BQ.bx = bx; BQ.by = by; BQ.id = id; return BQ;
 }
 const LILY = UL(['#1e3a18', '#3e6a2e', '#5a8a3a', '#8ab858', '#f0c8e0']);
 function lily(buf, CA, cx, cy, h) {                                    // 睡蓮葉：橢圓 + 一道缺口，偶爾開一朵粉紅小花

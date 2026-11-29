@@ -13,7 +13,7 @@ import { G } from '../core/state';
 import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
-import { CH, groundBake, groundReady } from '../world/chunks';
+import { CH, groundBake, groundReady, mapVer } from '../world/chunks';
 import { perf, three } from './isoState';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
@@ -645,8 +645,10 @@ export function threeCam(wx: number, wy: number, _dt = 1 / 60) {
 /* ---------- 每一幀 ---------- */
 const mtx = new THREE.Matrix4(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
 const groups = new Map<string, number[]>(), want: [number, number][] = [];
+const wantPool: [number, number][] = Array.from({ length: 25 }, () => [0, 0]);
 const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [];
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
+let lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
   const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
@@ -665,36 +667,57 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
   const stx = Math.round(tx * 2) / 2, stz = Math.round(tz * 2) / 2;       // 太陽陰影對齊固定格點：走路時陰影邊緣不會閃爍爬行
   sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
-  // 地形：玩家周圍 5×5 塊
+  // 地形：機關等改過地圖格子時，清掉已失效的 3D 地形網格以便重建
+  if (lastTerrVer !== mapVer) {
+    lastTerrVer = mapVer;
+    for (const [k, m] of terr) {
+      const gy = (k / 1000) | 0, gx = k - gy * 1000;
+      if (!groundReady(gx, gy)) { m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); }
+    }
+  }
+  // 地形：只保留周圍 5×5（25 塊，從原本 7×7=49 塊減半，剛開局和跑圖不再狂烤遠方看不到的塊）；顯示端再扣掉最遠 4 個角（21 塊）
   const gx0 = Math.floor(me.x / (CH * TS)), gy0 = Math.floor(me.y / (CH * TS));
   for (const m of terr.values()) m.visible = false;
-  want.length = 0;                                                       // 周圍 7×7 塊，近的先烤；畫面上用到的是中間 5×5
-  for (let gy = gy0 - 3; gy <= gy0 + 3; gy++) for (let gx = gx0 - 3; gx <= gx0 + 3; gx++) if (gx >= 0 && gy >= 0 && gx * CH < MW && gy * CH < MH) want.push([gx, gy]);
-  const pcx = me.x / (CH * TS) - .5, pcy = me.y / (CH * TS) - .5; want.sort((a, b) => Math.hypot(a[0] - pcx, a[1] - pcy) - Math.hypot(b[0] - pcx, b[1] - pcy));
-  const nearMissing = want.slice(0, 9).some(([x, y]) => !groundReady(x, y));
-  groundBake(want, nearMissing ? 5 : 2.5);                               // 嚴格限時烘焙：連滾衝圖也不會在單幀吃掉十幾毫秒
-  let newTerr = 0;
-  for (const [gx, gy] of want) if (Math.abs(gx - gx0) <= 2 && Math.abs(gy - gy0) <= 2) {
+  want.length = 0;
+  let wi = 0;
+  for (let gy = gy0 - 2; gy <= gy0 + 2; gy++) for (let gx = gx0 - 2; gx <= gx0 + 2; gx++) {
+    if (gx >= 0 && gy >= 0 && gx * CH < MW && gy * CH < MH) { const slot = wantPool[wi++]; slot[0] = gx; slot[1] = gy; want.push(slot); }
+  }
+  const pcx = me.x / (CH * TS) - .5, pcy = me.y / (CH * TS) - .5;
+  want.sort((a, b) => ((a[0] - pcx) ** 2 + (a[1] - pcy) ** 2) - ((b[0] - pcx) ** 2 + (b[1] - pcy) ** 2));
+  let newTerr = 0, nearMissing = false, visMissing = false;
+  for (let i = 0; i < want.length; i++) {
+    const gx = want[i][0], gy = want[i][1], ax = Math.abs(gx - gx0), ay = Math.abs(gy - gy0);
+    const inVis = ax + ay <= 3;                                          // 45° 鏡頭看不到最遠四個對角 (±2, ±2)
+    if (!groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
+    if (!inVis) continue;
     const key = gy * 1000 + gx;
     let m = terr.get(key);
-    if (!m) { if (newTerr >= 1) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }   // 每幀最多上傳 1 塊新地形網格＋貼圖（避免同幀塞 2–4 塊 2.36MB 貼圖掉幀）
-    if (m) { m.visible = true; m.castShadow = Math.abs(gx - gx0) <= 1 && Math.abs(gy - gy0) <= 1; }   // 只有中心 3×3 塊進陰影通道，外圈免算陰影
+    if (!m) { if (newTerr >= 1) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }   // 每幀最多上傳 1 塊新地形網格＋貼圖
+    if (m) { m.visible = true; m.castShadow = ax <= 1 && ay <= 1; }                       // 只有中心 3×3 塊進陰影通道，外圈免算陰影
   }
-  if (terr.size > 60) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 40) break; }
-  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切（只畫真正在畫面內的房子）
+  // 錯開「建新地形貼圖上傳 GPU」與「CPU 烤圖」：本幀有新建地形網格就暫停背景烤圖（腳下有缺才給少量預算），避免單幀尖峰
+  const bakeBudget = newTerr > 0 ? (nearMissing ? 1.5 : 0) : (nearMissing ? 4 : visMissing ? 2.5 : 1.2);
+  groundBake(want, bakeBudget);
+  if (terr.size > 50) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 32) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
-  let buildIdx = -1, buildBest = 1e9;
-  for (let k = 0; k < HOUSES.length; k++) {
-    const h = HOUSES[k], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
-    const near = Math.abs(dx) < 28 && Math.abs(dy) < 28;
-    const visH = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
-    const m = houseMeshes.get(k);
-    if (m) m.visible = visH;
-    else if (near) { const d2 = dx * dx + dy * dy; if (d2 < buildBest) { buildBest = d2; buildIdx = k; } }
-  }
-  if (buildIdx >= 0) {
-    const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
-    buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+  const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
+  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；跨格或有待建房子時才掃描
+  if (tileChanged || housePending) {
+    let buildIdx = -1, buildBest = 1e9, moreNear = 0;
+    for (let k = 0; k < HOUSES.length; k++) {
+      const h = HOUSES[k], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
+      const near = Math.abs(dx) < 28 && Math.abs(dy) < 28;
+      const visH = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+      const m = houseMeshes.get(k);
+      if (m) m.visible = visH;
+      else if (near) { moreNear++; const d2 = dx * dx + dy * dy; if (d2 < buildBest) { buildBest = d2; buildIdx = k; } }
+    }
+    if (buildIdx >= 0) {
+      const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
+      buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+    }
+    housePending = moreNear > 1;
   }
   // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
   let newLm = 0;
@@ -709,28 +732,31 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
     } else if (e) e.g.visible = false;
   }
-  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（房子已改實心 3D，這裡跳過）
-  const R = 21;
-  for (const g of groups.values()) g.length = 0;
-  for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
-    const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > 25 || Math.abs(dx + dy) > 23) continue;
-    if (map[y * MW + x] === HOUSE) continue;
-    const k = objectKey(x, y); if (!k) continue;
-    objBill(x, y, k); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
-  }
-  for (const [k, e] of inst) { const g = groups.get(k); if (!g || !g.length) e.m.count = 0; }
-  for (const [k, g] of groups) {
-    const n = g.length / 2; if (!n) continue;
-    const b = bills.get(k); let e = inst.get(k);
-    if (!e || e.cap < n) { if (e) { scene.remove(e.m); e.m.dispose(); }
-      const cap = Math.max(16, 2 ** Math.ceil(Math.log2(n))), m = new THREE.InstancedMesh(quadGeo, b.mat, cap);
-      m.frustumCulled = false; scene.add(m); inst.set(k, e = { m, cap }); }
-    const s = U / AR, dx = (b.w / 2 - b.fx) * s, dy = (b.fy - b.h / 2) * s; sc3.set(b.w * s, b.h * s, 1);
-    for (let j = 0; j < n; j++) {
-      snapV(p3.set((g[2 * j] * TS + 8) * U, 0, (g[2 * j + 1] * TS + 16) * U).addScaledVector(CR, dx).addScaledVector(CU, dy).addScaledVector(CB, .3));
-      e.m.setMatrixAt(j, mtx.compose(p3, cam.quaternion, sc3));
+  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（只在玩家跨格或地圖格子變動時重掃與更新實例矩陣，原地在格內不重複掃 2,000 格）
+  if (tileChanged) {
+    lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer;
+    const R = 21;
+    for (const g of groups.values()) g.length = 0;
+    for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
+      const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > 25 || Math.abs(dx + dy) > 23) continue;
+      if (map[y * MW + x] === HOUSE) continue;
+      const k = objectKey(x, y); if (!k) continue;
+      objBill(x, y, k); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
     }
-    e.m.count = n; e.m.instanceMatrix.needsUpdate = true;
+    for (const [k, e] of inst) { const g = groups.get(k); if (!g || !g.length) e.m.count = 0; }
+    for (const [k, g] of groups) {
+      const n = g.length / 2; if (!n) continue;
+      const b = bills.get(k); let e = inst.get(k);
+      if (!e || e.cap < n) { if (e) { scene.remove(e.m); e.m.dispose(); }
+        const cap = Math.max(16, 2 ** Math.ceil(Math.log2(n))), m = new THREE.InstancedMesh(quadGeo, b.mat, cap);
+        m.frustumCulled = false; scene.add(m); inst.set(k, e = { m, cap }); }
+      const s = U / AR, dx = (b.w / 2 - b.fx) * s, dy = (b.fy - b.h / 2) * s; sc3.set(b.w * s, b.h * s, 1);
+      for (let j = 0; j < n; j++) {
+        snapV(p3.set((g[2 * j] * TS + 8) * U, 0, (g[2 * j + 1] * TS + 16) * U).addScaledVector(CR, dx).addScaledVector(CU, dy).addScaledVector(CB, .3));
+        e.m.setMatrixAt(j, mtx.compose(p3, cam.quaternion, sc3));
+      }
+      e.m.count = n; e.m.instanceMatrix.needsUpdate = true;
+    }
   }
   placeEnts();
   // 點光源：複用固定陣列挑最近 6 盞暖光（避免每幀分配陣列與物件造成微卡）
