@@ -1502,6 +1502,8 @@ const pageScript = async () => {
       if (!cv3.style.transform.includes('translate3d(')) throw new Error('3D 畫布沒有套用 sub-pixel 平滑位移：' + cv3.style.transform);
       if (!(perf.gl > 0)) throw new Error('perf.gl 沒有更新（一直是 0）');
       if (!(perf.ents > 0) || !(perf.calls > 0)) throw new Error(`3D 沒有畫出東西：ents=${perf.ents} calls=${perf.calls}`);
+      { let n = 0; while (!(perf.terr > 0) && n < 120) { render(); n++; }   // 地面一點一點烤：多畫幾幀等它上架（真的壞掉時永遠是 0）
+        if (!(perf.terr > 0)) throw new Error(`3D 地面沒有畫出來（多畫 ${n} 幀，畫面上還是 0 塊地形）`); }
       // 驗證受擊紅邊、回血綠邊、戰技刀光、Boss 殘影／空中垂直特效與高速前瞻預烤都不報錯
       G.me.hurt = .3; G.me.healGlow = .5; pressed.skill = true;
       G.fx.push(

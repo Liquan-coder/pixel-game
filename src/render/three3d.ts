@@ -174,7 +174,7 @@ function terrainChunk(gx: number, gy: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
   m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(tex)) }));
-  m.castShadow = false; m.receiveShadow = true;                         // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影 m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
+  m.castShadow = false; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);   // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影
   return m;
 }
 
@@ -885,7 +885,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     return ring + (c[0] - pcx) ** 2 + (c[1] - pcy) ** 2;
   };
   want.sort((a, b) => prio(a) - prio(b));
-  let newTerr = 0, nearMissing = false, visMissing = false;
+  let newTerr = 0, nearMissing = false, visMissing = false, visTerr = 0;
   bakeWant.length = 0;
   for (let i = 0; i < want.length; i++) {
     const gx = want[i][0], gy = want[i][1], ax = Math.abs(gx - gx0), ay = Math.abs(gy - gy0);
@@ -898,13 +898,14 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
     if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
     if (m) {
-      m.visible = true;
+      m.visible = true; visTerr++;
       const cs = !!m.userData.raised && ax <= 1 && ay <= 1;              // 只有腳邊 3×3 塊、而且有懸崖 / 牆的才投影（純平地免進陰影通道）
       if (m.castShadow !== cs) { m.castShadow = cs; shadowDirty = true; }   // 投影的塊變了才重畫陰影（新上架的平地不用）
     }
   }
   // 動態分配烤圖預算：只烤看得到的區塊時給較高預算，外圈預備壓在 0.8ms 內避免拖慢平均幀時
   const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : .8);
+  perf.terr = visTerr;                                                   // 畫面上有幾塊 3D 地形（playtest 檢查地面有沒有畫出來）
   groundBake(bakeWant, bakeBudget);
   if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
