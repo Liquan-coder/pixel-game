@@ -1502,11 +1502,27 @@ const pageScript = async () => {
       if (!cv3.style.transform.includes('translate3d(')) throw new Error('3D 畫布沒有套用 sub-pixel 平滑位移：' + cv3.style.transform);
       if (!(perf.gl > 0)) throw new Error('perf.gl 沒有更新（一直是 0）');
       if (!(perf.ents > 0) || !(perf.calls > 0)) throw new Error(`3D 沒有畫出東西：ents=${perf.ents} calls=${perf.calls}`);
-      // 驗證受擊紅邊、回血綠邊、戰技刀光與高速前瞻預烤都不報錯
+      // 驗證受擊紅邊、回血綠邊、戰技刀光、Boss 殘影／空中垂直特效與高速前瞻預烤都不報錯
       G.me.hurt = .3; G.me.healGlow = .5; pressed.skill = true;
+      G.fx.push(
+        { k: 'bghost', x: G.me.x + 20, y: G.me.y, flip: false, t: .05, d: .3 },
+        { k: 'wghost', kind: 'wolf', x: G.me.x - 18, y: G.me.y + 6, flip: true, t: .05, d: .3 },
+        { k: 'meteor', x: G.me.x + 12, y: G.me.y - 8, t: .15, d: .5, col: '#ff6a2a' },
+        { k: 'spike', x: G.me.x - 12, y: G.me.y + 4, r: 16, t: .1, d: .4, col: '#d8d0b8' },
+        { k: 'pillar', x: G.me.x + 26, y: G.me.y + 8, r: 14, t: .1, d: .5, cols: ['#2a4a78', '#a8dcff', '#ffffff'] },
+        { k: 'stuck', x: G.me.x - 24, y: G.me.y - 4, t: .1, d: .5, cols: ['#7a4a1a', '#f2c14e', '#fff6d0'] },
+      );
       input.mx = .8; input.my = -.6;
       step(15, { god: true, atkEvery: 8 });
       input.mx = 0; input.my = 0;
+      // 驗證走到城鎮房子西北側（遮擋半透明＋城鎮拉近鏡頭）不報錯
+      const h0 = await0.map.HOUSES?.[0];
+      if (h0) {
+        const ox = G.me.x, oy = G.me.y;
+        G.me.x = (h0.tx + h0.w / 2 - 1) * 16; G.me.y = (h0.ty - .5) * 16;
+        step(12, { god: true });
+        G.me.x = ox; G.me.y = oy;
+      }
       const tx = Math.floor(G.me.x / 16), ty = Math.floor(G.me.y / 16), gx = Math.floor(tx / ch.CH), gy = Math.floor(ty / ch.CH);
       const v0 = ch.mapVer;
       ch.invalidate(tx, ty);

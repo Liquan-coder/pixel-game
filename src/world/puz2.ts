@@ -75,7 +75,7 @@ function webDraw(p: Puz, st, vis, list, L, addLight) {
     for (let i = 0; i < 16; i += 2) { ctx.fillRect(snapF(x + i), snapF(y + i), HK * 2, HK * 2); ctx.fillRect(snapF(x + 15 - i), snapF(y + i), HK * 2, HK * 2); }   // X 形的網
     ctx.fillRect(snapF(x), snapF(y + 7.5), 16, HK); ctx.fillRect(snapF(x + 7.5), snapF(y), HK, 16); ctx.globalAlpha = 1;
     if (v > 0 && Math.random() < .3) G.parts.push({ x: x + rr(2, 14), y: y + rr(2, 14), vx: rr(-5, 5), vy: -rr(20, 40), life: .4, max: .4, col: pick(['#ffe38a', '#ff9a3a']), s: 1 }); } } });
-  for (const t of st.tor) if (vis(t.x, t.y, 30)) { list.push({ y: t.y, f: () => { ctx.fillStyle = '#4a3018'; ctx.fillRect(snapF(t.x - 1), snapF(t.y - 18), 2, 18); flame(t.x, t.y - 18, 4, t.x * .1); } }); addLight(L, t.x, t.y - 20, 44, 1); }
+  for (const t of st.tor) if (vis(t.x, t.y, 30)) { list.push({ x: t.x, y: t.y, f: () => { ctx.fillStyle = '#4a3018'; ctx.fillRect(snapF(t.x - 1), snapF(t.y - 18), 2, 18); flame(t.x, t.y - 18, 4, t.x * .1); } }); addLight(L, t.x, t.y - 20, 44, 1); }
 }
 const webTarget = (p: Puz, st, pl: Player) => { for (const t of st.tor) if (Math.hypot(t.x - pl.x, t.y - pl.y) < 22) return { btn: '取火', text: '從火把上取火', run: () => { fireT = 20; sfx.fire(); toast('手上點起了火——靠近蛛網就會燒起來（大概 20 秒）', '#ffb040'); } }; return null; };
 MECHS.webs = { setup: (p, r, R) => setupWebs(p, r, R, 2), update: webUpdate, draw: webDraw, target: webTarget };
@@ -86,9 +86,9 @@ MECHS.webs3 = {
       for (const g of p.gate) burst(g.x, g.y - 10, 20, '#ff9a3a', 90); openGate(p); toast('巨大的蛛網燒了起來', '#ffb040'); } },
   draw(p, st, vis, list, L, addLight) {
     webDraw(p, st, vis, list, L, addLight);
-    if (fireT > 0 && G.me && !G.me.dead) { list.push({ y: G.me.y + 1, f: () => flame(G.me.x + (G.me.flip ? -7 : 7), G.me.y - 20, 3.5, 2) }); addLight(L, G.me.x, G.me.y - 20, 60, 1); }   // 手上的火
+    if (fireT > 0 && G.me && !G.me.dead) { list.push({ x: G.me.x, y: G.me.y + 1, f: () => flame(G.me.x + (G.me.flip ? -7 : 7), G.me.y - 20, 3.5, 2) }); addLight(L, G.me.x, G.me.y - 20, 60, 1); }   // 手上的火
     if (!p.gateOpen && p.gate.length && vis(p.gate[0].x, p.gate[0].y, 60)) { const g0 = p.gate[0], g1 = p.gate[p.gate.length - 1], cx = (g0.x + g1.x) / 2, cy = g0.y - 8, R = (g1.x - g0.x) / 2 + 12;
-      list.push({ y: g0.y + 7, f: () => { ctx.strokeStyle = '#e8e8f4'; ctx.lineWidth = HK * 2; ctx.globalAlpha = .85;   // 巨網：放射狀的線 + 一圈一圈
+      list.push({ x: cx, y: g0.y + 7, f: () => { ctx.strokeStyle = '#e8e8f4'; ctx.lineWidth = HK * 2; ctx.globalAlpha = .85;   // 巨網：放射狀的線 + 一圈一圈
         for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R * .9); ctx.stroke(); }
         for (const rr2 of [.3, .55, .8, 1]) { ctx.beginPath(); ctx.ellipse(cx, cy, R * rr2, R * rr2 * .9, 0, 0, TAU); ctx.stroke(); } ctx.globalAlpha = 1; } }); }
   },
@@ -117,7 +117,7 @@ MECHS.wind = {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 40)) return; const u = G.time % WIND_T, dir = Math.floor(G.time / WIND_T) % 2 ? -1 : 1;
     for (const q of st.pits) list.push({ y: q.y - 300, f: () => { for (let k = 0; k < 4; k++) { ctx.globalAlpha = .5 - k * .1; ctx.strokeStyle = k % 2 ? '#8a6a3a' : '#c8a060'; ctx.lineWidth = HK * 3;   // 流沙：轉圈的同心圓
       ctx.beginPath(); ctx.ellipse(q.x, q.y, q.r * (1 - k * .22), q.r * (1 - k * .22) * .6, G.time * (k % 2 ? 1.5 : -1.5), .3, TAU - .3); ctx.stroke(); } ctx.globalAlpha = 1; } });
-    for (const k of st.rocks) list.push({ y: k.y, f: () => { ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.ellipse(k.x, k.y - 6, 9, 8, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8a7a5a'; ctx.beginPath(); ctx.ellipse(k.x - 2, k.y - 9, 5, 4, 0, 0, TAU); ctx.fill(); } });
+    for (const k of st.rocks) list.push({ x: k.x, y: k.y, f: () => { ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.ellipse(k.x, k.y - 6, 9, 8, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8a7a5a'; ctx.beginPath(); ctx.ellipse(k.x - 2, k.y - 9, 5, 4, 0, 0, TAU); ctx.fill(); } });
     const n = u > WIND.calm + WIND.warn ? 4 : u > WIND.calm ? 1 : 0;        // 風：沙子一條一條飛過去
     for (let i = 0; i < n; i++) if (Math.random() < .8) G.parts.push({ x: (r.x - dir * (r.rx + 1)) * TS + rr(-8, 8), y: (r.y + rr(-r.ry, r.ry)) * TS, vx: dir * rr(180, 260), vy: rr(-10, 10), life: .9, max: .9, col: pick(['#d8b878', '#e8d0a0']), s: 1 });
   },
@@ -162,10 +162,10 @@ MECHS.boulders = {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, 120)) return;
     for (const [tx, ty] of st.plates) { const on = st.bs.some(b => b.tx === tx && b.ty === ty), x = tx * TS + 8, y = ty * TS + 8;
       list.push({ y: y - 300, f: () => { ctx.fillStyle = '#2a2014'; ctx.fillRect(x - 7, y - 7, 14, 14); ctx.fillStyle = on ? '#c8a060' : '#6a5a3a'; ctx.fillRect(x - 6, y - 6, 12, 12); drawSym('sun', x, y, on ? '#ffe38a' : '#3a2e1c', 1, 4); } }); }
-    for (const b of st.bs) list.push({ y: b.y + 4, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 5, 9, 3, 0, 0, TAU); ctx.fill();
+    for (const b of st.bs) list.push({ x: b.x, y: b.y + 4, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 5, 9, 3, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#6a5a44'; ctx.beginPath(); ctx.ellipse(b.x, b.y - 2, 9, 9, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#9a8a6a'; ctx.beginPath(); ctx.ellipse(b.x - 3, b.y - 5, 4, 3.5, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#3a2e20'; ctx.fillRect(snapF(b.x + 1), snapF(b.y - 1), 4, HK * 2); } });
-    const q = st.reset; list.push({ y: q.y, f: () => { pedestal(q.x, q.y, 9); ctx.fillStyle = '#8a7a5a'; ctx.fillRect(snapF(q.x - 2), snapF(q.y - 14), 4, 5); } });
+    const q = st.reset; list.push({ x: q.x, y: q.y, f: () => { pedestal(q.x, q.y, 9); ctx.fillStyle = '#8a7a5a'; ctx.fillRect(snapF(q.x - 2), snapF(q.y - 14), 4, 5); } });
   },
   reset(p, st) { for (const b of st.bs) { b.tx = b.home[0]; b.ty = b.home[1]; b.x = b.tx * TS + 8; b.y = b.ty * TS + 8; b.t = 0; } },
   target(p, st, pl) { const q = st.reset; if (!p.gateOpen && Math.hypot(q.x - pl.x, q.y - pl.y) < 20) return { btn: '重置', text: '把石頭放回原位', run: () => { for (const b of st.bs) { b.tx = b.home[0]; b.ty = b.home[1]; b.x = b.tx * TS + 8; b.y = b.ty * TS + 8; b.t = 0; } sfx.boom(); toast('石頭滾回了原來的地方', '#c8a060'); } }; return null; },
@@ -188,7 +188,7 @@ MECHS.cool = {
   },
   draw(p, st, vis, list, L, addLight) {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 40)) return;
-    for (const c of st.cr) { list.push({ y: c.y, f: () => { pedestal(c.x, c.y, 8); const on = st.t <= 0; ctx.fillStyle = on ? '#a8dcff' : '#4a6a8a';
+    for (const c of st.cr) { list.push({ x: c.x, y: c.y, f: () => { pedestal(c.x, c.y, 8); const on = st.t <= 0; ctx.fillStyle = on ? '#a8dcff' : '#4a6a8a';
       ctx.beginPath(); ctx.moveTo(c.x, c.y - 24); ctx.lineTo(c.x + 5, c.y - 14); ctx.lineTo(c.x, c.y - 8); ctx.lineTo(c.x - 5, c.y - 14); ctx.closePath(); ctx.fill(); } }); addLight(L, c.x, c.y - 16, st.t <= 0 ? 30 : 16, 2); }
     if (st.t > 0) { const warn = st.t < COOL_WARN;
       list.push({ y: (r.y - 1) * TS - 300, f: () => { for (const [tx, ty] of st.river) { const x = tx * TS, y = ty * TS;   // 黑曜石：黑紫色；快熔了 → 裂縫發橘光

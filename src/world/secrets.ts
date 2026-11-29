@@ -74,7 +74,7 @@ export function updateSecrets(dt: number) {
     flags.add('elf:wall'); setTile(CRACK.tx, CRACK.ty, RFLOOR); sfx.boom(); shake(5, .3); burst(hx, hy, 18, '#c8ccd8', 90);
     toast('牆碎掉了……王座後面藏著一間密室', '#c8a8ff'); save(); }
 }
-function pull() { flags.add('elf:gate'); S.gate = true; S.gateT = 0; sfx.boom(); sfx.level(); shake(4, .5); showBanner('城門升起來了', '從王城門前的營火，可以直接走進來了', 2600); save(); }
+function pull() { flags.add('elf:gate'); S.gate = true; S.gateT = 0; sfx.lever(); sfx.door(); sfx.level(); shake(4, .5); showBanner('城門升起來了', '從王城門前的營火，可以直接走進來了', 2600); save(); }
 
 /* ---- 互動（ui/interact.ts）：拉桿 = 拉起；城門外面 = 調查（給提示） ---- */
 export function secretTarget(pl: Player): { btn: string; text: string; run: () => void } | null {
@@ -91,19 +91,19 @@ export function drawSecrets(vis, list, L, addLight) {
   if (!S.ready) return;
   const g0 = S.props[0], g1 = S.props[S.props.length - 1];
   if (vis(g0.x, g0.y, 80)) { const lift = S.gate ? S.gateT * 22 : 0;
-    list.push({ y: g0.y + 7, f: () => { const L0 = g0.x - 8, W = g1.x - g0.x + 16, top = g0.y - 24, H = 32 - lift;
+    list.push({ x: (g0.x + g1.x) / 2, y: g0.y + 7, f: () => { const L0 = g0.x - 8, W = g1.x - g0.x + 16, top = g0.y - 24, H = 32 - lift;
       if (H > 1) { for (let x = L0 + 1; x < L0 + W; x += 4) { ctx.fillStyle = '#2a2632'; ctx.fillRect(snapF(x), snapF(top), 2, H); ctx.fillStyle = '#8a8aa0'; ctx.fillRect(snapF(x), snapF(top), HK, H); }
         ctx.fillStyle = '#3a3646'; for (const yy of [top + 4, top + H - 4]) ctx.fillRect(snapF(L0), snapF(yy), W, 2); }
       ctx.fillStyle = '#d8dce8'; ctx.fillRect(snapF(L0 - 2), snapF(top - 3), W + 4, 4); } });   // 白石的門楣
     const lv = S.lever, down = S.gate;
-    list.push({ y: lv.y, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(snapF(lv.x - 6), snapF(lv.y - 1), 12, 3);
+    list.push({ x: lv.x, y: lv.y, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(snapF(lv.x - 6), snapF(lv.y - 1), 12, 3);
       ctx.fillStyle = '#8e92a6'; ctx.fillRect(snapF(lv.x - 4), snapF(lv.y - 7), 8, 7); ctx.fillStyle = '#c8ccd8'; ctx.fillRect(snapF(lv.x - 4), snapF(lv.y - 7), 8, 2);
       ctx.save(); ctx.translate(snapF(lv.x), snapF(lv.y - 7)); ctx.rotate(down ? -.9 : .9);
       ctx.fillStyle = '#4a3018'; ctx.fillRect(-1, -12, 2, 12); ctx.fillStyle = down ? '#7ae07a' : '#e0c060'; ctx.fillRect(-2.5, -14, 5, 4); ctx.restore(); } });
     if (!S.gate) addLight(L, lv.x, lv.y - 10, 18 + Math.sin(G.time * 3) * 2, 2); }
   const hx = CRACK.tx * TS + 8, hy = CRACK.ty * TS + 8;
   if (!flags.has('elf:wall') && vis(hx, hy, 30)) {                       // 裂痕 + 偶爾從縫裡吹出來的灰（跟地城的隱藏牆一樣）
-    list.push({ y: hy + 9, f: () => { ctx.fillStyle = '#5a5e70';
+    list.push({ x: hx, y: hy + 9, f: () => { ctx.fillStyle = '#5a5e70';
       for (const [ax, ay, bx, by] of [[-10, -4, -4, 2], [-4, 2, -7, 8], [-4, 2, 3, 0], [3, 0, 9, -5], [3, 0, 5, 8]]) {
         const n = 6; for (let i = 0; i <= n; i++) ctx.fillRect(snapF(hx + ax + (bx - ax) * i / n), snapF(hy + ay + (by - ay) * i / n), HK * 2, HK * 2); } } });
     if (Math.random() < .04) G.parts.push({ x: hx + rr(-8, 8), y: hy + rr(0, 8), vx: rr(-4, 4), vy: rr(4, 12), life: 1, max: 1, col: pick(['#c8ccd8', '#9a9eb0']), s: 1, drag: 1 }); }

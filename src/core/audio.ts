@@ -69,5 +69,38 @@ export const sfx = {
     else if (kind === 'stone') { noiseHit(.032, .032, 2200 * j); tone(220 * j, .028, 'triangle', .012, -70); }
     else { noiseHit(.035, .028, 1500 * j); tone(185 * j, .025, 'triangle', .01, -55); }
   },
+  // 石門／鐵柵升起與穿越霧門的低沉共鳴
+  door: () => { noiseHit(.42, .11, 360); tone(95, .45, 'triangle', .055, -32); tone(142, .3, 'sine', .022, -40, .06); },
+  // 機關拉桿的機械喀噠聲
+  lever: () => { noiseHit(.05, .09, 2600); tone(340, .06, 'square', .028, -140); tone(520, .05, 'triangle', .024, 120, .04); },
 };
+
+/* ---------- 輕柔環境氛圍音（營火霹啪聲＋各地區偶發環境短音，不常駐耗電也不吵耳） ---------- */
+let ambT = 2.5, fireT = .6;
+export function updateAmbience(regionKey: string, nearCamp: boolean, dt: number) {
+  if (!AC || AC.state !== 'running' || G.muted || G.paused || !G.started) return;
+  if (nearCamp && (fireT -= dt) <= 0) {                                  // 營火旁：輕微隨機柴火霹啪聲
+    fireT = .38 + Math.random() * .75;
+    const j = .85 + Math.random() * .4;
+    noiseHit(.024, .022, 3400 * j);
+    if (Math.random() < .35) tone(110 * j, .05, 'sine', .012, -35);
+  }
+  if ((ambT -= dt) > 0) return;
+  ambT = 3.2 + Math.random() * 3.8;
+  const j = .9 + Math.random() * .2;
+  if (regionKey === 'dungeon' || regionKey === 'den') {                  // 地城／暗處：偶爾一聲空曠水滴回音
+    tone(1180 * j, .08, 'sine', .014, 340);
+    tone(1520 * j, .09, 'sine', .006, 180, .14);
+  } else if (regionKey === 'lava') {                                     // 熔岩：低沉氣泡啵聲
+    tone(130 * j, .14, 'sine', .02, 110); noiseHit(.09, .016, 480);
+  } else if (regionKey === 'swamp') {                                    // 沼澤：悶悶水泡聲
+    tone(190 * j, .1, 'sine', .016, 160);
+  } else if (regionKey === 'forest' || regionKey === 'elf') {            // 森林／精靈國：遠方清脆鳥鳴或風鈴微音
+    const f0 = regionKey === 'elf' ? 1480 * j : 1850 * j;
+    tone(f0, .07, 'sine', .011, 260);
+    tone(f0 * 1.18, .08, 'sine', .008, -180, .09);
+  } else {                                                               // 平原／荒地／雪原：一陣輕微掠過的風
+    noiseHit(.28, .018, regionKey === 'snow' ? 1400 * j : 650 * j);
+  }
+}
 

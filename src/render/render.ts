@@ -122,11 +122,21 @@ function renderInner() {
   if (!G.bossDead) for (const fxX of DOOR) {
     const x0 = fxX * TS, y0 = ARENA.y1 * TS;
     if (!vis(x0, y0)) continue;
-    t3OvDirty = true;
-    ctx.globalAlpha = G.fogLocked ? .55 : .3; ctx.fillStyle = '#b8b2e0'; ctx.fillRect(x0, y0 + 2, 16, 14);
-    for (let i = 0; i < 10; i++) { const a = G.time * 1.6 + i * .9 + fxX; ctx.globalAlpha = G.fogLocked ? .8 : .5; ctx.fillStyle = i % 2 ? '#e8e4ff' : '#9a94c8';
-      ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6), asn(y0 + 8 + Math.sin(a * 1.3) * 6), 4 * HK, 4 * HK); ctx.fillStyle = '#ffffff'; ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6) + HK, asn(y0 + 8 + Math.sin(a * 1.3) * 6) + HK, HK, HK); }
-    ctx.globalAlpha = 1;
+    if (T3) {                                                             // 3D 模式：Boss 霧門直立成一道浮動的紫白霧牆
+      list.push({ x: x0 + 8, y: y0 + 12, f: () => {
+        ctx.globalAlpha = G.fogLocked ? .58 : .34; ctx.fillStyle = '#b8b2e0'; ctx.fillRect(x0, y0 - 12, 16, 24);
+        for (let i = 0; i < 10; i++) { const a = G.time * 1.6 + i * .9 + fxX; ctx.globalAlpha = G.fogLocked ? .82 : .55; ctx.fillStyle = i % 2 ? '#e8e4ff' : '#9a94c8';
+          const px = asn(x0 + 7 + Math.cos(a) * 6), py = asn(y0 - 2 + Math.sin(a * 1.3) * 9);
+          ctx.fillRect(px, py, 4 * HK, 4 * HK); ctx.fillStyle = '#ffffff'; ctx.fillRect(px + HK, py + HK, HK, HK); }
+        ctx.globalAlpha = 1;
+      } });
+    } else {
+      t3OvDirty = true;
+      ctx.globalAlpha = G.fogLocked ? .55 : .3; ctx.fillStyle = '#b8b2e0'; ctx.fillRect(x0, y0 + 2, 16, 14);
+      for (let i = 0; i < 10; i++) { const a = G.time * 1.6 + i * .9 + fxX; ctx.globalAlpha = G.fogLocked ? .8 : .5; ctx.fillStyle = i % 2 ? '#e8e4ff' : '#9a94c8';
+        ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6), asn(y0 + 8 + Math.sin(a * 1.3) * 6), 4 * HK, 4 * HK); ctx.fillStyle = '#ffffff'; ctx.fillRect(asn(x0 + 7 + Math.cos(a) * 6) + HK, asn(y0 + 8 + Math.sin(a * 1.3) * 6) + HK, HK, HK); }
+      ctx.globalAlpha = 1;
+    }
     addLight(L, x0 + 8, y0 + 8, 30, 3);
   }
   for (const c of CAMPS) if (c.lit && vis(c.x, c.y, 100)) addLight(L, c.x, c.y - 6, 104 + Math.sin(G.time * 7) * 4, 1);
@@ -165,6 +175,13 @@ function renderInner() {
     if (iso.on) upright(g.x, g.y);
     drawGhost(g);
   }
+  if (T3) for (const f of G.fx) {                                        // 3D 模式：Boss 與狼影殘影也送進立體紙片，不再貼在地上被斜轉壓扁
+    if (f.k !== 'rghost' && f.k !== 'bghost' && f.k !== 'wghost') continue;
+    const k = f.t / f.d;
+    if (f.k === 'rghost') list.push({ x: f.x, y: f.y, f: () => { const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } });
+    else if (f.k === 'bghost') list.push({ x: f.x, y: f.y, f: () => { const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } });
+    else list.push({ x: f.x, y: f.y, f: () => { const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } } });
+  }
   ctx.globalAlpha = 1;
   for (const pl of G.players) {                                       // 每個玩家都畫，跟其他東西一起依 y 排序
     if (pl.dash) addLight(L, pl.x, pl.y - 8, 50, 3);
@@ -173,7 +190,7 @@ function renderInner() {
   if (T3) {                                                             // three.js：有腳底座標的擷取成 3D 紙片，其他的貼在地上
     const up = list.filter(it => it.x !== undefined); list.sort((a, b) => a.y - b.y);
     for (const it of list) if (it.x === undefined) { t3OvDirty = true; it.f(); }
-    captureEnts(up);
+    if (captureEnts(up)) t3OvDirty = true;
   } else if (iso.on) {                                                          // 斜視角：依 x + y 排前後；有腳底座標的站著畫，沒有的貼在地上
     for (const it of list) it.k = it.x !== undefined ? dep(it.x, it.y) + (it.o?.z || gZ(it.x, it.y)) + 2 : dep(G.me.x, it.y);   // 站在高台上 → 排在高台那幾格後面（腳才不會被地面蓋住）
     isoWorldList(list); list.sort((a, b) => a.k - b.k);
@@ -212,11 +229,13 @@ function renderInner() {
     else if (f.k === 'lance') drawLance(f);
     else if (f.k === 'warp') drawWarp(f, k);
     else if (f.k === 'quake') drawQuake(f, k);
-    else if (f.k === 'spike') drawSpikes(f, k);
-    else if (f.k === 'meteor') { const u = k * k, mx = f.x + 50 * (1 - u), my = f.y - 170 * (1 - u); drawOrb(mx, my, 6, f.cols || ['#5a1408', '#f07a32', '#ffe38a']);
-      G.parts.push({ x:mx + rr(-3, 3), y:my + rr(-3, 3), vx:rr(10, 30), vy:-rr(20, 60), life:.3, max:.3, col:pick(f.cols ? [f.cols[1], f.cols[2], '#5a5054'] : ['#ffb040', '#ff6a2a', '#5a5054']), s:2 }); addLight(L, mx, my, 40, 1); }
-    else if (f.k === 'rghost') { const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; /* 有骨架的 Boss：殘影只畫身體 */ ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
-    else if (f.k === 'bghost') { const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
+    else if (f.k === 'spike') { if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); drawSpikes({ ...f, x: ovX(f.x, f.y), y: ovY(f.x, f.y) }, k); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else drawSpikes(f, k); }
+    else if (f.k === 'meteor') { const u = k * k, wx = f.x + 50 * (1 - u), wy = f.y - 170 * (1 - u);
+      if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); drawOrb(ovX(f.x, f.y) + 50 * (1 - u), ovY(f.x, f.y) - 170 * (1 - u), 6, f.cols || ['#5a1408', '#f07a32', '#ffe38a']); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
+      else drawOrb(wx, wy, 6, f.cols || ['#5a1408', '#f07a32', '#ffe38a']);
+      G.parts.push({ x:f.x + rr(-3, 3), y:f.y + rr(-3, 3), vx:rr(10, 30), vy:-rr(20, 60), life:.3, max:.3, col:pick(f.cols ? [f.cols[1], f.cols[2], '#5a5054'] : ['#ffb040', '#ff6a2a', '#5a5054']), s:2 }); addLight(L, f.x, f.y, 40, 1); }
+    else if (f.k === 'rghost') { if (T3) continue; const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; /* 有骨架的 Boss：殘影只畫身體 */ ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
+    else if (f.k === 'bghost') { if (T3) continue; const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
     else if (f.k === 'flash') { ctx.globalAlpha = f.a * (1 - k); ctx.fillStyle = f.col; if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else if (iso.on) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); flat(); } else ctx.fillRect(cx, cy, LW, LH); }
     else if (f.k === 'arc') drawSmear({ x:f.x, y:f.y, a0:f.a - f.arc / 2, a1:f.a + f.arc / 2, r:f.r, w:Math.min(12, f.r * .3), sw:f.d * .35, hold:f.d * .65, t:f.t, cols:fxCols(f.col), sy:.8 });
     else if (f.k === 'ring') { if (f.delay) ctx.globalAlpha = 1; drawWarp({ x:f.x, y:f.y, r0:f.r0, r1:f.r1, th:3, sy:.6, col:f.col, t:f.t, d:f.d, delay:f.delay }, k);
@@ -228,7 +247,7 @@ function renderInner() {
     else if (f.k === 'sorb') { if (f.o.done) { f.t = f.d; continue; } const o = f.o, p = 1 + .15 * Math.sin(G.time * 20);   // 噬魂的魂（game/weaponFx.ts）：紅色光球（紫色會跟魂晶搞混）
       ctx.globalAlpha = 1; drawOrb(o.x, o.y, (f.r || 4) * p, f.cols || ['#4a0a14', '#e0283a', '#ff9aa4', '#ffffff']); addLight(L, o.x, o.y, f.lr || 40, f.lw || 1); }   // 也用來畫燈魂、螢火蟲（game/signatures.ts：cols / r / 光的顏色）
     else if (f.k === 'sstorm') { if (f.o.done) { f.t = f.d; continue; } drawSandstorm(f.o); }   // 沙王的月牙刀的沙暴（game/signatures.ts）：一粒粒沙子捲成的漏斗（render/sand.ts）
-    else if (f.k === 'wghost') { const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } }   // 白色半透明的殘影（狼牙雙刃的狼影）
+    else if (f.k === 'wghost') { if (T3) continue; const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } }   // 白色半透明的殘影（狼牙雙刃的狼影）
     else if (f.k === 'zap') { const fl = Math.floor(G.time * 30) % 2 ? 1 : .8, th = f.thin ? .55 : 1;   // 閃電（game/weaponFx.ts 的雷鳴）：淡黃光暈 + 黃 + 白芯，一閃一閃；f.br = 分岔
       const line = (P, s) => { artPath(); for (let i = 1; i < P.length; i++) artLine(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Math.max(1, Math.round(s))); ctx.fill(); };
       for (const [P, w] of [[f.pts, 1], ...(f.br || []).map(b => [b, .5])]) {

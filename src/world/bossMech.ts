@@ -177,7 +177,7 @@ function drawObj(o, M: MDef, list) {
     ctx.globalAlpha = .6 + .4 * Math.sin(t * 5); ctx.fillStyle = fl ? '#ffffff' : C[1]; ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y), 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     for (let k = 0; k < o.maxHp; k++) { ctx.fillStyle = k < o.hp ? '#ffe38a' : 'rgba(0,0,0,.6)'; ctx.fillRect(snapF(x - 5 + k * 4), snapF(y - 14), 3, 3); } } });   // 還要砍幾下
     if (Math.random() < .4) G.parts.push({ x: x + rr(-6, 6), y: y - 2, vx: rr(-8, 8), vy: -rr(30, 70), life: .5, max: .5, col: pick(C), s: 1, g: 120 }); }
-  else list.push({ y, f: () => {
+  else list.push({ x, y, f: () => {
     const c0 = fl ? '#ffffff' : C[0], c1 = fl ? '#ffffff' : C[1], c2 = C[2];
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y), 8, 3, 0, 0, TAU); ctx.fill();
     if (M.obj === 'crystal') { const h = 22 + Math.sin(t * 2) * 1.5; ctx.fillStyle = c0; ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + 6, y - h * .45); ctx.lineTo(x, y); ctx.lineTo(x - 6, y - h * .45); ctx.closePath(); ctx.fill();
@@ -206,11 +206,12 @@ export function drawMechs(rbs, vis, list, L, addLight) {
       ctx.fillStyle = c[1]; ctx.globalAlpha = .45 + .3 * Math.sin(G.time * 14); ctx.beginPath(); ctx.ellipse(e.x, e.y - 1, 7, 2.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
     const M = mechOf(e); if (!M) continue; const m = e.mech;
     for (const b of e.mblast || []) teleCircle(b.x, b.y, BLAST.r, 1 - b.t / BLAST.delay);   // 物件碎掉後的爆炸預警
-    if (e.mStun > 0) list.push({ y: e.y + 1, f: () => { for (let k = 0; k < 3; k++) { const a = G.time * 5 + k / 3 * TAU; drawStar(e.x + Math.cos(a) * 12, e.y - 38 - (e.z || 0) + Math.sin(a) * 3, 2.6, '#ffe38a'); } } });   // 破綻：頭上轉星星
+    if (e.mStun > 0) list.push({ x: e.x, y: e.y + 1, f: () => { for (let k = 0; k < 3; k++) { const a = G.time * 5 + k / 3 * TAU; drawStar(e.x + Math.cos(a) * 12, e.y - 38 - (e.z || 0) + Math.sin(a) * 3, 2.6, '#ffe38a'); } } });   // 破綻：頭上轉星星
     if (!m) continue;
     for (const o of m.objs) { if (vis(o.x, o.y, 40)) drawObj(o, M, list); if (!o.dead) addLight(L, o.x, o.y - 10, 28, 3); }
-    list.push({ y: e.y + 2, f: () => { const r = 24 + Math.sin(G.time * 4) * 1.5, cy = e.y - 14 - (e.z || 0);   // 護盾：包住 Boss 的光球 + 連到每個物件的光線
-      for (const o of m.objs) if (!o.dead) { ctx.globalAlpha = .35 + .25 * Math.sin(G.time * 6 + o.ph); ctx.strokeStyle = M.col[1]; ctx.lineWidth = HK * 3; ctx.beginPath(); ctx.moveTo(o.x, o.y - 12); ctx.lineTo(e.x, cy); ctx.stroke(); }
+    list.push({ y: e.y + 1, f: () => { const cy = e.y - 14 - (e.z || 0);   // 連到每個物件的光線：沿世界座標連到地面上的物件
+      for (const o of m.objs) if (!o.dead) { ctx.globalAlpha = .35 + .25 * Math.sin(G.time * 6 + o.ph); ctx.strokeStyle = M.col[1]; ctx.lineWidth = HK * 3; ctx.beginPath(); ctx.moveTo(o.x, o.y - 12); ctx.lineTo(e.x, cy); ctx.stroke(); } ctx.globalAlpha = 1; } });
+    list.push({ x: e.x, y: e.y + 2, f: () => { const r = 24 + Math.sin(G.time * 4) * 1.5, cy = e.y - 14 - (e.z || 0);   // 護盾光球：跟著 Boss 直立包覆
       ctx.globalAlpha = .22; ctx.fillStyle = M.col[1]; ctx.beginPath(); ctx.ellipse(e.x, cy, r, r * .95, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = .75; ctx.strokeStyle = M.col[2]; ctx.lineWidth = HK * 2; ctx.beginPath(); ctx.ellipse(e.x, cy, r, r * .95, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } });
   }

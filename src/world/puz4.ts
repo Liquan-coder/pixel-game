@@ -46,7 +46,7 @@ MECHS.firebar = {
   draw(p, st, vis, list, L, addLight) {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 60)) return;
     for (const q of st.piv) {
-      list.push({ y: q.y, f: () => { pedestal(q.x, q.y, 10); ctx.fillStyle = '#2a1a0e'; ctx.fillRect(snapF(q.x - 3), snapF(q.y - 14), 6, 4); } });
+      list.push({ x: q.x, y: q.y, f: () => { pedestal(q.x, q.y, 10); ctx.fillStyle = '#2a1a0e'; ctx.fillRect(snapF(q.x - 3), snapF(q.y - 14), 6, 4); } });
       list.push({ y: q.y + 60, f: () => { for (const [x, y] of fbBalls(q)) { ctx.fillStyle = '#c8401a'; ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y), 6, 6, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y - 1), 4, 4, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff0b0'; ctx.fillRect(snapF(x - 1), snapF(y - 2), 2, 2); } } });
       for (const [x, y] of fbBalls(q)) addLight(L, x, y, 26, 1);
@@ -76,7 +76,7 @@ MECHS.rollstone = {
     const c = st.cur; if (!c) return;
     if (c.t < RS_WARN) { list.push({ y: c.y - 200, f: () => { ctx.globalAlpha = .5 + .5 * Math.sin(G.time * 30); ctx.fillStyle = '#ff6a4a';   // 預警：溝的起點閃紅色箭頭
       for (let k = 0; k < 3; k++) { const x = c.x + c.dir * (16 + k * 10); ctx.fillRect(snapF(x), snapF(c.y - 3), 4, 6); ctx.fillRect(snapF(x + c.dir * 4), snapF(c.y - 1), 2, 2); } ctx.globalAlpha = 1; } }); return; }
-    list.push({ y: c.y + 6, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, 13, 4, 0, 0, TAU); ctx.fill();
+    list.push({ x: c.x, y: c.y + 6, f: () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, 13, 4, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#6a5a44'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 5, 13, 13, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#9a8a6a'; ctx.beginPath(); ctx.ellipse(c.x - 4, c.y - 9, 5, 4, 0, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#3a2e20'; ctx.lineWidth = HK * 2; ctx.beginPath(); ctx.moveTo(c.x + Math.cos(c.rot) * 10, c.y - 5 + Math.sin(c.rot) * 10); ctx.lineTo(c.x - Math.cos(c.rot) * 10, c.y - 5 - Math.sin(c.rot) * 10); ctx.stroke(); } });
   },
@@ -108,14 +108,14 @@ MECHS.gaze = {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 80)) return; const ph = gzPh(), S = st.s;
     if (ph === 'watch') list.push({ y: (r.y - r.ry) * TS - 290, f: () => { ctx.globalAlpha = .1 + .04 * Math.sin(G.time * 10); ctx.fillStyle = '#ff2a2a';   // 看著的時候整間房染紅
       ctx.fillRect((r.x - r.rx) * TS, (r.y - r.ry) * TS, (r.rx * 2 + 1) * TS, (r.ry * 2 + 1) * TS); ctx.globalAlpha = 1; } });
-    list.push({ y: S.y, f: () => { pedestal(S.x, S.y, 12); ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(S.x - 13), snapF(S.y - 36), 26, 8); ctx.fillRect(snapF(S.x - 10), snapF(S.y - 30), 20, 18);   // 肩膀 + 身體
+    list.push({ x: S.x, y: S.y, f: () => { pedestal(S.x, S.y, 12); ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(S.x - 13), snapF(S.y - 36), 26, 8); ctx.fillRect(snapF(S.x - 10), snapF(S.y - 30), 20, 18);   // 肩膀 + 身體
       ctx.fillStyle = '#5a5468'; ctx.fillRect(snapF(S.x - 13), snapF(S.y - 36), 26, 2); ctx.fillRect(snapF(S.x - 7), snapF(S.y - 50), 14, 14);                   // 頭（兜帽）
       ctx.fillStyle = '#4a4558'; ctx.fillRect(snapF(S.x - 8), snapF(S.y - 52), 16, 5);
       if (ph === 'away') { ctx.fillStyle = '#4a4558'; ctx.fillRect(snapF(S.x - 5), snapF(S.y - 46), 10, 6); ctx.fillStyle = '#9a6ae8'; ctx.globalAlpha = .5 + .3 * Math.sin(G.time * 2); ctx.fillRect(snapF(S.x - 1), snapF(S.y - 47), 2, 5); ctx.fillRect(snapF(S.x - 3), snapF(S.y - 45), 6, 1); ctx.globalAlpha = 1; }   // 背對：後腦勺上一個淡紫色的符文
       else { const c = ph === 'warn' ? (Math.floor(G.time * 12) % 2 ? '#ffb040' : '#8a5a20') : '#ff3a3a'; ctx.fillStyle = '#16121c'; ctx.fillRect(snapF(S.x - 5), snapF(S.y - 46), 10, 4);
         ctx.fillStyle = c; ctx.fillRect(snapF(S.x - 4), snapF(S.y - 45), 3, 2); ctx.fillRect(snapF(S.x + 1), snapF(S.y - 45), 3, 2); } } });
     if (ph !== 'away') addLight(L, S.x, S.y - 44, ph === 'watch' ? 70 : 34, 1);
-    for (const c of st.covers) list.push({ y: c.y, f: () => { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 2), 18, 4);
+    for (const c of st.covers) list.push({ x: c.x, y: c.y, f: () => { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 2), 18, 4);
       ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(c.x - 7), snapF(c.y - 26), 14, 26); ctx.fillStyle = '#5a5468'; ctx.fillRect(snapF(c.x - 7), snapF(c.y - 26), 14, 3); ctx.fillRect(snapF(c.x - 7), snapF(c.y - 26), 3, 26); } });
     if (st.zap > 0) list.push({ y: st.zy + 40, f: () => { ctx.globalAlpha = st.zap / .3; ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(S.x, S.y - 44); ctx.lineTo(st.zx, st.zy); ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1; } });
@@ -143,7 +143,7 @@ MECHS.rockfall = {
     if (anyIn(r) && Math.random() < .4) G.parts.push({ x: (r.x + rr(-r.rx, r.rx)) * TS, y: (r.y + rr(-r.ry, r.ry)) * TS - 20, vx: rr(-3, 3), vy: rr(30, 60), life: .5, max: .5, col: pick(['#8a7a5a', '#5a4a3a']), s: 1 });   // 天花板一直掉灰
     for (const k of st.rocks) {
       if (k.t < RF_T) teleCircle(k.x, k.y, 15, k.t / RF_T);
-      if (k.t > RF_T - .3 && k.t < RF_T) { const u = (k.t - (RF_T - .3)) / .3; list.push({ y: k.y + 1, f: () => { const y = k.y - 120 * (1 - u);
+      if (k.t > RF_T - .3 && k.t < RF_T) { const u = (k.t - (RF_T - .3)) / .3; list.push({ x: k.x, y: k.y + 1, f: () => { const y = k.y - 120 * (1 - u);
         ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.ellipse(k.x, y - 6, 7, 6, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8a7a5a'; ctx.fillRect(snapF(k.x - 3), snapF(y - 10), 4, 3); } }); }
       else if (k.t >= RF_T) list.push({ y: k.y - 150, f: () => { ctx.globalAlpha = Math.max(0, 1 - (k.t - RF_T) / .5); ctx.fillStyle = '#4a3e30';
         for (const [ox, oy] of [[-5, 1], [3, -2], [5, 3], [-1, 4]]) ctx.fillRect(snapF(k.x + ox), snapF(k.y + oy), 3, 3); ctx.globalAlpha = 1; } });
@@ -202,7 +202,7 @@ MECHS.ghostbridge = {
         if (h < 14) { ctx.globalAlpha = .4 + .4 * Math.sin(G.time * 2 + h); ctx.fillStyle = h < 5 ? '#c8e8ff' : '#6a6aa8'; ctx.fillRect(x + (h % 12) + 2, y + ((h * 7) % 12) + 2, HK * 2, HK * 2); ctx.globalAlpha = 1; } }
       if (a > 0) { ctx.globalAlpha = a * .85; for (const [tx, ty] of st.cells) { ctx.fillStyle = '#4a6a9a'; ctx.fillRect(tx * TS + 1, ty * TS + 1, TS - 2, TS - 2); ctx.fillStyle = '#c8e8ff'; ctx.fillRect(tx * TS + 1, ty * TS + 1, TS - 2, HK * 2); } ctx.globalAlpha = 1; } } });
     if (Math.random() < .08) { const [tx, ty] = pick(st.cells); G.parts.push({ x: tx * TS + rr(3, 13), y: ty * TS + rr(3, 13), vx: 0, vy: -4, life: .8, max: .8, col: '#e8f8ff', star: .8, drag: 1 }); }   // 橋上偶爾閃一下
-    for (const s of st.stones) { list.push({ y: s.y, f: () => { pedestal(s.x, s.y, 8); ctx.fillStyle = st.lit > 0 ? '#e8f8ff' : '#8ab8e8'; ctx.beginPath(); ctx.ellipse(snapF(s.x), snapF(s.y - 13), 4, 5, 0, 0, TAU); ctx.fill(); } });
+    for (const s of st.stones) { list.push({ x: s.x, y: s.y, f: () => { pedestal(s.x, s.y, 8); ctx.fillStyle = st.lit > 0 ? '#e8f8ff' : '#8ab8e8'; ctx.beginPath(); ctx.ellipse(snapF(s.x), snapF(s.y - 13), 4, 5, 0, 0, TAU); ctx.fill(); } });
       addLight(L, s.x, s.y - 14, st.lit > 0 ? 40 : 24, 2); }
     if (a > 0) for (let i = 0; i < st.cells.length; i += 3) addLight(L, st.cells[i][0] * TS + 8, st.cells[i][1] * TS + 8, 22 * a, 2);
   },
@@ -234,7 +234,7 @@ MECHS.arrows = {
       ctx.fillStyle = q.cd > 0 ? 'rgba(0,0,0,.35)' : 'rgba(0,0,0,.14)'; ctx.fillRect(x + 2, y + 2, 12, HK); ctx.fillRect(x + 2, y + 13, 12, HK); ctx.fillRect(x + 2, y + 2, HK, 12); ctx.fillRect(x + 13, y + 2, HK, 12);
       if (q.cd > 0) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 3, y + 3, 10, 10); } } } });
     for (const ty of st.rows) for (const s of [-1, 1]) { const x = (r.x + s * (r.rx + 1)) * TS + 8, y = ty * TS + 8;   // 兩邊牆上的精靈石像（射箭孔）
-      list.push({ y: y + 6, f: () => { ctx.fillStyle = '#26443a'; ctx.fillRect(snapF(x - 4), snapF(y - 14), 8, 12); ctx.fillStyle = '#9ad8c8'; ctx.fillRect(snapF(x - 3), snapF(y - 13), 6, 3);
+      list.push({ x, y: y + 6, f: () => { ctx.fillStyle = '#26443a'; ctx.fillRect(snapF(x - 4), snapF(y - 14), 8, 12); ctx.fillStyle = '#9ad8c8'; ctx.fillRect(snapF(x - 3), snapF(y - 13), 6, 3);
         ctx.fillStyle = '#16121c'; ctx.fillRect(snapF(x - s * 4 - 1), snapF(y - 4), 2, 2); } }); }
     for (const a of st.arrows) if (a.t >= 0) list.push({ y: a.y + 8, f: () => { ctx.fillStyle = '#e8dcc8'; ctx.fillRect(snapF(a.x - 7), snapF(a.y), 14, HK * 2);
       ctx.fillStyle = '#9ad8c8'; ctx.fillRect(snapF(a.x - a.dir * 7 - 1), snapF(a.y - 1), 3, 4); ctx.fillStyle = '#c8c8d8'; ctx.fillRect(snapF(a.x + a.dir * 7 - 1), snapF(a.y - HK), 3, HK * 4); } });

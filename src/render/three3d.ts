@@ -10,10 +10,13 @@
 import * as THREE from 'three';
 import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch } from '../core/canvas';
 import { G } from '../core/state';
-import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TS, WATER, hgt, map, reg } from '../world/map';
+import { BIGT, CAMPS, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TREE, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, groundBake, groundReady, mapVer } from '../world/chunks';
+import { HERO } from '../art/hero';
+import { SPR } from '../art/monsters';
+import { rbs } from '../world/regionBoss';
 import { perf, three } from './isoState';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
@@ -122,6 +125,24 @@ function terrainChunk(gx: number, gy: number) {
 
 /* ---------- 實心 3D 建築（房子不再是扁紙片：實心牆面 + 斜屋頂 + 煙囪 + 暗處會發光的暖黃窗） ---------- */
 const houseMeshes = new Map<number, THREE.Group>();
+const houseFadeState = new Map<number, { faded: boolean; orig: THREE.Material[]; ghost?: THREE.Material[] }>();
+/** 房子遮擋切換：首次被主角走到背後才懶建該棟專屬半透明材質（不污染其他共用材質的房子） */
+function setHouseFaded(idx: number, grp: THREE.Group, fade: boolean) {
+  let st = houseFadeState.get(idx);
+  if (!st) {
+    if (!fade) return;
+    const orig: THREE.Material[] = [];
+    grp.traverse(o => { if ((o as THREE.Mesh).isMesh) orig.push((o as THREE.Mesh).material as THREE.Material); });
+    houseFadeState.set(idx, st = { faded: false, orig });
+  }
+  if (st.faded === fade) return;
+  st.faded = fade;
+  if (fade && !st.ghost) {
+    st.ghost = st.orig.map(m => { const c = m.clone() as THREE.MeshLambertMaterial; c.transparent = true; c.opacity = .36; c.depthWrite = false; return c; });
+  }
+  let mi = 0;
+  grp.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).material = fade ? st.ghost[mi++] : st.orig[mi++]; } });
+}
 const sideMatCache = new Map<string, THREE.MeshLambertMaterial>();
 const gableMatCache = new Map<string, THREE.MeshLambertMaterial>();
 const roofMatCache = new Map<string, THREE.MeshLambertMaterial>();
@@ -449,8 +470,8 @@ function buildLandmark(sp: LandmarkSpec) {
   return entry;
 }
 
-/* ---------- 樹、石頭、大樹：紙片 ---------- */
-type Bill = { tex: THREE.Texture; mat: THREE.MeshLambertMaterial; w: number; h: number; fx: number; fy: number };   // fx, fy = 圖上「腳底」的位置（美術像素）
+/* ---------- 樹、石頭、大樹：紙片（含主角背後遮擋半透明） ---------- */
+type Bill = { tex: THREE.Texture; mat: THREE.MeshLambertMaterial; fadeMat?: THREE.MeshLambertMaterial; w: number; h: number; fx: number; fy: number };   // fx, fy = 圖上「腳底」的位置（美術像素）
 const bills = new Map<string, Bill>();
 function objBill(tx: number, ty: number, key: string): Bill {
   let b = bills.get(key); if (b) return b;
@@ -464,7 +485,14 @@ function objBill(tx: number, ty: number, key: string): Bill {
   b = { tex, mat, w: cw, h: chh, fx: ox + TA / 2, fy: oy + TA }; bills.set(key, b);
   return b;
 }
+function billFadeMat(b: Bill) {
+  if (!b.fadeMat) b.fadeMat = new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true });
+  return b.fadeMat;
+}
 const inst = new Map<string, { m: THREE.InstancedMesh; cap: number }>();
+const occPool: THREE.Mesh[] = [];
+const occSet = new Set<number>();
+let lastOccSig = '';
 const quadGeo = new THREE.PlaneGeometry(1, 1);
 
 /* ---------- 角色、怪：攔截原本的畫法，直接變成 3D 的小方塊（不用每幀上傳圖） ----------
@@ -551,7 +579,11 @@ function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: numbe
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
   B.n++;
 }
-const realFill = (x: number, y: number, w: number, h: number) => ctxP.fillRect.call(ctx, x, y, w, h);   // 原本的 fillRect（攔截時蓋在 ctx 自己身上，原本的還在 prototype）
+let capUsed2d = false;
+const realFill = (x: number, y: number, w: number, h: number) => { capUsed2d = true; ctxP.fillRect.call(ctx, x, y, w, h); };   // 原本的 fillRect（攔截時蓋在 ctx 自己身上，原本的還在 prototype）
+function shimPathFill(...a: any[]) { capUsed2d = true; (ctxP.fill as any).apply(ctx, a); }
+function shimPathStroke(...a: any[]) { capUsed2d = true; (ctxP.stroke as any).apply(ctx, a); }
+function shimFillText(...a: any[]) { capUsed2d = true; (ctxP.fillText as any).apply(ctx, a); }
 function shimDraw(img: any, ...a: number[]) {
   const W = img.width, H = img.height; if (!W || !H) return;
   let sx = 0, sy = 0, sw = W, sh = H, dx: number, dy: number, dw: number, dh: number;
@@ -565,14 +597,15 @@ function shimFill(x: number, y: number, w: number, h: number) {
 }
 /** 照 3D 鏡頭的實際投影（45° 偏角 + 50° 俯角）把世界方向換成畫面方向 */
 export function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); return Math.atan2(ov.b * c + ov.d * s, ov.a * c + ov.c * s); }
-/** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影…）。2D 疊圖的變換先設成「腳底在畫面上的位置」，攔不到的指令也會畫在對的地方 */
-export function captureEnts(items: any[]) {
+/** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影、機關…）。回傳是否寫到 2D 疊圖（給 render.ts 判斷下幀是否要 clearRect） */
+export function captureEnts(items: any[]): boolean {
   if (!ready) init();
-  const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0;
+  const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false;
   items.sort((a, b) => (a.x + a.y) - (b.x + b.y));                         // 照 45° 鏡頭的前後順序排（x + y 越大越靠近鏡頭）
   ctxP.save.call(ctx);
   const cAny = ctx as any;
   cAny.drawImage = shimDraw; cAny.fillRect = shimFill;
+  cAny.fill = shimPathFill; cAny.stroke = shimPathStroke; cAny.fillText = shimFillText;
   cAny.save = shimSave; cAny.restore = shimRestore; cAny.translate = shimTranslate;
   cAny.rotate = shimRotate; cAny.scale = shimScale; cAny.transform = shimTransform; cAny.setTransform = shimSetTransform;
   try {
@@ -593,11 +626,13 @@ export function captureEnts(items: any[]) {
     }
   } finally {
     delete cAny.drawImage; delete cAny.fillRect;
+    delete cAny.fill; delete cAny.stroke; delete cAny.fillText;
     delete cAny.save; delete cAny.restore; delete cAny.translate;
     delete cAny.rotate; delete cAny.scale; delete cAny.transform; delete cAny.setTransform;
     ctxP.restore.call(ctx);
   }
   perf.f.cap = performance.now() - t0; perf.cap += (perf.f.cap - perf.cap) * .05; perf.ents = entCount;
+  return capUsed2d;
 }
 /* 每個 pool 格子複用同一組頂點緩衝（不夠大才 2 倍擴充），法線固定面向鏡頭，不用每幀 new BufferAttribute 或重算法線 */
 type EntSlot = { m: THREE.Mesh; cap: number; pos: THREE.BufferAttribute; uv: THREE.BufferAttribute; col: THREE.BufferAttribute };
@@ -636,36 +671,89 @@ function placeEnts() {
    鏡頭沒有透視 → 地面到畫面是「斜轉 + 壓扁」的固定變換，2D 用 setTransform 就能精確貼在地上 */
 export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世界像素 → 畫面（世界像素為單位）的變換
 const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
-let spanW = 320, spanH = 180;
+let spanW = 320, spanH = 180, curZoom = 1, zoomTimer = 0, tgtZoom = 1;
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
 export const ovX = (x: number, y: number) => ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => ov.b * x + ov.d * y + ov.f;
-/** 每一幀最先呼叫：3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回 -0.5..+0.5 像素偏移達成絲滑移動；同時用平滑位置算 2D 疊圖變換 */
-export function threeCam(wx: number, wy: number, _dt = 1 / 60) {
+/** 依場景動態決定鏡頭縮放目標：Boss 戰場／觀景點（懸崖邊、遠景地標）拉遠看大景；地城／營火／城鎮拉近增加沉浸感 */
+function calcTargetZoom(): number {
+  const me = G.me; if (!me) return 1;
+  // 1. Boss 戰鬥中優先拉遠（看清楚全場大招預警）
+  if (G.B && G.B.hp > 0 && Math.hypot(me.x - G.B.x, me.y - G.B.y) < 360) return .87;
+  for (const e of rbs) if (!e.dead && e.state !== 'sleep' && Math.hypot(me.x - e.def.x, me.y - e.def.y) < e.def.R + 90) return .87;
+  // 2. 地城室內、點燃的營火旁、城鎮廣場：稍微拉近
+  if (G.region === 'dungeon') return 1.09;
+  for (const c of CAMPS) if (c.lit && Math.hypot(me.x - c.x, me.y - c.y) < 95) return 1.08;
+  const ptx = me.x / TS, pty = me.y / TS;
+  for (const t of TOWNS) if (Math.hypot(ptx - t.tx, pty - t.ty) < t.r + 2) return 1.06;
+  // 3. 遠景地標旁或懸崖高處觀景點：稍微拉遠展現空間感
+  for (const sp of LANDMARK_SPECS) if (Math.hypot(ptx - sp.tx, pty - sp.ty) < 12) return .91;
+  const ix = Math.floor(ptx), iy = Math.floor(pty);
+  let cliffCnt = 0;
+  for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) {
+    const x = ix + dx, y = iy + dy;
+    if (x >= 0 && y >= 0 && x < MW && y < MH && map[y * MW + x] === CLIFF) cliffCnt++;
+  }
+  if (cliffCnt >= 4) return .92;
+  return 1;
+}
+/** 每一幀最先呼叫：動態縮放＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動；同時用平滑位置算 2D 疊圖變換 */
+export function threeCam(wx: number, wy: number, dt = 1 / 60) {
   if (!ready) init();
   const rs = wantRS();
   if (rs !== curRS) { curRS = rs; curRP = U / rs; lastObjVer = -1; }
+  const d = Math.min(.1, Math.max(0, dt));
+  if ((zoomTimer -= d) <= 0) { zoomTimer = .25; tgtZoom = calcTargetZoom(); }
+  curZoom += (tgtZoom - curZoom) * (1 - Math.exp(-2.2 * d));
+  if (Math.abs(curZoom - tgtZoom) < .0005) curZoom = tgtZoom;
   const c3 = renderer.domElement, W = Math.round(LW * curRS) + 2, H = Math.round(LH * curRS) + 2;   // 四邊各多開 1 個 3D 像素，確保平移 ±0.5 格不露縫
+  let projDirty = false;
   if (c3.width !== W || c3.height !== H) {
     renderer.setSize(W, H, false);
     spanW = W / curRS; spanH = H / curRS;
     cam.left = -spanW * U / 2; cam.right = spanW * U / 2; cam.top = spanH * U / 2; cam.bottom = -spanH * U / 2;
-    cam.updateProjectionMatrix();
+    projDirty = true;
   }
+  if (Math.abs(cam.zoom - curZoom) > 1e-4) { cam.zoom = curZoom; projDirty = true; }
+  if (projDirty) cam.updateProjectionMatrix();
   const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
-  // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（與最後加上 CSS 偏移後的 3D 畫面精準重合）
+  // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（自動包含動態縮放 curZoom，與 3D 畫面精準重合）
   rawT.set(wx * U, .5, wy * U);
   cam.position.copy(rawT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
   const o = scr(0, 0), px1 = scr(100, 0), py1 = scr(0, 100);
   ov.a = (px1[0] - o[0]) / 100; ov.b = (px1[1] - o[1]) / 100; ov.c = (py1[0] - o[0]) / 100; ov.d = (py1[1] - o[1]) / 100; ov.e = o[0]; ov.f = o[1];
   // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
+  const effRP = curRP / curZoom;
   const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
-  const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
-  const dR = (rRaw - rSnap) / curRP, dU = (uRaw - uSnap) / curRP;
+  const rSnap = Math.round(rRaw / effRP) * effRP, uSnap = Math.round(uRaw / effRP) * effRP;
+  const dR = (rRaw - rSnap) / effRP, dU = (uRaw - uSnap) / effRP;
   camT.copy(CR).multiplyScalar(rSnap).addScaledVector(CU, uSnap).addScaledVector(CB, bRaw);
   cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
   const txCss = (-1 - dR) * pxCss, tyCss = (-1 + dU) * pxCss;
   c3.style.transform = 'translate3d(' + txCss.toFixed(2) + 'px,' + tyCss.toFixed(2) + 'px,0)';
+}
+
+/* ---------- 分幀貼圖預熱：在空閒幀把主角各姿勢與常見怪物貼圖預先上傳 GPU，避免首次遇怪／翻滾／白閃時微頓 ---------- */
+let warmQueue: HTMLCanvasElement[] | null = null, warmIdx = 0;
+function buildWarmQueue(): HTMLCanvasElement[] {
+  const q: HTMLCanvasElement[] = [], seen = new Set<HTMLCanvasElement>();
+  const add = (img: any) => { if (img && img.width && img.height && !seen.has(img) && !texOf.has(img)) { seen.add(img); q.push(img); } };
+  const addSp = (sp: any) => { if (!sp) return; add(sp.n); add(sp.f); add(sp.wn); add(sp.wf); add(sp.pn); add(sp.pf); };
+  for (const fr of (HERO.walk || [])) addSp(fr);
+  for (const fr of (HERO.roll || [])) addSp(fr);
+  for (const k in SPR) addSp(SPR[k]);
+  return q;
+}
+function warmupTick() {
+  if (!warmQueue) warmQueue = buildWarmQueue();
+  let done = 0;
+  while (warmIdx < warmQueue.length && done < 2) {
+    const img = warmQueue[warmIdx++];
+    if (!img || texOf.has(img)) continue;
+    const t = texFor(img);
+    renderer.initTexture(t);
+    done++;
+  }
 }
 
 /* ---------- 每一幀 ---------- */
@@ -748,9 +836,10 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const bakeBudget = nearMissing ? (newTerr > 0 ? 2 : 5.5) : visMissing ? (newTerr > 0 ? 1 : 3.5) : (newTerr > 0 ? 0 : 1.5);
   groundBake(want, bakeBudget);
   if (terr.size > 50) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 32) break; }
-  const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);
+  const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
   const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
-  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；跨格或有待建房子時才掃描
+  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；主角走到房子後面時該棟半透明
+  let builtHouse = false;
   if (tileChanged || housePending) {
     let buildIdx = -1, buildBest = 1e9, moreNear = 0;
     for (let k = 0; k < HOUSES.length; k++) {
@@ -764,9 +853,16 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     if (buildIdx >= 0) {
       const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
       buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
-      shadowDirty = true;
+      shadowDirty = true; builtHouse = true;
     }
     housePending = moreNear > 1;
+  }
+  for (const [k, m] of houseMeshes) {
+    if (!m.visible) { setHouseFaded(k, m, false); continue; }
+    const h = HOUSES[k], dx = h.tx + h.w / 2 - mxT, dy = h.ty + h.h / 2 - myT;
+    const depth = dx + dy, lat = Math.abs(dx - dy);
+    const fade = depth > -.2 && depth < (h.w + h.h) * .72 + 1.8 && lat < Math.max(h.w, h.h) * .72 + .8;
+    setHouseFaded(k, m, fade);
   }
   // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
   let newLm = 0, hasSpin = false;
@@ -787,17 +883,43 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
     renderer.shadowMap.needsUpdate = true;
   }
-  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（只在玩家跨格或地圖格子變動時重掃與更新實例矩陣，原地在格內不重複掃 2,000 格）
-  if (tileChanged) {
-    lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer;
+  // 偵測主角正前方（東南方）遮擋到主角的樹／大樹，抽出來做半透明顯示，不破壞森林合批
+  occSet.clear();
+  let occSig = '';
+  for (let y = Math.max(0, pty - 1); y <= Math.min(MH - 1, pty + 5); y++) {
+    for (let x = Math.max(0, ptx - 1); x <= Math.min(MW - 1, ptx + 5); x++) {
+      const t = map[y * MW + x];
+      if (t !== TREE && t !== BIGT) continue;
+      const big = t === BIGT, dx = x + .5 - mxT, dy = y + .5 - myT, depth = dx + dy, lat = Math.abs(dx - dy);
+      if (depth > .2 && depth < (big ? 5.2 : 3.2) && lat < (big ? 2.8 : 1.5)) {
+        const key = y * MW + x; occSet.add(key); occSig += key + ',';
+      }
+    }
+  }
+  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（只在玩家跨格、地圖變動或遮擋樹變動時重掃與更新實例矩陣）
+  if (tileChanged || occSig !== lastOccSig) {
+    lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig;
     const R = 21;
     for (const g of groups.values()) g.length = 0;
+    let occIdx = 0;
     for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
       const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > 25 || Math.abs(dx + dy) > 23) continue;
       if (map[y * MW + x] === HOUSE) continue;
       const k = objectKey(x, y); if (!k) continue;
-      objBill(x, y, k); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
+      const b = objBill(x, y, k);
+      if (occSet.has(y * MW + x)) {                                      // 遮住主角的這 1~3 棵樹：改進半透明池顯示，露出背後的玩家
+        let om = occPool[occIdx];
+        if (!om) { om = new THREE.Mesh(quadGeo, billFadeMat(b)); om.frustumCulled = false; om.renderOrder = 1; scene.add(om); occPool.push(om); }
+        else om.material = billFadeMat(b);
+        const s = U / AR, ox = (b.w / 2 - b.fx) * s, oy = (b.fy - b.h / 2) * s;
+        snapV(p3.set((x * TS + 8) * U, 0, (y * TS + 16) * U).addScaledVector(CR, ox).addScaledVector(CU, oy).addScaledVector(CB, .3));
+        om.position.copy(p3); om.quaternion.copy(cam.quaternion); om.scale.set(b.w * s, b.h * s, 1); om.visible = true;
+        occIdx++;
+        continue;
+      }
+      let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
     }
+    for (; occIdx < occPool.length; occIdx++) occPool[occIdx].visible = false;
     for (const [k, e] of inst) { const g = groups.get(k); if (!g || !g.length) e.m.count = 0; }
     for (const [k, g] of groups) {
       const n = g.length / 2; if (!n) continue;
@@ -813,6 +935,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       e.m.count = n; e.m.instanceMatrix.needsUpdate = true;
     }
   }
+  if (newTerr === 0 && !builtHouse && newLm === 0 && !nearMissing) warmupTick();   // 空閒幀靜靜預熱主角與怪物貼圖，避免首次遇怪微頓
   placeEnts();
   // 點光源：複用固定陣列挑最近 6 盞暖光（避免每幀分配陣列與物件造成微卡）
   const cols = [0xffe8c4, 0xff9442, 0x5af0dc, 0xaa96ff, 0xffd75a, 0xebf0ff, 0x6eff8c];

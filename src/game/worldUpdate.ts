@@ -6,12 +6,12 @@ import { TAU, pick, rr } from '../core/util';
 import { HK, LH, LW, ctx, snapF } from '../core/canvas';
 import { COIN_SP, ICON, INV_MAX, RAR, SOUL_SP } from '../data/items';
 import { MATS, ORE_SP, ORE_TO_MAT } from '../data/forge';
-import { BLOCKP, TS, spawns } from '../world/map';
+import { BLOCKP, CAMPS, TS, spawns } from '../world/map';
 import { fenceMobs, updateRegionBosses } from '../world/regionBoss';
 import { tileAt } from '../world/gen';
 import { cam } from './player';
 import { moveEnt } from './collision';
-import { sfx } from '../core/audio';
+import { sfx, updateAmbience } from '../core/audio';
 import { streamSpawns, updateEnemy } from './enemies';
 import { updateBoss } from './boss';
 import { aoeHit, damageEnemy, hurtPlayer, targets } from './combat';
@@ -254,5 +254,10 @@ export function update(dt) {
   for (let i = G.nums.length - 1; i >= 0; i--) { G.nums[i].t += dt; if (G.nums[i].t >= G.nums[i].d) G.nums.splice(i, 1); }
   if (G.shakeT > 0) { G.shakeT -= dt; if (G.shakeT <= 0) G.shakeMag = 0; }
   if (G.kickX || G.kickY) { const kd = Math.exp(-22 * dt); G.kickX *= kd; G.kickY *= kd; if (Math.abs(G.kickX) + Math.abs(G.kickY) < .05) G.kickX = G.kickY = 0; }
+  if (G.me && !G.me.dead) {
+    let nearCamp = false;
+    for (const c of CAMPS) if (c.lit && Math.hypot(G.me.x - c.x, G.me.y - c.y) < 110) { nearCamp = true; break; }
+    updateAmbience(G.region, nearCamp, dt);
+  }
 }
 

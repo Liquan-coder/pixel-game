@@ -183,7 +183,7 @@ function setWall(p: Puz, open: boolean) {
   p.wallOpen = open; const fl = p.wallT === RWALL ? RFLOOR : GROUND;
   for (const { tx, ty } of p.wall) { const i = ty * MW + tx; map[i] = open ? fl : p.wallT; invalidate(tx, ty); if (explored[i]) miniPix(i); }
 }
-export function openGate(p: Puz) { if (!p.fkey) return; flags.add(p.fkey); p.gateOpen = true; p.gateT = 0; sfx.level(); shake(4, .5); showBanner('遠處傳來鐵柵門升起的聲音', '', 2400); save(); }
+export function openGate(p: Puz) { if (!p.fkey) return; flags.add(p.fkey); p.gateOpen = true; p.gateT = 0; sfx.door(); sfx.level(); shake(4, .5); showBanner('遠處傳來鐵柵門升起的聲音', '', 2400); save(); }
 export const swingFace = (pl: Player, x: number, y: number) => Math.abs(((Math.atan2(y - pl.y, x - pl.x) - pl.face) % TAU + TAU * 1.5) % TAU - Math.PI) < 1.2;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const statDir = (p: Puz, i: number) => (p.stats[i].want + p.off[i]) % 4;
@@ -290,9 +290,9 @@ function pedestal(x: number, y: number, h = 14) { ctx.fillStyle = 'rgba(0,0,0,.3
 export function drawPuzzles(vis, list, L, addLight) {
   for (const p of PUZZLES) {
     for (const k in p.m) MECHS[k].draw?.(p, p.m[k], vis, list, L, addLight);
-    // 尖刺：收著 = 地上四個小洞；預警 = 尖端冒出來一點；升起 = 一叢亮銀色的尖刺
+    // 尖刺：收著 = 地上四個小洞；預警 = 尖端冒出來一點；升起 = 一叢亮銀色的尖刺（升起時直立）
     for (const s of p.spikes) { if (!vis(s.x, s.y, 16)) continue; const ph = rowPhase(s.row);
-      list.push({ y: s.y - 9 + (ph === 'up' ? 8 : -100), f: () => {
+      list.push({ ...(ph === 'up' ? { x: s.x } : {}), y: s.y - 9 + (ph === 'up' ? 8 : -100), f: () => {
         for (const [ox, oy] of [[-4, -3], [3, -3], [-3, 3], [4, 3], [0, 0]]) { const x = s.x + ox, y = s.y + oy;
           ctx.fillStyle = '#16121c'; ctx.fillRect(snapF(x - HK * 2), snapF(y - HK), HK * 4, HK * 2);
           if (ph === 'warn') { ctx.fillStyle = '#a8a8c0'; ctx.fillRect(snapF(x - HK), snapF(y - HK * 2), HK * 2, HK * 2); }
@@ -306,7 +306,7 @@ export function drawPuzzles(vis, list, L, addLight) {
         const j = c.crack > 0 ? Math.sin(G.time * 60) * .6 : 0; ctx.fillStyle = '#16121c';
         for (const [ax, ay, bx, by] of [[3, 2, 8, 8], [8, 8, 13, 5], [8, 8, 6, 14], [8, 8, 12, 13]]) for (let i = 0; i <= 5; i++) ctx.fillRect(snapF(L0 + j + ax + (bx - ax) * i / 5), snapF(T0 + ay + (by - ay) * i / 5), HK * 2, HK * 2); } }); }
     // 壁畫：一塊刻著四個發光符號的石板
-    if (p.braz.length && vis(p.mural.x, p.mural.y, 50)) { list.push({ y: p.mural.y - 100, f: () => { const x = p.mural.x, y = p.mural.y - 10;
+    if (p.braz.length && vis(p.mural.x, p.mural.y, 50)) { list.push({ x: p.mural.x, y: p.mural.y - 100, f: () => { const x = p.mural.x, y = p.mural.y - 10;
       ctx.fillStyle = '#1e1a24'; ctx.fillRect(snapF(x - 34), snapF(y - 11), 68, 22); ctx.fillStyle = '#4a4558'; ctx.fillRect(snapF(x - 32), snapF(y - 9), 64, 18);
       ctx.fillStyle = '#6a6478'; ctx.fillRect(snapF(x - 32), snapF(y - 9), 64, HK * 2); ctx.fillStyle = '#2e2a36'; ctx.fillRect(snapF(x - 32), snapF(y + 9 - HK * 2), 64, HK * 2);
       p.order.forEach((s, k) => { ctx.fillStyle = '#2e2a36'; ctx.fillRect(snapF(x - 28 + k * 15), snapF(y - 6), 12, 12);           // 四格凹槽，各刻一個發光的符號
@@ -315,7 +315,7 @@ export function drawPuzzles(vis, list, L, addLight) {
       addLight(L, p.mural.x, p.mural.y - 10, 26, 3); }
     // 火盆：石座 + 火盆；點燃 = 火焰 + 光；符號刻在石座上
     for (const b of p.braz) { if (!vis(b.x, b.y, 30)) continue;
-      list.push({ y: b.y, f: () => { pedestal(b.x, b.y);
+      list.push({ x: b.x, y: b.y, f: () => { pedestal(b.x, b.y);
         ctx.fillStyle = '#2a1a0e'; ctx.fillRect(snapF(b.x - 9), snapF(b.y - 18), 18, 4); ctx.fillStyle = '#7a5a30'; ctx.fillRect(snapF(b.x - 9), snapF(b.y - 18), 18, HK * 2);   // 鐵火盆
         ctx.fillStyle = '#1a120a'; ctx.fillRect(snapF(b.x - 7), snapF(b.y - 18 + HK * 2), 14, HK * 2);
         drawSym(b.sym, b.x, b.y - 7, b.lit ? SYM_COL[b.sym] : '#b8b0c8', b.lit ? 1 : .6 + .2 * Math.sin(G.time * 3 + b.x), 4);
@@ -328,18 +328,18 @@ export function drawPuzzles(vis, list, L, addLight) {
         drawSym(q.sym, q.x, q.y, bad ? '#ff5a5a' : on ? SYM_COL[q.sym] : '#6a6478', on || bad ? 1 : .8, 4); } });
       if (on) addLight(L, q.x, q.y, 34, 3); });
     if (p.stone && vis(p.stone.x, p.stone.y, 30)) { const st = p.stone;
-      list.push({ y: st.y, f: () => { pedestal(st.x, st.y, 12); ctx.fillStyle = p.show > 0 ? '#c8e8ff' : '#6a8ab0'; ctx.beginPath(); ctx.ellipse(snapF(st.x), snapF(st.y - 16), 5, 5, 0, 0, TAU); ctx.fill();
+      list.push({ x: st.x, y: st.y, f: () => { pedestal(st.x, st.y, 12); ctx.fillStyle = p.show > 0 ? '#c8e8ff' : '#6a8ab0'; ctx.beginPath(); ctx.ellipse(snapF(st.x), snapF(st.y - 16), 5, 5, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.globalAlpha = .5 + .5 * Math.sin(G.time * 4); ctx.fillRect(snapF(st.x - 2), snapF(st.y - 19), 2, 2); ctx.globalAlpha = 1; } });
       addLight(L, st.x, st.y - 16, p.show > 0 ? 40 : 22, 3); }
     // 轉動雕像：雕像 + 目光（光線）；看著祭壇 = 金色，沒有 = 淡紫色
     if (p.altar && vis(p.altar.x, p.altar.y, 80)) { const A = p.altar, all = p.off.every(o => o === 0);
-      list.push({ y: A.y, f: () => { pedestal(A.x, A.y, 10); ctx.fillStyle = all || p.gateOpen ? '#ffe38a' : '#4a4558'; ctx.fillRect(snapF(A.x - 4), snapF(A.y - 14), 8, 4);
+      list.push({ x: A.x, y: A.y, f: () => { pedestal(A.x, A.y, 10); ctx.fillStyle = all || p.gateOpen ? '#ffe38a' : '#4a4558'; ctx.fillRect(snapF(A.x - 4), snapF(A.y - 14), 8, 4);
         if (all || p.gateOpen) flame(A.x, A.y - 14, 5, 3); } });
       if (all || p.gateOpen) addLight(L, A.x, A.y - 16, 50, 1);
       p.stats.forEach((s, i) => { const dir = p.gateOpen ? s.want : statDir(p, i), [dx, dy] = DIRS[dir], hit = dir === s.want;
         list.push({ y: s.y - 300, f: () => { const L1 = hit ? Math.hypot(A.x - s.x, A.y - s.y) - 6 : 40; ctx.globalAlpha = hit ? .55 + .2 * Math.sin(G.time * 5) : .3; ctx.fillStyle = hit ? '#ffe38a' : '#c8a8ff';   // 目光
           for (let k = 8; k < L1; k += 3) ctx.fillRect(snapF(s.x + dx * k - HK), snapF(s.y - 14 + dy * k * .9 - HK), HK * 2, HK * 2); ctx.globalAlpha = 1; } });
-        list.push({ y: s.y, f: () => { pedestal(s.x, s.y, 8);
+        list.push({ x: s.x, y: s.y, f: () => { pedestal(s.x, s.y, 8);
           ctx.fillStyle = '#4a4558'; ctx.fillRect(snapF(s.x - 4), snapF(s.y - 22), 8, 14); ctx.fillStyle = '#6a6478'; ctx.fillRect(snapF(s.x - 3), snapF(s.y - 26), 6, 6);   // 身體 + 頭
           ctx.fillStyle = hit ? '#ffe38a' : '#c8a8ff'; ctx.fillRect(snapF(s.x - 1 + dx * 2), snapF(s.y - 24 + dy), 2, 2); } }); });   // 眼睛朝向 = 目光的方向
     }
@@ -349,13 +349,13 @@ export function drawPuzzles(vis, list, L, addLight) {
       if (Math.random() < .12) G.parts.push({ x: g.x + rr(-18, 18), y: g.y + sy * rr(4, 16), vx: rr(-4, 4), vy: -sy * rr(4, 12), life: 1.2, max: 1.2, col: pick(['#ffe38a', '#f2c14e']), star: rr(.6, 1.2), drag: 1 }); }
     // 鐵柵門：一排鐵條，打開時往上收
     if (p.gate.length && p.kind !== 'webs3' && vis(p.gate[0].x, p.gate[0].y, 60)) { const g0 = p.gate[0], g1 = p.gate[p.gate.length - 1], lift = p.gateOpen ? p.gateT * 20 : 0;
-      list.push({ y: g0.y + 7, f: () => { const L0 = g0.x - 8, W = g1.x - g0.x + 16, top = g0.y - 22, H = 30 - lift;
+      list.push({ x: (g0.x + g1.x) / 2, y: g0.y + 7, f: () => { const L0 = g0.x - 8, W = g1.x - g0.x + 16, top = g0.y - 22, H = 30 - lift;
         if (H > 1) { for (let x = L0 + 1; x < L0 + W; x += 4) { ctx.fillStyle = '#2a2632'; ctx.fillRect(snapF(x), snapF(top), 2, H); ctx.fillStyle = '#6a6a80'; ctx.fillRect(snapF(x), snapF(top), HK, H); }
           ctx.fillStyle = '#3a3646'; for (const yy of [top + 4, top + H - 4]) ctx.fillRect(snapF(L0), snapF(yy), W, 2); }
         ctx.fillStyle = '#1e1a24'; ctx.fillRect(snapF(L0 - 2), snapF(top - 3), W + 4, 4); } }); }
     // 會碎的牆：牆上的裂痕 + 偶爾從縫裡吹出來的灰
     if (!p.wallOpen && p.wall.length && vis(p.wallHint.x, p.wallHint.y, 30)) { const { x, y } = p.wallHint;
-      list.push({ y: y + 9, f: () => { ctx.fillStyle = '#16121c';
+      list.push({ x, y: y + 9, f: () => { ctx.fillStyle = '#16121c';
         for (const [ax, ay, bx, by] of [[-10, -12, -4, -4], [-4, -4, -7, 4], [-4, -4, 3, -2], [3, -2, 9, -9], [3, -2, 5, 6], [-14, 2, -7, 4], [8, 2, 14, 5]]) {
           const n = 6; for (let i = 0; i <= n; i++) ctx.fillRect(snapF(x + ax + (bx - ax) * i / n), snapF(y + ay + (by - ay) * i / n), HK * 2, HK * 2); } } });
       if (Math.random() < .04) G.parts.push({ x: x + rr(-8, 8), y: y + rr(-6, 6), vx: rr(-4, 4), vy: rr(4, 12), life: 1, max: 1, col: pick(['#8a8494', '#6a6478']), s: 1, drag: 1 }); }

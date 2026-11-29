@@ -32,12 +32,12 @@ const regAtT = (tx: number, ty: number) => reg[ty * MW + tx];
    (x, y) = 腳下（玩家站上去的位置）；op = 0~1，大廳那座升起來的動畫（從地底往上冒、霧慢慢亮起來） */
 function exitGate(d: any, x: number, y: number, op: number, list, L, addLight) {
   const crypt = d.style === 'crypt' || d.style === 'ruin', sp = crypt ? CRYPT_SP : CAVE_SP, e = 1 - (1 - op) ** 3, rise = (1 - e) * 14;
-  list.push({ y: y - 2, f: () => {
+  list.push({ x, y: y - 2, f: () => {
     ctx.save(); ctx.beginPath(); ctx.rect(x - 40, y - 60, 80, 61); ctx.clip();                     // 升起來時：地面以下的部分不畫
     drawShadow(x, y + 1, 22 * e); if (op >= .4) fogHalo(x, y - 6, crypt ? 13.2 : 10.8, .16 * (op - .4) / .6); drawArtSprite(sp, x, y + rise); ctx.restore();   // 光暈在石頭後面、淡一點
     if (op >= .4) drawFog(x, y, crypt, x * .013, false); } });
   if (op >= 1) for (const s of [-1, 1]) { const tx = x + s * 22, ty = y + 6;                     // 兩邊的火把（升好了才點起來）
-    list.push({ y: ty, f: () => { drawArtSprite(TORCH_POST, tx, ty); flame(tx, ty - 12, 4, x + s); } }); addLight(L, tx, ty - 14, 40 + Math.sin(G.time * 9 + s) * 2, 1); }
+    list.push({ x: tx, y: ty, f: () => { drawArtSprite(TORCH_POST, tx, ty); flame(tx, ty - 12, 4, x + s); } }); addLight(L, tx, ty - 14, 40 + Math.sin(G.time * 9 + s) * 2, 1); }
   if (op > .4) addLight(L, x, y - 6, (13 + Math.sin(G.time * 3)) * op, 5);                     // 霧門的白光：只照亮霧本身（地城裡很暗，光太大會把整座石門洗白）
 }
 const HKP = 2 / 3;
@@ -133,23 +133,23 @@ function drawDeco(d: any, vis, list, L, addLight, done: boolean) {
     if (!done && Math.random() < .2) { const a = rr(Math.PI, Math.PI * 2), r = rr(110, 170); G.parts.push({ x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r * .8, vx: rr(-3, 3), vy: -rr(6, 14), life: rr(1.2, 2), max: 2, col: pick(['#3a1c5a', '#5a2e88', '#1e0e30']), s: 1, drag: .5 }); }
   } });
   for (const o of d.deco || []) { if (!vis(o.x, o.y, 60)) continue; const { x, y } = o;
-    if (o.k === 'crystal') { list.push({ y, f: () => { if (o.flip) { ctx.save(); ctx.translate(snapF(x), 0); ctx.scale(-1, 1); drawArtSprite(CRYSTAL, 0, y + 1); ctx.restore(); } else drawArtSprite(CRYSTAL, x, y + 1);
+    if (o.k === 'crystal') { list.push({ x, y, f: () => { if (o.flip) { ctx.save(); ctx.translate(snapF(x), 0); ctx.scale(-1, 1); drawArtSprite(CRYSTAL, 0, y + 1); ctx.restore(); } else drawArtSprite(CRYSTAL, x, y + 1);
         if (!done) { ctx.globalAlpha = .18 + .14 * Math.sin(G.time * 2.4 + x * .07); ctx.fillStyle = '#e0c8ff'; ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y - 6), 7, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
           if (Math.random() < .06) G.parts.push({ x: x + rr(-4, 4), y: y - rr(4, 12), vx: rr(-3, 3), vy: -rr(8, 18), life: rr(.6, 1.1), max: 1.1, col: pick(['#c8a8ff', '#f0e8ff']), star: rr(.5, 1.2), drag: 1 }); } } });
       addLight(L, x, y - 6, done ? 10 : 22, 3); }
     else if (o.k === 'statue') { const sp = statueArt(d.style === 'crypt' ? 'hood' : 'garg', R);
-      list.push({ y, f: () => { drawShadow(x, y + 1, 20); drawArtSprite(sp, x, y + 2);
+      list.push({ x, y, f: () => { drawShadow(x, y + 1, 20); drawArtSprite(sp, x, y + 2);
         if (!done) { const eyY = y + 2 - 124 * HK + (d.style === 'crypt' ? 42 : 44) * HK, gl = .65 + .35 * Math.sin(G.time * 3 + x);   // 眼睛發紫光
           ctx.globalAlpha = gl; ctx.fillStyle = DCOL; for (const ox of d.style === 'crypt' ? [-2, 1] : [-5, 2]) ctx.fillRect(snapF(x + ox * HK), snapF(eyY), HK * 3, HK * 2); ctx.globalAlpha = 1; } } });
       if (!done) addLight(L, x, y - 30, 14, 3); }
-    else if (o.k === 'banner') list.push({ y, f: () => { ctx.save(); ctx.translate(snapF(x), 0); if (o.flip) ctx.scale(-1, 1); drawArtSprite(BANNER, 5 * HK * 2, y + 1); ctx.restore(); } });
+    else if (o.k === 'banner') list.push({ x, y, f: () => { ctx.save(); ctx.translate(snapF(x), 0); if (o.flip) ctx.scale(-1, 1); drawArtSprite(BANNER, 5 * HK * 2, y + 1); ctx.restore(); } });
     else if (o.k === 'rune') { const art = (o as any).art ||= runeStone(900 + Math.round(x * 7 + y * 3) % 997, RUNE_SLATE, ['#d8b8ff', '#ffffff']);   // 跟野外的符文石同一種石頭，符文發紫光
-      list.push({ y, f: () => { drawShadow(x, y + 1, 9); drawArtSprite(art.stone, x, y + 2);
+      list.push({ x, y, f: () => { drawShadow(x, y + 1, 9); drawArtSprite(art.stone, x, y + 2);
         if (!done) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .75 + .25 * Math.sin(G.time * 2 + x * .1); drawArtSprite(art.glow, x, y + 2); drawArtSprite(art.glow, x, y + 2);   // 打完了 → 符文熄掉，只剩刻痕
           ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } } });
       if (!done) addLight(L, x, y - 8, 16, 3); }
     else { const sp = o.k === 'skull' ? SKULL : o.k === 'bones' ? BONES : SWORD;
-      list.push({ y: y - 4, f: () => { if (o.flip) { ctx.save(); ctx.translate(snapF(x), 0); ctx.scale(-1, 1); drawArtSprite(sp, 0, y + 1); ctx.restore(); } else drawArtSprite(sp, x, y + 1); } }); }
+      list.push({ ...(o.k === 'sword' ? { x } : {}), y: y - 4, f: () => { if (o.flip) { ctx.save(); ctx.translate(snapF(x), 0); ctx.scale(-1, 1); drawArtSprite(sp, 0, y + 1); ctx.restore(); } else drawArtSprite(sp, x, y + 1); } }); }
   }
 }
 
@@ -165,17 +165,17 @@ export function drawDoors(vis, list, L, addLight) {
       const crypt = d.style === 'crypt', sp = crypt ? CRYPT_SP : CAVE_SP, r = regAtT(d.ent[0], d.ent[1]);
       const mon = monument(crypt ? STONE5 : (SRAMP.rock[r] || STONE5), r), mx = ex, my = ey - 40;                              // 石像站在岩丘上、洞口正上方（排在洞口後面）
       const bx = mx + (MON_TOP[0] - MON_W / 2) * HK, by = my - (MON_H - MON_TOP[1]) * HK;                                  // 光柱冒出來的地方：王冠正上方
-      list.push({ y: my, f: () => { drawArtSprite(mon, mx, my); if (!done) beacon(bx, by, d.ent[0]); } });
+      list.push({ x: mx, y: my, f: () => { drawArtSprite(mon, mx, my); if (!done) beacon(bx, by, d.ent[0]); } });
       if (!done) addLight(L, bx, by, 40 + Math.sin(G.time * 2) * 4, 3);
-      list.push({ y: ey - 2, f: () => { drawArtSprite(sp, ex, ey); if (!done) drawFog(ex, ey, crypt, d.ent[0] * .13); } });
+      list.push({ x: ex, y: ey - 2, f: () => { drawArtSprite(sp, ex, ey); if (!done) drawFog(ex, ey, crypt, d.ent[0] * .13); } });
       for (const s of [-1, 1]) { const tx = ex + s * 30, ty = ey + 22;                               // 洞口兩邊的火把
-        list.push({ y: ty, f: () => { drawArtSprite(TORCH_POST, tx, ty); flame(tx, ty - 12, 4, d.ent[0] + s); } }); addLight(L, tx, ty - 14, 46 + Math.sin(G.time * 9 + s) * 2, 1); }
+        list.push({ x: tx, y: ty, f: () => { drawArtSprite(TORCH_POST, tx, ty); flame(tx, ty - 12, 4, d.ent[0] + s); } }); addLight(L, tx, ty - 14, 46 + Math.sin(G.time * 9 + s) * 2, 1); }
       list.push({ y: ey + 1, f: () => {                                                               // 從洞口飄出來的霧（一團一團，慢慢往外散開、變淡）
         ctx.fillStyle = MIST[d.style] || MIST.cave;
         for (let k = 0; k < 6; k++) { const u = (G.time * .18 + k / 6) % 1, x = ex + Math.sin(k * 2.3 + G.time * .4) * (4 + u * 26), y = ey - 6 + u * 18, r = 3 + u * 9;
           ctx.globalAlpha = .22 * (1 - u) * Math.min(1, u * 5); ctx.beginPath(); ctx.ellipse(snapF(x), snapF(y), r * 1.6, r * .7, 0, 0, Math.PI * 2); ctx.fill(); }
         ctx.globalAlpha = 1; } });
-      if (d.style === 'cave') list.push({ y: ey - 30, f: () => {                                       // 洞口附近繞著飛的蝙蝠
+      if (d.style === 'cave') list.push({ x: ex, y: ey - 30, f: () => {                               // 洞口附近繞著飛的蝙蝠
         for (let k = 0; k < 3; k++) { const t = G.time * (.9 + k * .23) + k * 2.1, x = ex + Math.sin(t) * (18 + k * 6), y = ey - 30 - k * 8 + Math.sin(t * 2.3) * 7, f = Math.sin(G.time * 22 + k * 3) > 0;
           ctx.fillStyle = '#16121c'; ctx.fillRect(snapF(x - 1), snapF(y - 1), 2, 2);
           if (f) { ctx.fillRect(snapF(x - 4), snapF(y - 2), 3, 1); ctx.fillRect(snapF(x + 1), snapF(y - 2), 3, 1); } else { ctx.fillRect(snapF(x - 4), snapF(y), 3, 1); ctx.fillRect(snapF(x + 1), snapF(y), 3, 1); } }

@@ -23,7 +23,7 @@ const findFloor = (tx: number, ty: number) => { for (let r = 0; r <= 3; r++) for
 /** 拉桿：拉下就開門（擋住 = 不能拉，回傳原因） */
 function lever(x: number, y: number) { PROPS.push({ x, y, r: 5 }); return { x, y }; }
 function drawLever(list, lv: { x: number; y: number }, down: boolean) {
-  list.push({ y: lv.y, f: () => { pedestal(lv.x, lv.y, 7); ctx.save(); ctx.translate(snapF(lv.x), snapF(lv.y - 7)); ctx.rotate(down ? .9 : -.9);
+  list.push({ x: lv.x, y: lv.y, f: () => { pedestal(lv.x, lv.y, 7); ctx.save(); ctx.translate(snapF(lv.x), snapF(lv.y - 7)); ctx.rotate(down ? .9 : -.9);
     ctx.fillStyle = '#4a3018'; ctx.fillRect(-1, -12, 2, 12); ctx.fillStyle = down ? '#7ae07a' : '#e04a3a'; ctx.fillRect(-2.5, -14, 5, 4); ctx.restore(); } });
 }
 
@@ -42,7 +42,9 @@ function coldUpdate(p: Puz, st, dt: number, gateRoom: boolean) {
 function coldDraw(p: Puz, st, vis, list, L, addLight) {
   const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 40)) return;
   if (Math.random() < .5) G.parts.push({ x: (r.x + rr(-r.rx, r.rx)) * TS, y: (r.y - r.ry) * TS, vx: rr(-6, 6), vy: rr(14, 26), life: 2, max: 2, col: pick(['#ffffff', '#dce8f4']), s: 1 });   // 飄雪
-  for (const b of st.braz) { list.push({ y: b.y, f: () => { if (b.lit) { ctx.globalAlpha = .12; ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.ellipse(b.x, b.y, 56, 40, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+  for (const b of st.braz) {
+    if (b.lit) list.push({ y: b.y - 200, f: () => { ctx.globalAlpha = .12; ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.ellipse(b.x, b.y, 56, 40, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } });
+    list.push({ x: b.x, y: b.y, f: () => {
     pedestal(b.x, b.y); ctx.fillStyle = '#2a1a0e'; ctx.fillRect(snapF(b.x - 8), snapF(b.y - 17), 16, 3); if (b.lit) flame(b.x, b.y - 17, 6, b.x * .1);
     else { ctx.fillStyle = '#dce8f4'; ctx.fillRect(snapF(b.x - 6), snapF(b.y - 18), 12, HK * 3); } } });   // 沒點的火盆上積著霜
     if (b.lit) addLight(L, b.x, b.y - 20, 60, 1); }
@@ -83,7 +85,7 @@ MECHS.jump = {
   draw(p, st, vis, list) {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 60)) return;
     st.pads.forEach((q, i) => { const sq = st.fly && st.fly.q === q ? .7 : 1;   // 蘑菇：好的 = 紅傘白點；爛的 = 褐色、有斑
-      list.push({ y: q.y, f: () => { ctx.fillStyle = '#e8dcc8'; ctx.fillRect(snapF(q.x - 2), snapF(q.y - 6), 4, 6);
+      list.push({ x: q.x, y: q.y, f: () => { ctx.fillStyle = '#e8dcc8'; ctx.fillRect(snapF(q.x - 2), snapF(q.y - 6), 4, 6);
         ctx.fillStyle = q.rot ? '#6a5a3a' : '#c8304a'; ctx.beginPath(); ctx.ellipse(q.x, q.y - 7 * sq, 8, 5 * sq, 0, Math.PI, 0); ctx.fill();
         ctx.fillStyle = q.rot ? '#4a3a24' : '#ffffff'; for (const [dx, dy] of [[-4, -9], [2, -10], [5, -8]]) ctx.fillRect(snapF(q.x + dx), snapF(q.y + dy * sq), 2, 2); } });
       if (st.used.has(i) && !q.rot) list.push({ y: q.y - 300, f: () => { ctx.globalAlpha = .35; ctx.fillStyle = '#ffe38a';   // 跳過一次 → 記得路線（虛線弧）
@@ -113,7 +115,7 @@ MECHS.maze = {
     return { r, pearls: dead.slice(0, 4).map(([tx, ty]) => ({ x: tx * TS + 8, y: ty * TS + 8 })) };
   },
   dark(p, st, pl) { const [tx, ty] = plTile(pl); return inBox(st.r, tx, ty) ? 34 : 0; },
-  draw(p, st, vis, list, L, addLight) { for (const q of st.pearls) if (vis(q.x, q.y, 20)) { list.push({ y: q.y, f: () => { ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.ellipse(q.x, q.y - 3, 2.5, 2.5, 0, 0, TAU); ctx.fill(); } }); addLight(L, q.x, q.y - 3, 22, 2); } },
+  draw(p, st, vis, list, L, addLight) { for (const q of st.pearls) if (vis(q.x, q.y, 20)) { list.push({ x: q.x, y: q.y, f: () => { ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.ellipse(q.x, q.y - 3, 2.5, 2.5, 0, 0, TAU); ctx.fill(); } }); addLight(L, q.x, q.y - 3, 22, 2); } },
 };
 
 /* ---------- 潛行（王城地下墓所，中央十字廳）：三個亡衛來回巡邏，看得到前面一個扇形。被看到 → 鐘聲響起、叫出守衛、拉桿鎖住 8 秒 ---------- */
@@ -145,15 +147,15 @@ MECHS.stealth = {
     const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 60)) return; const al = st.alarm > 0;
     for (const q of st.gs) { list.push({ y: q.y - 300, f: () => { if (p.gateOpen) return; ctx.globalAlpha = al ? .22 : .14; ctx.fillStyle = al ? '#ff4a4a' : '#ffe38a';   // 視線的扇形
       ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.arc(q.x, q.y, SEE, q.a - CONE, q.a + CONE); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; } });
-      list.push({ y: q.y, f: () => { const bob = Math.sin(G.time * 3 + q.x) * 1.5; ctx.globalAlpha = .8; ctx.fillStyle = '#8a9ac8';   // 亡衛：半透明的騎士 + 提燈
+      list.push({ x: q.x, y: q.y, f: () => { const bob = Math.sin(G.time * 3 + q.x) * 1.5; ctx.globalAlpha = .8; ctx.fillStyle = '#8a9ac8';   // 亡衛：半透明的騎士 + 提燈
         ctx.fillRect(snapF(q.x - 5), snapF(q.y - 20 + bob), 10, 16); ctx.fillStyle = '#b8c8e8'; ctx.fillRect(snapF(q.x - 4), snapF(q.y - 26 + bob), 8, 7);
         ctx.fillStyle = al ? '#ff4a4a' : '#e0f4ff'; ctx.fillRect(snapF(q.x - 2 + Math.cos(q.a) * 2), snapF(q.y - 24 + bob), 2, 2); ctx.globalAlpha = 1;
         flame(q.x + Math.cos(q.a) * 7, q.y - 12 + bob, 2.5, q.x, ['#4aa8ff', '#a8dcff', '#ffffff']); } }); }
-    for (const c of st.covers) list.push({ y: c.y, f: () => { ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 12), 18, 12); ctx.fillStyle = '#5a5468'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 12), 18, 3); } });
+    for (const c of st.covers) list.push({ x: c.x, y: c.y, f: () => { ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 12), 18, 12); ctx.fillStyle = '#5a5468'; ctx.fillRect(snapF(c.x - 9), snapF(c.y - 12), 18, 3); } });
     drawLever(list, st.lever, p.gateOpen);
   },
   target(p, st, pl) { if (p.gateOpen || Math.hypot(st.lever.x - pl.x, st.lever.y - pl.y) > 22) return null;
-    return { btn: '拉下', text: '拉下拉桿', run: () => { if (st.alarm > 0) { toast('拉桿被鐵鍊鎖住了……等鐘聲停下來', '#ff8a8a'); return; } sfx.boom(); openGate(p); } }; },
+    return { btn: '拉下', text: '拉下拉桿', run: () => { if (st.alarm > 0) { toast('拉桿被鐵鍊鎖住了……等鐘聲停下來', '#ff8a8a'); return; } sfx.lever(); openGate(p); } }; },
 };
 
 /* ---------- 熔爐（熔爐地底遺跡，中央十字廳）：地上是一條一條的輸送帶（把人往左 / 往右送），上面有會砸下來的鍛錘。走到最裡面拉下拉桿 ---------- */
@@ -178,11 +180,11 @@ MECHS.forge = {
         ctx.fillRect(snapF(x + o), y + 5, 2, 6); ctx.fillRect(snapF(x + o + d * 2), y + 7, 2, 2); } } } });
     for (const h of st.hs) { const u = ((G.time / 2.2 + h.ph) % 1), up = u < .78 ? Math.min(1, (.78 - u) * 4) : 0;
       if (u > .45 && u < .78) teleCircle(h.x, h.y, 20, (u - .45) / .33);
-      list.push({ y: h.y + 2, f: () => { const z = up * 26; ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 12 - up * 4, 4, 0, 0, TAU); ctx.fill();
+      list.push({ x: h.x, y: h.y + 2, f: () => { const z = up * 26; ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 12 - up * 4, 4, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#3a3646'; ctx.fillRect(snapF(h.x - 2), snapF(h.y - 60), 4, 44 - z); ctx.fillStyle = '#5a5468'; ctx.fillRect(snapF(h.x - 10), snapF(h.y - 16 - z), 20, 14); ctx.fillStyle = '#8a8498'; ctx.fillRect(snapF(h.x - 10), snapF(h.y - 16 - z), 20, 3); } }); }
     drawLever(list, st.lever, p.gateOpen);
   },
-  target(p, st, pl) { if (p.gateOpen || Math.hypot(st.lever.x - pl.x, st.lever.y - pl.y) > 22) return null; return { btn: '拉下', text: '拉下拉桿', run: () => { sfx.boom(); openGate(p); } }; },
+  target(p, st, pl) { if (p.gateOpen || Math.hypot(st.lever.x - pl.x, st.lever.y - pl.y) > 22) return null; return { btn: '拉下', text: '拉下拉桿', run: () => { sfx.lever(); openGate(p); } }; },
 };
 
 /* ---------- 光束鏡子（沉沒神殿地底，中央十字廳）：天花板的裂縫照下一道星光，轉動鏡子讓光打到門上的水晶 ---------- */
@@ -210,12 +212,12 @@ MECHS.mirrors = {
       ctx.strokeStyle = '#ffe38a'; ctx.lineWidth = .7; ctx.stroke(); ctx.globalAlpha = 1; } });
     for (const [x, y] of st.beam) if ((x + y) % 3 === 0) addLight(L, x * TS + 8, y * TS + 2, 18, 4);
     const S = st.src, gl = st.goal;
-    list.push({ y: S.ty * TS + 8, f: () => { ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.ellipse(S.tx * TS + 8, S.ty * TS + 2, 5, 5, 0, 0, TAU); ctx.fill(); } });   // 光源
-    list.push({ y: gl.ty * TS + 12, f: () => { pedestal(gl.tx * TS + 8, gl.ty * TS + 12, 8); ctx.fillStyle = st.hit || p.gateOpen ? '#ffe38a' : '#6a5a9a';   // 門上的水晶
+    list.push({ x: S.tx * TS + 8, y: S.ty * TS + 8, f: () => { ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.ellipse(S.tx * TS + 8, S.ty * TS + 2, 5, 5, 0, 0, TAU); ctx.fill(); } });   // 光源
+    list.push({ x: gl.tx * TS + 8, y: gl.ty * TS + 12, f: () => { pedestal(gl.tx * TS + 8, gl.ty * TS + 12, 8); ctx.fillStyle = st.hit || p.gateOpen ? '#ffe38a' : '#6a5a9a';   // 門上的水晶
       ctx.beginPath(); ctx.moveTo(gl.tx * TS + 8, gl.ty * TS - 14); ctx.lineTo(gl.tx * TS + 13, gl.ty * TS - 4); ctx.lineTo(gl.tx * TS + 8, gl.ty * TS + 2); ctx.lineTo(gl.tx * TS + 3, gl.ty * TS - 4); ctx.closePath(); ctx.fill(); } });
     addLight(L, gl.tx * TS + 8, gl.ty * TS - 4, st.hit || p.gateOpen ? 56 : 20, 4);
     for (const q of st.ms) { const x = q.tx * TS + 8, y = q.ty * TS + 10;   // 鏡子：石座 + 一面斜放的銀鏡
-      list.push({ y, f: () => { pedestal(x, y, 6); ctx.strokeStyle = '#2a2632'; ctx.lineWidth = 4; ctx.beginPath(); const s = q.m === 0 ? 1 : -1; ctx.moveTo(x - 6, y - 8 + s * 6); ctx.lineTo(x + 6, y - 8 - s * 6); ctx.stroke();
+      list.push({ x, y, f: () => { pedestal(x, y, 6); ctx.strokeStyle = '#2a2632'; ctx.lineWidth = 4; ctx.beginPath(); const s = q.m === 0 ? 1 : -1; ctx.moveTo(x - 6, y - 8 + s * 6); ctx.lineTo(x + 6, y - 8 - s * 6); ctx.stroke();
         ctx.strokeStyle = '#e8ecf8'; ctx.lineWidth = 2; ctx.stroke(); } }); }
   },
   reset(p, st) { st.ms.forEach((q, i) => q.m = st.reset0[i]); },
@@ -238,7 +240,7 @@ MECHS.moonflowers = {
     return st.fl.some(f => f.t > 0 && Math.hypot(f.x - pl.x, f.y - pl.y) < 70) ? 0 : 52; },
   draw: (p, st, vis, list, L, addLight) => { const r = st.r; if (!vis(r.x * TS, r.y * TS, r.rx * TS + 40)) return;
     for (const f of st.fl) { const open = f.t > 0, q = open ? Math.min(1, f.t / 1.5) : 0;
-      list.push({ y: f.y, f: () => { ctx.fillStyle = '#26443a'; ctx.fillRect(snapF(f.x - 1), snapF(f.y - 12), 2, 12);       // 莖
+      list.push({ x: f.x, y: f.y, f: () => { ctx.fillStyle = '#26443a'; ctx.fillRect(snapF(f.x - 1), snapF(f.y - 12), 2, 12);       // 莖
         for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + G.time * .3, R = open ? 6 : 2.5; ctx.fillStyle = open ? (k % 2 ? '#e8f8ff' : '#9ad8ff') : '#6a5a80';
           ctx.fillRect(snapF(f.x + Math.cos(a) * R - 2), snapF(f.y - 14 + Math.sin(a) * R * .6 - 2), 4, 4); }
         ctx.fillStyle = open ? '#fff6c0' : '#8e7ea4'; ctx.fillRect(snapF(f.x - 1.5), snapF(f.y - 15.5), 3, 3);

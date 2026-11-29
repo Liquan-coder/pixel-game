@@ -6,10 +6,18 @@
    - drawPoolDecor：地上那一灘的花紋（蛛網、氣泡、岩漿裂縫、漣漪、流沙） */
 import { G } from '../core/state';
 import { TAU } from '../core/util';
-import { HK, ctx } from '../core/canvas';
+import { F, HK, ctx } from '../core/canvas';
 import { artDot, artLine, artPath, drawLance, drawOrb, drawStar, drawWaveP, fillArt } from './fx';
 import { addLight } from './enemy';
 import { drawSandSpout } from './sand';
+import { iso, three } from './isoState';
+import { ov, ovX, ovY } from './three3d';
+
+const isT3 = () => three.on && !iso.on;
+function upright3D(fn: () => void) {
+  ctx.setTransform(F, 0, 0, F, 0, 0);
+  try { fn(); } finally { ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
+}
 
 const FIRE = ['#7a1a08', '#f07a32', '#ffe38a'], ICE = ['#2a4a78', '#a8dcff', '#ffffff'], GOLD = ['#7a4a1a', '#f2c14e', '#fff6d0'];
 const DEF: Record<string, string[]> = {
@@ -98,34 +106,43 @@ export function drawBossProj(p, L): boolean {
   return true;
 }
 
-/** 落雷 / 落石倒數中：從天上掉下來的東西（q = 0 → 1，1 = 落地） */
+/** 落雷 / 落石倒數中：從天上掉下來的東西（q = 0 → 1，1 = 落地；3D 模式改用畫面直立座標垂直落下） */
 export function drawFall(m, q: number) {
   if (q < .12) return;
-  const u = (q - .12) / .88, h = (1 - u) * (1 - u) * 150, x = m.x, y = m.y - 6 - h, cols = m.cols;
-  switch (m.fall) {
-    case 'meteor': drawOrb(x, y, 5.5, cols); for (let i = 1; i < 4; i++) drawOrb(x + i * 1.5, y - i * 5, 3.6 - i * .8, cols); break;
-    case 'icicle': shard(x, y, Math.PI / 2, 20, 3.4, cols); break;
-    case 'sword': blade(x, y + 6, 22, cols); break;
-    case 'arrow': for (const dx of [-4, 0, 4]) { shard(x + dx, y - (dx ? 6 : 0), Math.PI / 2, 16, 1.6, cols); ctx.fillStyle = '#ffffff'; artPath(); artDot(x + dx - 1, y - 16 - (dx ? 6 : 0), 1); artDot(x + dx + 1, y - 16 - (dx ? 6 : 0), 1); ctx.fill(); } break;   // 箭雨：三支一起落下（白色的箭羽）
-    case 'star': star5(x, y, 6, G.time * 6, cols); drawStar(x, y - 9, 2, '#ffffff'); break;
-    case 'drop': teardrop(x, y, Math.PI / 2, 4, 9, cols); break;
-    case 'web': webBall(x, y, 7, G.time * 2, ['#8a8a9a', '#e8e8f4', '#ffffff']); break;
-    case 'spore': drawOrb(x, y, 4, cols); ctx.fillStyle = cols[2]; artPath(); artDot(x - 2, y - 1, 1); artDot(x + 2, y + 1, 1); ctx.fill(); break;
-  }
+  const u = (q - .12) / .88, h = (1 - u) * (1 - u) * 150, cols = m.cols;
+  const paint = (x: number, y: number) => {
+    switch (m.fall) {
+      case 'meteor': drawOrb(x, y, 5.5, cols); for (let i = 1; i < 4; i++) drawOrb(x + i * 1.5, y - i * 5, 3.6 - i * .8, cols); break;
+      case 'icicle': shard(x, y, Math.PI / 2, 20, 3.4, cols); break;
+      case 'sword': blade(x, y + 6, 22, cols); break;
+      case 'arrow': for (const dx of [-4, 0, 4]) { shard(x + dx, y - (dx ? 6 : 0), Math.PI / 2, 16, 1.6, cols); ctx.fillStyle = '#ffffff'; artPath(); artDot(x + dx - 1, y - 16 - (dx ? 6 : 0), 1); artDot(x + dx + 1, y - 16 - (dx ? 6 : 0), 1); ctx.fill(); } break;   // 箭雨：三支一起落下（白色的箭羽）
+      case 'star': star5(x, y, 6, G.time * 6, cols); drawStar(x, y - 9, 2, '#ffffff'); break;
+      case 'drop': teardrop(x, y, Math.PI / 2, 4, 9, cols); break;
+      case 'web': webBall(x, y, 7, G.time * 2, ['#8a8a9a', '#e8e8f4', '#ffffff']); break;
+      case 'spore': drawOrb(x, y, 4, cols); ctx.fillStyle = cols[2]; artPath(); artDot(x - 2, y - 1, 1); artDot(x + 2, y + 1, 1); ctx.fill(); break;
+    }
+  };
+  if (isT3()) upright3D(() => paint(ovX(m.x, m.y), ovY(m.x, m.y) - 6 - h));
+  else paint(m.x, m.y - 6 - h);
 }
 
 /** pillar / stuck / lash。回傳 true = 畫好了 */
 export function drawBossFx(f, k: number, L): boolean {
   if (f.k === 'pillar' && f.sand) { drawSandSpout(f, k, L); return true; }   // 沙：一粒粒噴起來再落下（render/sand.ts），不畫成一根黃色的柱子
-  if (f.k === 'pillar') {                                                  // 從地上噴出的柱子：水柱、火柱、鬼火
+  if (f.k === 'pillar') {                                                  // 從地上噴出的柱子：水柱、火柱、鬼火（3D 模式直立往上噴）
     const up = k < .25 ? k / .25 : 1, fade = k > .55 ? (1 - k) / .45 : 1, H = f.r * 2.4 * up * (.6 + .4 * fade), W = f.r * .5 * (.7 + .3 * fade);
     if (H < 1) return true; const a0 = ctx.globalAlpha; ctx.globalAlpha = Math.min(1, fade * 1.4);
-    fillArt(f.x - W - 2, f.y - H - 2, f.x + W + 2, f.y + 2, (px, py) => { const v = (f.y - py) / H; if (v < 0 || v > 1) return 0;
-      const w = W * (1 - v * .35) * (1 + Math.sin(py * .6 + G.time * 30) * .12), dx = Math.abs(px - f.x); if (dx > w) return 0; const r = dx / w; return r > .65 ? 1 : r > .25 ? 2 : 3; }, f.cols, [.85, 1, 1]);
+    const paint = (bx: number, by: number) => fillArt(bx - W - 2, by - H - 2, bx + W + 2, by + 2, (px, py) => { const v = (by - py) / H; if (v < 0 || v > 1) return 0;
+      const w = W * (1 - v * .35) * (1 + Math.sin(py * .6 + G.time * 30) * .12), dx = Math.abs(px - bx); if (dx > w) return 0; const r = dx / w; return r > .65 ? 1 : r > .25 ? 2 : 3; }, f.cols, [.85, 1, 1]);
+    if (isT3()) upright3D(() => paint(ovX(f.x, f.y), ovY(f.x, f.y)));
+    else paint(f.x, f.y);
     ctx.globalAlpha = a0; if (L) addLight(L, f.x, f.y - H * .5, f.r * 2, f.warm || 2); return true;
   }
-  if (f.k === 'stuck') {                                                   // 插在地上的劍，慢慢淡掉
-    const a0 = ctx.globalAlpha; ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1; blade(f.x, f.y + 4, 18, f.cols); ctx.globalAlpha = a0; return true;
+  if (f.k === 'stuck') {                                                   // 插在地上的劍，慢慢淡掉（3D 模式垂直插地）
+    const a0 = ctx.globalAlpha; ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
+    if (isT3()) upright3D(() => blade(ovX(f.x, f.y), ovY(f.x, f.y) + 4, 18, f.cols));
+    else blade(f.x, f.y + 4, 18, f.cols);
+    ctx.globalAlpha = a0; return true;
   }
   if (f.k === 'lash') { drawLash(f, k, L); return true; }
   return false;
