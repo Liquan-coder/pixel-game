@@ -4,27 +4,29 @@
    - 樹、石頭、大樹：原本的圖做成面向鏡頭的紙片（InstancedMesh 合批）；草地加上會隨風和踩踏晃動的 3D 小草
    - 遠景地標：在關鍵地點放高聳 3D 結構（巨劍碑、古橋拱門、風車塔、斷塔、方尖碑、巨獸肋骨），打破審美疲勞
    - 角色、怪、營火、火把、殘影：攔截原本的 drawImage / fillRect，每張原圖只上傳一次，每幀只送頂點
-   - 鏡頭：純正交 45°、俯角 50°，基準稍微拉近（0.88）＋移動／攻擊前瞻偏移＋依場景自動縮放（營火/城鎮拉近、Boss/懸崖拉遠）
+   - 鏡頭：純正交 45°、俯角 50°，固定 1:1 像素縮放（避免小數倍率造成草地噪點與閃爍）＋小數像素平滑移動
    - 光影：依 9 個地區做強烈冷暖分區與霧氣，營火與火把在暗區會跳動發光
    單位：1 格 = 1 單位（= 16 世界像素）。世界 (x, y) → 3D (x/16, 高度, y/16)，y 往南 = +Z */
 import * as THREE from 'three';
 import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch } from '../core/canvas';
 import { G } from '../core/state';
-import { BIGT, CAMPS, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TREE, TS, WATER, hgt, map, reg } from '../world/map';
+import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TREE, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, groundBake, groundReady, mapVer } from '../world/chunks';
 import { HERO } from '../art/hero';
-import { SPR } from '../art/monsters';
-import { rbs } from '../world/regionBoss';
 import { perf, three } from './isoState';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
 const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡頭：純正交斜 45°、往下看 50°
-/* 像素感＋不抖動：3D 用低解析度畫（電腦／高畫質 RS=3；手機省電 ECO 時 RS=2，像素量剩 4/9 大幅降溫），
-   3D 內部鏡頭對齊整數像素格（地板與建築不閃爍），再把四捨五入掉的 -0.5..+0.5 小數偏移用 CSS translate3d 平滑補回 */
+/* 畫質＋像素對齊＋不抖動：美術解析度是 AR=3（1 世界像素 = 3 美術像素），所以最低固定 RS=3（完整 1:1 保留每顆像素、不掉點）；
+   關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。3D 內部對齊像素格，外層 CSS translate3d 補回小數位移 */
 let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
-const wantRS = () => (isTouch && ECO ? 2 : 3);
+const wantRS = () => {
+  if (ECO) return 3;
+  const phys = Math.round(SCALE * Math.max(1, Math.min(3, window.devicePixelRatio || 1)));
+  return phys >= 6 ? 6 : 3;
+};
 const CR = new THREE.Vector3(), CU = new THREE.Vector3(), CB = new THREE.Vector3();   // 鏡頭的右、上、後方向
 function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * curRP, u = Math.round(v.dot(CU) / curRP) * curRP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
 let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCamera;
@@ -80,9 +82,24 @@ function init() {
   scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
   ready = true;
 }
-function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // premultiplyAlpha：畫布本來就是預乘的，不用再轉
+function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // 紙片角色／樹：正對鏡頭 1:1 銳利像素
+/** 斜看 45° 的 3D 表面（地形、屋頂、建築牆面、石碑）：放大保持像素銳利，縮小啟用 Mipmap＋非等向過濾消掉草地與斜邊噪點 */
+function px3d<T extends THREE.Texture>(t: T): T {
+  t.magFilter = THREE.NearestFilter;
+  if (renderer && renderer.capabilities.isWebGL2) {
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  } else {
+    t.minFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+  }
+  t.colorSpace = THREE.NoColorSpace;
+  t.premultiplyAlpha = true;
+  return t;
+}
 
-/* ---------- 地形：一塊 16×16 格一個網格 ---------- */
+/* ---------- 地形：一塊 16×16 格一個網格（相鄰同高度自動合併成大矩形，平地區塊從 512 三角形降到 2 個） ---------- */
 function rwallH(i: number): number {
   if (reg[i] === 7) return 24;                                           // 地城裡維持整齊高牆
   const tx = i % MW, ty = (i / MW) | 0;
@@ -96,30 +113,68 @@ function rwallH(i: number): number {
 }
 const hOf = (i: number) => { const t = map[i]; return t === RWALL ? rwallH(i) : t === CLIFF ? 10 + Math.min(6, hgt[i]) * 5 : t === WATER || t === LAVA ? -3 : 0; };   // 世界像素
 const terr = new Map<number, THREE.Mesh>();
+const terrH = new Float32Array(CH * CH), terrUsed = new Uint8Array(CH * CH);
 function terrainChunk(gx: number, gy: number) {
   const key = gy * 1000 + gx; let m = terr.get(key); if (m) return m;
   const tex = groundReady(gx, gy); if (!tex) return null;               // 地面還沒烤好：先不畫（groundBake 會一點一點烤）
   const P: number[] = [], N: number[] = [], UV: number[] = [], I: number[] = [];
-  const quad = (a: number[], b: number[], c: number[], d: number[], n: number[], uv: number[][]) => {   // a b c d 逆時針
-    const o = P.length / 3; for (const v of [a, b, c, d]) P.push(...v); for (let k = 0; k < 4; k++) N.push(...n); for (const t of uv) UV.push(...t); I.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  for (let ly = 0; ly < CH; ly++) for (let lx = 0; lx < CH; lx++) {
-    const tx = gx * CH + lx, ty = gy * CH + ly; if (tx >= MW || ty >= MH) continue;
-    const i = ty * MW + tx, h = hOf(i) * U, x0 = tx, x1 = tx + 1, z0 = ty, z1 = ty + 1;
-    const u0 = lx / CH, u1 = (lx + 1) / CH, v0 = 1 - ly / CH, v1 = 1 - (ly + 1) / CH;   // 貼圖上這一格的位置
-    quad([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], [0, 1, 0], [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]);   // 頂面
-    const side = (nx: number, nz: number, nb: number, A: number[], B: number[]) => {   // 旁邊比較矮 → 補一面牆（貼這一格的圖，往下拉長）
-      const hn = (nb < 0 || nb >= MW * MH ? 0 : hOf(nb)) * U; if (hn >= h) return;
-      quad([A[0], hn, A[1]], [B[0], hn, B[1]], [B[0], h, B[1]], [A[0], h, A[1]], [nx, 0, nz], [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]); };
-    side(0, 1, tx < MW && ty + 1 < MH ? i + MW : -1, [x0, z1], [x1, z1]);
-    side(1, 0, tx + 1 < MW ? i + 1 : -1, [x1, z1], [x1, z0]);
-    side(0, -1, ty > 0 ? i - MW : -1, [x1, z0], [x0, z0]);
-    side(-1, 0, tx > 0 ? i - 1 : -1, [x0, z0], [x0, z1]);
+  const quad = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number, u0: number, v0: number, u1: number, v1: number) => {
+    const o = P.length / 3;
+    P.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    N.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    UV.push(u0, v1, u1, v1, u1, v0, u0, v0);
+    I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  const lxMax = Math.min(CH, MW - gx * CH), lyMax = Math.min(CH, MH - gy * CH);
+  terrUsed.fill(0);
+  let hasRaised = false;
+  for (let ly = 0; ly < lyMax; ly++) {
+    const row = (gy * CH + ly) * MW + gx * CH, dst = ly * CH;
+    for (let lx = 0; lx < lxMax; lx++) {
+      const h = hOf(row + lx) * U;
+      terrH[dst + lx] = h;
+      if (h > 0) hasRaised = true;
+    }
+  }
+  // 1. 頂面貪婪合併：平地整塊只要 1 個四邊形（2 三角形），大幅減少頂點與陰影幾何負擔
+  for (let ly = 0; ly < lyMax; ly++) for (let lx = 0; lx < lxMax; lx++) {
+    const idx0 = ly * CH + lx;
+    if (terrUsed[idx0]) continue;
+    const h = terrH[idx0];
+    let w = 1;
+    while (lx + w < lxMax && !terrUsed[idx0 + w] && terrH[idx0 + w] === h) w++;
+    let hh = 1;
+    outer: while (ly + hh < lyMax) {
+      const r0 = (ly + hh) * CH + lx;
+      for (let k = 0; k < w; k++) if (terrUsed[r0 + k] || terrH[r0 + k] !== h) break outer;
+      hh++;
+    }
+    for (let dy = 0; dy < hh; dy++) for (let dx = 0; dx < w; dx++) terrUsed[(ly + dy) * CH + lx + dx] = 1;
+    const x0 = gx * CH + lx, x1 = x0 + w, z0 = gy * CH + ly, z1 = z0 + hh;
+    quad(x0, h, z1, x1, h, z1, x1, h, z0, x0, h, z0, 0, 1, 0, lx / CH, 1 - ly / CH, (lx + w) / CH, 1 - (ly + hh) / CH);
+  }
+  // 2. 高度落差補側面牆
+  for (let ly = 0; ly < lyMax; ly++) {
+    const ty = gy * CH + ly;
+    for (let lx = 0; lx < lxMax; lx++) {
+      const tx = gx * CH + lx, i = ty * MW + tx, h = terrH[ly * CH + lx];
+      const x0 = tx, x1 = tx + 1, z0 = ty, z1 = ty + 1;
+      const u0 = lx / CH, u1 = (lx + 1) / CH, v0 = 1 - ly / CH, v1 = 1 - (ly + 1) / CH;
+      const side = (nx: number, nz: number, nb: number, ax: number, az: number, bx: number, bz: number) => {
+        const hn = (nb < 0 || nb >= MW * MH ? 0 : hOf(nb)) * U; if (hn >= h) return;
+        quad(ax, hn, az, bx, hn, bz, bx, h, bz, ax, h, az, nx, 0, nz, u0, v0, u1, v1);
+      };
+      side(0, 1, ty + 1 < MH ? i + MW : -1, x0, z1, x1, z1);
+      side(1, 0, tx + 1 < MW ? i + 1 : -1, x1, z1, x1, z0);
+      side(0, -1, ty > 0 ? i - MW : -1, x1, z0, x0, z0);
+      side(-1, 0, tx > 0 ? i - 1 : -1, x0, z0, x0, z1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
-  m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(tex)) }));
-  m.castShadow = m.receiveShadow = true; scene.add(m); terr.set(key, m);
+  m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(tex)) }));
+  m.castShadow = hasRaised; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
   return m;
 }
 
@@ -152,7 +207,7 @@ const chimneyMat = new THREE.MeshLambertMaterial({ color: 0x723e32 });
 
 function houseFrontMat(c: HTMLCanvasElement) {
   let m = houseFrontMatCache.get(c);
-  if (!m) { m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) }); houseFrontMatCache.set(c, m); }
+  if (!m) { m = new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)) }); houseFrontMatCache.set(c, m); }
   return m;
 }
 function roofMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
@@ -179,7 +234,7 @@ function roofMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
     for (let x = 0; x < 64; x += 4) { const d = 2 + ((x * 5) % 4); g.fillStyle = '#e8f2fc'; g.fillRect(x, 9, 4, d); }
     g.fillStyle = '#ffffff'; g.fillRect(0, 41, 64, 3); g.fillStyle = '#c8dcf2'; g.fillRect(0, 44, 64, 2);
   }
-  const tex = px(new THREE.CanvasTexture(c));
+  const tex = px3d(new THREE.CanvasTexture(c));
   tex.wrapS = THREE.RepeatWrapping;
   m = new THREE.MeshLambertMaterial({ map: tex });
   roofMatCache.set(key, m);
@@ -198,7 +253,7 @@ function gableMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
   // 閣樓小圓窗（暖黃）
   g.fillStyle = beam; g.fillRect(19, 13, 10, 10);
   g.fillStyle = '#f2be58'; g.fillRect(21, 15, 6, 6); g.fillStyle = '#fff0b0'; g.fillRect(21, 15, 3, 2);
-  m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) });
+  m = new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)) });
   gableMatCache.set(key, m);
   return m;
 }
@@ -226,7 +281,7 @@ function sideWallMat(roof: number, snow: boolean): THREE.MeshLambertMaterial {
   g.fillStyle = '#f2be58'; g.fillRect(18, 15, 12, 12); g.fillStyle = '#ffe69a'; g.fillRect(18, 15, 12, 4);
   g.fillStyle = beam; g.fillRect(23, 15, 2, 12); g.fillRect(18, 20, 12, 2);
   g.fillStyle = snow ? '#eef4ff' : '#5a3a20'; g.fillRect(15, 29, 18, 3);
-  m = new THREE.MeshLambertMaterial({ map: px(new THREE.CanvasTexture(c)) });
+  m = new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)) });
   sideMatCache.set(key, m);
   return m;
 }
@@ -387,7 +442,7 @@ function stoneTex() {
       g.fillStyle = '#4a4658'; g.fillRect(x + off, y + 7, 16, 1); g.fillRect(x + off, y, 1, 8);
     }
   }
-  return stonePixTex = px(new THREE.CanvasTexture(c));
+  return stonePixTex = px3d(new THREE.CanvasTexture(c));
 }
 function safeSpot(tx: number, ty: number, onRoadOk = false): [number, number] {
   if (onRoadOk) return [tx, ty];
@@ -403,22 +458,30 @@ function buildLandmark(sp: LandmarkSpec) {
   const darkMat = new THREE.MeshLambertMaterial({ color: 0x343040 });
   const glowMat = sp.glow ? new THREE.MeshBasicMaterial({ color: sp.glow }) : null;
   let spin: THREE.Object3D | undefined;
-  const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, rx = 0, ry = 0, rz = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+  // 同材質的靜態零件全部合併成單一 Mesh，減少地標 draw call（巨獸肋骨 12 → 1、古橋 8 → 2、巨劍碑 8 → 4）
+  const matGeos = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const mTmp = new THREE.Matrix4(), qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler(), vTmp = new THREE.Vector3(), sOne = new THREE.Vector3(1, 1, 1);
+  const pushGeo = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, parent?: THREE.Matrix4) => {
+    eTmp.set(rx, ry, rz); qTmp.setFromEuler(eTmp); vTmp.set(x, y, z); mTmp.compose(vTmp, qTmp, sOne);
+    if (parent) mTmp.premultiply(parent);
+    geo.applyMatrix4(mTmp);
+    let arr = matGeos.get(mat); if (!arr) matGeos.set(mat, arr = []);
+    arr.push(geo);
+  };
+  const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, rx = 0, ry = 0, rz = 0, parent?: THREE.Matrix4) => {
+    pushGeo(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz, parent);
   };
   if (sp.kind === 'sword') {                                             // 巨劍碑：石堆底座＋斜插地面的五格高暗鐵巨劍＋微亮星符
     addBox(2.0, .55, 2.0, 0, .27, 0, stMat, 0, .2, 0);
     addBox(1.3, .45, 1.3, .1, .72, -.1, stMat, 0, -.3, 0);
-    const sw = new THREE.Group(); sw.position.set(0, .7, 0); sw.rotation.set(-.08, .35, .14);
+    const swM = new THREE.Matrix4().compose(new THREE.Vector3(0, .7, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.08, .35, .14)), sOne);
     const bladeM = new THREE.MeshLambertMaterial({ color: 0x565a70 }), edgeM = new THREE.MeshLambertMaterial({ color: 0x9ea6c2 });
-    const b1 = new THREE.Mesh(new THREE.BoxGeometry(.52, 3.6, .16), bladeM); b1.position.y = 1.8; b1.castShadow = true; sw.add(b1);
-    const b2 = new THREE.Mesh(new THREE.BoxGeometry(.64, 3.4, .06), edgeM); b2.position.y = 1.75; sw.add(b2);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(1.75, .28, .32), darkMat); guard.position.y = 3.65; guard.castShadow = true; sw.add(guard);
-    const hilt = new THREE.Mesh(new THREE.BoxGeometry(.22, 1.0, .22), darkMat); hilt.position.y = 4.25; sw.add(hilt);
-    const pom = new THREE.Mesh(new THREE.BoxGeometry(.42, .42, .42), edgeM); pom.position.y = 4.82; pom.rotation.set(.4, .7, .3); sw.add(pom);
-    if (glowMat) { const gem = new THREE.Mesh(new THREE.BoxGeometry(.24, .24, .36), glowMat); gem.position.y = 3.65; sw.add(gem); }
-    g.add(sw);
+    addBox(.52, 3.6, .16, 0, 1.8, 0, bladeM, 0, 0, 0, swM);
+    addBox(.64, 3.4, .06, 0, 1.75, 0, edgeM, 0, 0, 0, swM);
+    addBox(1.75, .28, .32, 0, 3.65, 0, darkMat, 0, 0, 0, swM);
+    addBox(.22, 1.0, .22, 0, 4.25, 0, darkMat, 0, 0, 0, swM);
+    addBox(.42, .42, .42, 0, 4.82, 0, edgeM, .4, .7, .3, swM);
+    if (glowMat) addBox(.24, .24, .36, 0, 3.65, 0, glowMat, 0, 0, 0, swM);
   } else if (sp.kind === 'arch') {                                       // 古橋石拱門：兩座厚石墩跨過道路，玩家可直接從下面穿過
     addBox(.85, 3.3, .85, -2.1, 1.65, 0, stMat); addBox(.85, 3.3, .85, 2.1, 1.65, 0, stMat);
     addBox(1.1, .35, 1.1, -2.1, .18, 0, darkMat); addBox(1.1, .35, 1.1, 2.1, .18, 0, darkMat);
@@ -428,16 +491,17 @@ function buildLandmark(sp: LandmarkSpec) {
     addBox(2.2, 2.6, 2.2, 0, 1.3, 0, stMat);
     addBox(1.8, 2.2, 1.8, 0, 3.6, 0, stMat);
     const roofM = new THREE.MeshLambertMaterial({ color: 0x7c362c });
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.6, 4), roofM);
-    cap.position.set(0, 5.5, 0); cap.rotation.y = Math.PI / 4; cap.castShadow = true; g.add(cap);
+    pushGeo(new THREE.ConeGeometry(1.55, 1.6, 4), roofM, 0, 5.5, 0, 0, Math.PI / 4, 0);
     const hub = new THREE.Group(); hub.position.set(0, 4.1, 1.05);
     const sailM = new THREE.MeshLambertMaterial({ color: 0xe6d8b4 }), sparM = new THREE.MeshLambertMaterial({ color: 0x5c3e24 });
+    const sparGeos: THREE.BufferGeometry[] = [], sailGeos: THREE.BufferGeometry[] = [];
     for (let k = 0; k < 4; k++) {
-      const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 2;
-      const spar = new THREE.Mesh(new THREE.BoxGeometry(.16, 2.8, .12), sparM); spar.position.y = 1.4; spar.castShadow = true; arm.add(spar);
-      const sail = new THREE.Mesh(new THREE.BoxGeometry(.65, 2.1, .06), sailM); sail.position.set(.38, 1.65, .02); sail.castShadow = true; arm.add(sail);
-      hub.add(arm);
+      const ang = k * Math.PI / 2, rotM = new THREE.Matrix4().makeRotationZ(ang);
+      const sg = new THREE.BoxGeometry(.16, 2.8, .12); sg.translate(0, 1.4, 0); sg.applyMatrix4(rotM); sparGeos.push(sg);
+      const sl = new THREE.BoxGeometry(.65, 2.1, .06); sl.translate(.38, 1.65, .02); sl.applyMatrix4(rotM); sailGeos.push(sl);
     }
+    const spM = new THREE.Mesh(mergeGeos(sparGeos), sparM); spM.castShadow = true; hub.add(spM);
+    const slM = new THREE.Mesh(mergeGeos(sailGeos), sailM); slM.castShadow = true; hub.add(slM);
     g.add(hub); spin = hub;
   } else if (sp.kind === 'tower') {                                      // 斷塔／鐘樓：6 格高石塔＋殘缺垛口＋發光烽火
     addBox(2.2, 4.8, 2.2, 0, 2.4, 0, stMat);
@@ -448,8 +512,7 @@ function buildLandmark(sp: LandmarkSpec) {
   } else if (sp.kind === 'obelisk') {                                    // 迷霧方尖碑：高聳細長碑身＋發光符文環
     addBox(1.8, .6, 1.8, 0, .3, 0, darkMat);
     addBox(1.1, 5.2, 1.1, 0, 3.1, 0, stMat);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(.78, 1.2, 4), stMat);
-    tip.position.set(0, 6.3, 0); tip.rotation.y = Math.PI / 4; tip.castShadow = true; g.add(tip);
+    pushGeo(new THREE.ConeGeometry(.78, 1.2, 4), stMat, 0, 6.3, 0, 0, Math.PI / 4, 0);
     if (glowMat) { addBox(1.22, .16, 1.22, 0, 2.5, 0, glowMat); addBox(1.22, .16, 1.22, 0, 4.3, 0, glowMat); }
   } else if (sp.kind === 'ribs') {                                       // 巨獸肋骨拱門：兩排巨大的弧形白骨
     for (let k = -1; k <= 1; k++) {
@@ -459,9 +522,13 @@ function buildLandmark(sp: LandmarkSpec) {
     }
   } else if (sp.kind === 'spire') {                                      // 冰尖塔／精靈月光尖塔
     addBox(2.0, 1.0, 2.0, 0, .5, 0, stMat);
-    const body = new THREE.Mesh(new THREE.ConeGeometry(1.15, 6.2, 6), stMat);
-    body.position.set(0, 4.1, 0); body.castShadow = true; g.add(body);
+    pushGeo(new THREE.ConeGeometry(1.15, 6.2, 6), stMat, 0, 4.1, 0);
     if (glowMat) addBox(.45, .8, .45, 0, 7.35, 0, glowMat, 0, .4, 0);
+  }
+  for (const [mat, geos] of matGeos) {
+    const m = new THREE.Mesh(mergeGeos(geos), mat);
+    m.castShadow = m.receiveShadow = mat !== glowMat;
+    g.add(m);
   }
   g.position.set(sx + .5, 0, sy + .5);
   scene.add(g);
@@ -481,12 +548,12 @@ function objBill(tx: number, ty: number, key: string): Bill {
   const c = document.createElement('canvas'); c.width = cw; c.height = chh;
   bakeObjectHD(c.getContext('2d'), tx, ty, ox, oy);
   const tex = px(new THREE.CanvasTexture(c));
-  const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, side: THREE.DoubleSide, premultipliedAlpha: true });
+  const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, premultipliedAlpha: true });
   b = { tex, mat, w: cw, h: chh, fx: ox + TA / 2, fy: oy + TA }; bills.set(key, b);
   return b;
 }
 function billFadeMat(b: Bill) {
-  if (!b.fadeMat) b.fadeMat = new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true });
+  if (!b.fadeMat) b.fadeMat = new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true });
   return b.fadeMat;
 }
 const inst = new Map<string, { m: THREE.InstancedMesh; cap: number }>();
@@ -634,6 +701,25 @@ export function captureEnts(items: any[]): boolean {
   perf.f.cap = performance.now() - t0; perf.cap += (perf.f.cap - perf.cap) * .05; perf.ents = entCount;
   return capUsed2d;
 }
+/** 3D 畫面裡的純色小方塊（浮塵、水波閃光、簡易粒子）：直接合批進 WHITE 材質，免去觸發 2D 疊圖每幀 clearRect 與合成 */
+export function add3DRect(wx: number, wy: number, w: number, h: number, col: string, alpha = 1, yOff = 0, cbOff = 1.25) {
+  if (!ready || alpha <= .01) return;
+  const c = cssColor(col); if (!c) return;
+  const B = getBatch(WHITE, false);
+  const fx = wx * U + CB.x * cbOff, fy = yOff * U + CB.y * cbOff, fz = wy * U + CB.z * cbOff;
+  const rx = CR.x * U * w, ry = CR.y * U * w, rz = CR.z * U * w;
+  const ux = -CU.x * U * h, uy = -CU.y * U * h, uz = -CU.z * U * h;
+  B.pos.push(
+    fx, fy, fz,
+    fx + rx, fy + ry, fz + rz,
+    fx + rx + ux, fy + ry + uy, fz + rz + uz,
+    fx + ux, fy + uy, fz + uz,
+  );
+  B.uv.push(0, 1, 1, 1, 1, 0, 0, 0);
+  const a = c[3] * alpha, r = c[0] * a, g = c[1] * a, b = c[2] * a;
+  B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
+  B.n++;
+}
 /* 每個 pool 格子複用同一組頂點緩衝（不夠大才 2 倍擴充），法線固定面向鏡頭，不用每幀 new BufferAttribute 或重算法線 */
 type EntSlot = { m: THREE.Mesh; cap: number; pos: THREE.BufferAttribute; uv: THREE.BufferAttribute; col: THREE.BufferAttribute };
 const pool: EntSlot[] = [];
@@ -671,69 +757,40 @@ function placeEnts() {
    鏡頭沒有透視 → 地面到畫面是「斜轉 + 壓扁」的固定變換，2D 用 setTransform 就能精確貼在地上 */
 export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世界像素 → 畫面（世界像素為單位）的變換
 const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
-let spanW = 320, spanH = 180, curZoom = 1, zoomTimer = 0, tgtZoom = 1;
+let spanW = 320, spanH = 180, lastTxStr = '';
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
 export const ovX = (x: number, y: number) => ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => ov.b * x + ov.d * y + ov.f;
-/** 依場景動態決定鏡頭縮放目標：Boss 戰場／觀景點（懸崖邊、遠景地標）拉遠看大景；地城／營火／城鎮拉近增加沉浸感 */
-function calcTargetZoom(): number {
-  const me = G.me; if (!me) return 1;
-  // 1. Boss 戰鬥中優先拉遠（看清楚全場大招預警）
-  if (G.B && G.B.hp > 0 && Math.hypot(me.x - G.B.x, me.y - G.B.y) < 360) return .87;
-  for (const e of rbs) if (!e.dead && e.state !== 'sleep' && Math.hypot(me.x - e.def.x, me.y - e.def.y) < e.def.R + 90) return .87;
-  // 2. 地城室內、點燃的營火旁、城鎮廣場：稍微拉近
-  if (G.region === 'dungeon') return 1.09;
-  for (const c of CAMPS) if (c.lit && Math.hypot(me.x - c.x, me.y - c.y) < 95) return 1.08;
-  const ptx = me.x / TS, pty = me.y / TS;
-  for (const t of TOWNS) if (Math.hypot(ptx - t.tx, pty - t.ty) < t.r + 2) return 1.06;
-  // 3. 遠景地標旁或懸崖高處觀景點：稍微拉遠展現空間感
-  for (const sp of LANDMARK_SPECS) if (Math.hypot(ptx - sp.tx, pty - sp.ty) < 12) return .91;
-  const ix = Math.floor(ptx), iy = Math.floor(pty);
-  let cliffCnt = 0;
-  for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) {
-    const x = ix + dx, y = iy + dy;
-    if (x >= 0 && y >= 0 && x < MW && y < MH && map[y * MW + x] === CLIFF) cliffCnt++;
-  }
-  if (cliffCnt >= 4) return .92;
-  return 1;
-}
-/** 每一幀最先呼叫：動態縮放＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動；同時用平滑位置算 2D 疊圖變換 */
-export function threeCam(wx: number, wy: number, dt = 1 / 60) {
+/** 每一幀最先呼叫：固定 1:1 像素縮放（零小數倍率噪點）＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動 */
+export function threeCam(wx: number, wy: number) {
   if (!ready) init();
   const rs = wantRS();
   if (rs !== curRS) { curRS = rs; curRP = U / rs; lastObjVer = -1; }
-  const d = Math.min(.1, Math.max(0, dt));
-  if ((zoomTimer -= d) <= 0) { zoomTimer = .25; tgtZoom = calcTargetZoom(); }
-  curZoom += (tgtZoom - curZoom) * (1 - Math.exp(-2.2 * d));
-  if (Math.abs(curZoom - tgtZoom) < .0005) curZoom = tgtZoom;
   const c3 = renderer.domElement, W = Math.round(LW * curRS) + 2, H = Math.round(LH * curRS) + 2;   // 四邊各多開 1 個 3D 像素，確保平移 ±0.5 格不露縫
-  let projDirty = false;
   if (c3.width !== W || c3.height !== H) {
     renderer.setSize(W, H, false);
     spanW = W / curRS; spanH = H / curRS;
     cam.left = -spanW * U / 2; cam.right = spanW * U / 2; cam.top = spanH * U / 2; cam.bottom = -spanH * U / 2;
-    projDirty = true;
+    cam.zoom = 1;
+    cam.updateProjectionMatrix();
   }
-  if (Math.abs(cam.zoom - curZoom) > 1e-4) { cam.zoom = curZoom; projDirty = true; }
-  if (projDirty) cam.updateProjectionMatrix();
   const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
-  // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（自動包含動態縮放 curZoom，與 3D 畫面精準重合）
+  // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（與 3D 畫面精準重合）
   rawT.set(wx * U, .5, wy * U);
   cam.position.copy(rawT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
   const o = scr(0, 0), px1 = scr(100, 0), py1 = scr(0, 100);
   ov.a = (px1[0] - o[0]) / 100; ov.b = (px1[1] - o[1]) / 100; ov.c = (py1[0] - o[0]) / 100; ov.d = (py1[1] - o[1]) / 100; ov.e = o[0]; ov.f = o[1];
   // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
-  const effRP = curRP / curZoom;
   const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
-  const rSnap = Math.round(rRaw / effRP) * effRP, uSnap = Math.round(uRaw / effRP) * effRP;
-  const dR = (rRaw - rSnap) / effRP, dU = (uRaw - uSnap) / effRP;
+  const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
+  const dR = (rRaw - rSnap) / curRP, dU = (uRaw - uSnap) / curRP;
   camT.copy(CR).multiplyScalar(rSnap).addScaledVector(CU, uSnap).addScaledVector(CB, bRaw);
   cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
-  const txCss = (-1 - dR) * pxCss, tyCss = (-1 + dU) * pxCss;
-  c3.style.transform = 'translate3d(' + txCss.toFixed(2) + 'px,' + tyCss.toFixed(2) + 'px,0)';
+  const txStr = 'translate3d(' + ((-1 - dR) * pxCss).toFixed(2) + 'px,' + ((-1 + dU) * pxCss).toFixed(2) + 'px,0)';
+  if (txStr !== lastTxStr) { lastTxStr = txStr; c3.style.transform = txStr; }
 }
 
-/* ---------- 分幀貼圖預熱：在空閒幀把主角各姿勢與常見怪物貼圖預先上傳 GPU，避免首次遇怪／翻滾／白閃時微頓 ---------- */
+/* ---------- 分幀貼圖預熱：只在空閒幀靜靜預熱主角各姿勢（每幀最多 1 張），避免翻滾／白閃時首次上傳微頓 ---------- */
 let warmQueue: HTMLCanvasElement[] | null = null, warmIdx = 0;
 function buildWarmQueue(): HTMLCanvasElement[] {
   const q: HTMLCanvasElement[] = [], seen = new Set<HTMLCanvasElement>();
@@ -741,18 +798,15 @@ function buildWarmQueue(): HTMLCanvasElement[] {
   const addSp = (sp: any) => { if (!sp) return; add(sp.n); add(sp.f); add(sp.wn); add(sp.wf); add(sp.pn); add(sp.pf); };
   for (const fr of (HERO.walk || [])) addSp(fr);
   for (const fr of (HERO.roll || [])) addSp(fr);
-  for (const k in SPR) addSp(SPR[k]);
   return q;
 }
 function warmupTick() {
   if (!warmQueue) warmQueue = buildWarmQueue();
-  let done = 0;
-  while (warmIdx < warmQueue.length && done < 2) {
+  while (warmIdx < warmQueue.length) {
     const img = warmQueue[warmIdx++];
     if (!img || texOf.has(img)) continue;
-    const t = texFor(img);
-    renderer.initTexture(t);
-    done++;
+    renderer.initTexture(texFor(img));
+    break;
   }
 }
 
@@ -781,7 +835,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   hemi.color.copy(curL.skyCol); hemi.groundColor.copy(curL.gndCol); hemi.intensity = curL.hemiInt;
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
-  const stx = Math.round(tx * 2) / 2, stz = Math.round(tz * 2) / 2;       // 太陽陰影對齊固定格點：走路時陰影邊緣不會閃爍爬行
+  const stx = Math.round(tx / 4) * 4, stz = Math.round(tz / 4) * 4;       // 太陽陰影 4 格對齊：涵蓋全畫面仍有 ±20 格餘裕，跑步時陰影重繪頻率降為 1/8
   sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
   let shadowDirty = stx !== lastSunX || stz !== lastSunZ || Math.abs(curL.sx - lastSunOx) + Math.abs(curL.sy - lastSunOy) + Math.abs(curL.sz - lastSunOz) > .08;
   // 地形：機關等改過地圖格子時，清掉已失效的 3D 地形網格以便重建
@@ -796,10 +850,14 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   if (!hasPrevMe || Math.hypot(me.x - prevMeX, me.y - prevMeY) > 120) { velX = velY = 0; hasPrevMe = true; }
   else if (d > 1e-4) { const k = 1 - Math.exp(-8 * d); velX += ((me.x - prevMeX) / d - velX) * k; velY += ((me.y - prevMeY) / d - velY) * k; }
   prevMeX = me.x; prevMeY = me.y;
-  const spd = Math.hypot(velX, velY), lead = spd > 20 ? Math.min(1.35, spd / 80) : 0;
+  const spd = Math.hypot(velX, velY), lead = spd > 20 ? Math.min(1.2, spd / 80) : 0;
   const leadX = spd > 20 ? (velX / spd) * lead : 0, leadY = spd > 20 ? (velY / spd) * lead : 0;
-  // 地形：顯示完整 5×5（25 塊，含 45° 斜視角左右與上下正中央的 4 個對角），奔跑時再額外預備正前方外圈 3~6 塊
-  const gx0 = Math.floor(me.x / (CH * TS)), gy0 = Math.floor(me.y / (CH * TS));
+  // 地形：依實際螢幕視角範圍只顯示看得到的區塊（手機約 4~9 塊，原本硬畫 25 塊），奔跑時再額外預備正前方外圈
+  const gx0 = Math.floor(tx / CH), gy0 = Math.floor(tz / CH);
+  const spanTiles = (LW / (2 * TS)) * .71 + (LH / (2 * TS)) * .93;
+  const padT = Math.ceil(spanTiles) + 2;
+  const gxMin = Math.max(0, Math.floor((tx - padT) / CH)), gxMax = Math.min(Math.floor((MW - 1) / CH), Math.floor((tx + padT) / CH));
+  const gyMin = Math.max(0, Math.floor((tz - padT) / CH)), gyMax = Math.min(Math.floor((MH - 1) / CH), Math.floor((tz + padT) / CH));
   for (const m of terr.values()) m.visible = false;
   want.length = 0;
   let wi = 0;
@@ -808,34 +866,35 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     for (let j = 0; j < wi; j++) if (wantPool[j][0] === gx && wantPool[j][1] === gy) return;
     const slot = wantPool[wi++]; slot[0] = gx; slot[1] = gy; want.push(slot);
   };
-  for (let gy = gy0 - 2; gy <= gy0 + 2; gy++) for (let gx = gx0 - 2; gx <= gx0 + 2; gx++) addWant(gx, gy);
+  for (let gy = gyMin; gy <= gyMax; gy++) for (let gx = gxMin; gx <= gxMax; gx++) addWant(gx, gy);
   if (spd > 35) {
-    const fx = Math.round(gx0 + (velX / spd) * 3), fy = Math.round(gy0 + (velY / spd) * 3);
+    const fx = Math.round(gx0 + (velX / spd) * 2), fy = Math.round(gy0 + (velY / spd) * 2);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addWant(fx + dx, fy + dy);
   }
-  const pcx = me.x / (CH * TS) - .5 + leadX, pcy = me.y / (CH * TS) - .5 + leadY;
+  const pcx = tx / CH - .5 + leadX, pcy = tz / CH - .5 + leadY;
   const prio = (c: [number, number]) => {
-    const ax = Math.abs(c[0] - gx0), ay = Math.abs(c[1] - gy0);
-    const ring = ax <= 1 && ay <= 1 ? 0 : (ax <= 2 && ay <= 2 ? 100 : 200);   // 腳下 3×3 → 畫面 5×5 → 正前方外圈緩衝
+    const inVis = c[0] >= gxMin && c[0] <= gxMax && c[1] >= gyMin && c[1] <= gyMax;
+    const near = Math.abs(c[0] - gx0) <= 1 && Math.abs(c[1] - gy0) <= 1;
+    const ring = near ? 0 : inVis ? 100 : 200;
     return ring + (c[0] - pcx) ** 2 + (c[1] - pcy) ** 2;
   };
   want.sort((a, b) => prio(a) - prio(b));
   let newTerr = 0, nearMissing = false, visMissing = false;
   for (let i = 0; i < want.length; i++) {
     const gx = want[i][0], gy = want[i][1], ax = Math.abs(gx - gx0), ay = Math.abs(gy - gy0);
-    const inVis = ax <= 2 && ay <= 2;
+    const inVis = gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax;
     if (!groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
     if (!inVis) continue;
     const key = gy * 1000 + gx;
     let m = terr.get(key);
     const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
     if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
-    if (m) { m.visible = true; m.castShadow = ax <= 1 && ay <= 1; }      // 只有中心 3×3 塊進陰影通道，外圈免算陰影
+    if (m) { m.visible = true; m.castShadow = !!m.userData.raised && ax <= 1 && ay <= 1; }   // 純平地免進陰影通道
   }
-  // 動態分配烤圖預算：腳下或正前方缺塊時給足預算追上跑速，僅烤外圈緩衝時壓低保持 60 幀
-  const bakeBudget = nearMissing ? (newTerr > 0 ? 2 : 5.5) : visMissing ? (newTerr > 0 ? 1 : 3.5) : (newTerr > 0 ? 0 : 1.5);
+  // 動態分配烤圖預算：只烤看得到的區塊時給較高預算，外圈預備壓在 0.8ms 內避免拖慢平均幀時
+  const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : .8);
   groundBake(want, bakeBudget);
-  if (terr.size > 50) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 32) break; }
+  if (terr.size > 40) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 24) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
   const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
   // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；主角走到房子後面時該棟半透明
@@ -878,7 +937,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     } else if (e) e.g.visible = false;
   }
   if (newTerr > 0) shadowDirty = true;
-  if (hasSpin && (++shadowSpinTick % 4 === 0)) shadowDirty = true;
+  if (hasSpin && (++shadowSpinTick % 8 === 0)) shadowDirty = true;
   if (shadowDirty) {
     lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
     renderer.shadowMap.needsUpdate = true;
@@ -896,14 +955,15 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       }
     }
   }
-  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（只在玩家跨格、地圖變動或遮擋樹變動時重掃與更新實例矩陣）
+  // 物件紙片：樹 / 石頭 / 大樹 / 石柱（依實際視口尺寸裁切，手機掃描格數與 GPU 實例數直接砍半）
   if (tileChanged || occSig !== lastOccSig) {
     lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig;
-    const R = 21;
+    const latMax = Math.ceil((LW / TS) * .74) + 4, depMax = Math.ceil((LH / TS) * .96) + 5;
+    const R = Math.min(21, Math.ceil((latMax + depMax) * .5) + 2);
     for (const g of groups.values()) g.length = 0;
     let occIdx = 0;
     for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
-      const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > 25 || Math.abs(dx + dy) > 23) continue;
+      const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > latMax || Math.abs(dx + dy) > depMax) continue;
       if (map[y * MW + x] === HOUSE) continue;
       const k = objectKey(x, y); if (!k) continue;
       const b = objBill(x, y, k);

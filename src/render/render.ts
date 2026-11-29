@@ -35,7 +35,7 @@ import { drawSandstorm } from './sand';
 import { drawLost, drawLostBeam } from './lostMark';
 import { gZ } from '../world/elev';
 import { perf, three } from './isoState';
-import { captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
+import { add3DRect, captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
 
 export const view = { x: 0, y: 0 };                                  // 畫面左上角在世界的哪裡（給 HTML 介面對齊用）
@@ -75,7 +75,7 @@ function renderInner() {
   const T3 = three.on && !iso.on;                                         // three.js 模式（render/three3d.ts）：2D 畫布只畫「貼在地上的東西」，地形和角色交給 3D
   if (T3) {
     if (t3OvDirty) { ctx.clearRect(0, 0, LW, LH); t3OvDirty = false; }
-    threeCam(cam.x + LW / 2 + sx + G.kickX, cam.y + 8 + LH / 2 + sy + G.kickY, camDt);
+    threeCam(cam.x + LW / 2 + sx + G.kickX, cam.y + 8 + LH / 2 + sy + G.kickY);
   } else {
     t3OvDirty = true;
     ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, LW, LH);
@@ -94,10 +94,10 @@ function renderInner() {
   addLight(L, G.me.x, G.me.y - 8, 112 + Math.sin(G.time * 9) * 2, 0);
   const tx0 = Math.max(0, Math.floor(cx / TS)), tx1 = Math.min(MW - 1, Math.floor((cx + LW) / TS)), ty0 = Math.max(0, Math.floor(cy / TS)), ty1 = Math.min(MH - 1, Math.floor((cy + LH) / TS));
   const lavaT = [];
-  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+  if (!T3) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
     const t = map[y * MW + x];
-    if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { t3OvDirty = true; const q = HK; ctx.fillStyle = '#b8dcff'; ctx.fillRect(x * TS + (ph % 11) + k, y * TS + 5 + (ph % 7), 7 * q, q); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * TS + (ph % 11) + k + 2 * q, y * TS + 5 + (ph % 7), 2 * q, q); } }
-    else if (t === LAVA) { lavaT.push(x, y); const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { t3OvDirty = true; const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; ctx.fillStyle = '#ffd27a'; ctx.fillRect(bx, by, 5 * q, 4 * q); ctx.fillStyle = '#fff4c0'; ctx.fillRect(bx + q, by + q, 2 * q, q); ctx.fillStyle = '#b03c18'; ctx.fillRect(bx + 2 * q, by + 2 * q, 2 * q, q); } }
+    if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { const q = HK; ctx.fillStyle = '#b8dcff'; ctx.fillRect(x * TS + (ph % 11) + k, y * TS + 5 + (ph % 7), 7 * q, q); ctx.fillStyle = '#ffffff'; ctx.fillRect(x * TS + (ph % 11) + k + 2 * q, y * TS + 5 + (ph % 7), 2 * q, q); } }
+    else if (t === LAVA) { lavaT.push(x, y); const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; ctx.fillStyle = '#ffd27a'; ctx.fillRect(bx, by, 5 * q, 4 * q); ctx.fillStyle = '#fff4c0'; ctx.fillRect(bx + q, by + q, 2 * q, q); ctx.fillStyle = '#b03c18'; ctx.fillRect(bx + 2 * q, by + 2 * q, 2 * q, q); } }
   }
   const list = [];
   for (const t of torches) if (vis(t.x, t.y, 80)) {
@@ -221,7 +221,10 @@ function renderInner() {
     else { ctx.fillStyle = '#e8743b'; ctx.fillRect(Math.round(p.x - 3), Math.round(p.y - 3), 6, 6); ctx.fillStyle = '#ffe38a'; ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 3, 3); addLight(L, p.x, p.y, 44, 1); }
   }
   if (iso.on) flat();
+  let fx2d = false;
   for (const f of G.fx) {
+    if (T3 && (f.k === 'rghost' || f.k === 'bghost' || f.k === 'wghost')) continue;
+    fx2d = true;
     const k = f.t / f.d; ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.col; ctx.fillStyle = f.col;
     if (drawBossFx(f, k, L)) continue;                                 // 水柱 / 插地的劍 / 舌頭、鎖鏈、光束……（render/bossFx.ts）
     if (f.k === 'smear') drawSmear(f);
@@ -260,10 +263,32 @@ function renderInner() {
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.fillRect(-len / 2, -w / 2, len, w); ctx.restore(); }
   }
   ctx.globalAlpha = 1;
-  for (const p of G.parts) { ctx.globalAlpha = Math.min(1, p.life / p.max * 1.5); ctx.fillStyle = p.col;
-    if (p.star) drawStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col);
-    else { const z = (p.s || 1) * 2 * HK; ctx.fillRect(asn(p.x), asn(p.y), z, z); } }
-  for (const m of G.motes) { const a = Math.min(1, m.t, m.life - m.t) * (m.glow ? (.5 + .5 * Math.sin(G.time * 4 + m.ph)) : .5); ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = m.col; const ms = m.glow ? 2 * HK : HK; ctx.fillRect(asn(m.x), asn(m.y), ms, ms); if (m.glow) { ctx.globalAlpha *= .35; ctx.fillRect(asn(m.x) - HK, asn(m.y) - HK, 4 * HK, 4 * HK); } }
+  let part2d = false;
+  if (T3) {
+    // 3D 模式：水波閃光、浮塵與方塊粒子直接合批進 3D，平常走路探索時 2D 疊圖完全零繪製、零 clearRect、零 Safari 雙畫布合成
+    for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+      const t = map[y * MW + x];
+      if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { const q = HK, bx = x * TS + (ph % 11) + k, by = y * TS + 5 + (ph % 7); add3DRect(bx, by, 7 * q, q, '#b8dcff', .85, -2, .25); add3DRect(bx + 2 * q, by, 2 * q, q, '#ffffff', .9, -2, .28); } }
+      else if (t === LAVA) { const ph = (x * 5 + y * 11) % 17, k = Math.floor(G.time * 2 + ph) % 17; if (k < 2) { const q = HK, bx = x * TS + 4 + (ph % 7), by = y * TS + 6 + (ph % 5) - k; add3DRect(bx, by, 5 * q, 4 * q, '#ffd27a', .9, -2, .25); add3DRect(bx + q, by + q, 2 * q, q, '#fff4c0', .95, -2, .28); } }
+    }
+    for (const p of G.parts) {
+      const a = Math.min(1, p.life / p.max * 1.5);
+      if (p.star) { part2d = true; ctx.globalAlpha = a; ctx.fillStyle = p.col; drawStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col); }
+      else { const z = (p.s || 1) * 2 * HK; add3DRect(p.x, p.y, z, z, p.col, a, 2, 1.3); }
+    }
+    for (const m of G.motes) {
+      const a = Math.max(0, Math.min(1, m.t, m.life - m.t) * (m.glow ? (.5 + .5 * Math.sin(G.time * 4 + m.ph)) : .5));
+      if (a <= .01) continue;
+      const ms = m.glow ? 2 * HK : HK;
+      add3DRect(m.x, m.y, ms, ms, m.col, a, 6, 1.3);
+      if (m.glow) add3DRect(m.x - HK, m.y - HK, 4 * HK, 4 * HK, m.col, a * .35, 6, 1.28);
+    }
+  } else {
+    for (const p of G.parts) { ctx.globalAlpha = Math.min(1, p.life / p.max * 1.5); ctx.fillStyle = p.col;
+      if (p.star) drawStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col);
+      else { const z = (p.s || 1) * 2 * HK; ctx.fillRect(asn(p.x), asn(p.y), z, z); } }
+    for (const m of G.motes) { const a = Math.min(1, m.t, m.life - m.t) * (m.glow ? (.5 + .5 * Math.sin(G.time * 4 + m.ph)) : .5); ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = m.col; const ms = m.glow ? 2 * HK : HK; ctx.fillRect(asn(m.x), asn(m.y), ms, ms); if (m.glow) { ctx.globalAlpha *= .35; ctx.fillRect(asn(m.x) - HK, asn(m.y) - HK, 4 * HK, 4 * HK); } }
+  }
   ctx.globalAlpha = 1;
   ctx.restore();
   // 斜視角：光源換成畫面座標；跟著玩家的效果（目盲、黑暗迷宮、倒下碎光）用「玩家在畫面上的位置」反推 cx / cy
@@ -273,7 +298,7 @@ function renderInner() {
   const RG = regionLook(regAt(G.me.x, G.me.y));                       // 主線 Boss 倒下的地區，天色亮一點（game/quest.ts）
   light.amb += (RG.amb - light.amb) * .03; for (let k = 0; k < 3; k++) light.t[k] += (RG.tint[k] - light.t[k]) * .03;
   if (T3) {                                                             // three.js：補齊全畫面回饋（目盲、黑暗迷宮、魂晶光柱、傷害數字、回血綠邊、受擊紅邊、死亡變暗、碎光）
-    if (G.projs.length || G.fx.length || G.parts.length || G.motes.length || G.nums.length || G.lost || G.me.healGlow > 0 || G.me.hurt > 0 || G.me.dead || (G.me.sx && G.me.sx.blind > 0)) t3OvDirty = true;
+    if (G.projs.length || fx2d || part2d || G.nums.length || G.lost || G.me.healGlow > 0 || G.me.hurt > 0 || G.me.dead || (G.me.sx && G.me.sx.blind > 0)) t3OvDirty = true;
     const tmcx = G.me.x - ovX(G.me.x, G.me.y), tmcy = G.me.y - ovY(G.me.x, G.me.y);
     drawBlind(tmcx, tmcy, LW, LH);
     { const dr = G.started && !G.me.dead ? puzzleDark(G.me) : 0; if (dr) { t3OvDirty = true; const x = ovX(G.me.x, G.me.y), y = ovY(G.me.x, G.me.y) - 10, g = ctx.createRadialGradient(x, y, dr * .5, x, y, dr * 2.2);
