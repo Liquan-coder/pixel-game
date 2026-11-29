@@ -82,6 +82,39 @@ function init() {
   scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
   ready = true;
 }
+/* ---------- ?lab 效能實驗：一次關一樣，看是哪一樣在拖慢手機（只給測試用，正式遊戲全部是 true） ----------
+   shadow = 太陽影子（shadow map）；pts = 火把、營火的點光源；lit = 打光材質（false 就換成不算光的 MeshBasicMaterial，顏色直接用貼圖原色）；
+   blend = 紙片的半透明混色（false 就改走不透明那一批：不混色、不用排前後，只剩挖空） */
+export const fx3 = { shadow: true, pts: true, lit: true, blend: true };
+const basicOf = new WeakMap<THREE.Material, THREE.Material>(), litOf = new WeakMap<THREE.Material, THREE.Material>();   // 原本的材質 ↔ 不打光的版本
+const muted = new Set<THREE.Material>();                                // 被「關混色」暫時改成不透明的材質（開回來要還原）
+let fxSwapped = false;
+function asBasic(m: THREE.Material): THREE.Material {
+  if (!(m as any).isMeshLambertMaterial) return m;
+  let b = basicOf.get(m); if (b) return b;
+  const s = m as THREE.MeshLambertMaterial;
+  b = new THREE.MeshBasicMaterial({ map: s.map, color: s.color, vertexColors: s.vertexColors, transparent: s.transparent || muted.has(s), opacity: s.opacity, alphaTest: s.alphaTest,
+    depthWrite: s.depthWrite, side: s.side, premultipliedAlpha: s.premultipliedAlpha, blending: s.blending, fog: s.fog,
+    polygonOffset: s.polygonOffset, polygonOffsetFactor: s.polygonOffsetFactor, polygonOffsetUnits: s.polygonOffsetUnits });
+  basicOf.set(m, b); litOf.set(b, m); return b;
+}
+function fxMat(m: THREE.Material): THREE.Material {
+  let o = litOf.get(m) ?? m;                                            // 先換回原本的材質，再照現在的開關換
+  if (!fx3.lit) o = asBasic(o);
+  if (!fx3.blend && o.transparent && o.alphaTest > 0 && o.blending === THREE.NormalBlending && o.depthWrite) { o.transparent = false; o.needsUpdate = true; muted.add(o); }
+  return o;
+}
+function applyFx3() {
+  sun.castShadow = fx3.shadow;
+  if (renderer.shadowMap.enabled !== fx3.shadow) { renderer.shadowMap.enabled = fx3.shadow; renderer.shadowMap.needsUpdate = true; }
+  for (const p of pts) p.visible = fx3.pts;                             // 看不見的燈不會進 shader 的光照迴圈
+  if (fx3.blend && muted.size) { for (const m of muted) { m.transparent = true; m.needsUpdate = true; } muted.clear(); }
+  const need = !fx3.lit || !fx3.blend;
+  if (!need && !fxSwapped) return;                                      // 平常（全開）什麼都不做，不影響正式遊戲
+  scene.traverse(o => { const mm = o as THREE.Mesh; if (!mm.isMesh) return;
+    if (Array.isArray(mm.material)) { const a = mm.material; for (let i = 0; i < a.length; i++) a[i] = fxMat(a[i]); } else mm.material = fxMat(mm.material); });
+  fxSwapped = need;
+}
 function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // 紙片角色／樹：正對鏡頭 1:1 銳利像素
 /** 斜看 45° 的 3D 表面（地形、屋頂、建築牆面、石碑）：放大保持像素銳利，縮小啟用 Mipmap＋非等向過濾消掉草地與斜邊噪點 */
 function px3d<T extends THREE.Texture>(t: T): T {
@@ -824,7 +857,7 @@ const bakeWant: [number, number][] = [];
 const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
 function dropTerr(k: number, m: THREE.Mesh) {
   const mat = m.material as THREE.MeshLambertMaterial;
-  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); scene.remove(m); terr.delete(k);
+  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);   // 實驗開關換過的材質兩份都要丟
 }
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
@@ -1037,6 +1070,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     p.distance = Math.max(4.5, n.l.r * U * 1.85);
     p.intensity = (n.l.warm ? 2.6 : 1.3) * curL.ptBoost * fl;
   }
+  applyFx3();
   const t2 = performance.now();
   renderer.render(scene, cam);
   const t3 = performance.now();
