@@ -1,6 +1,6 @@
 import { G } from '../core/state';
 import { TAU, clamp, pick, rr } from '../core/util';
-import { HK, ctx } from '../core/canvas';
+import { HK, ctx, isTouch } from '../core/canvas';
 import { BONEC } from '../world/bossAI';
 import { WFX } from '../game/combat';
 import { addLight } from './enemy';
@@ -46,22 +46,26 @@ export function drawRune(f, k, L) {                                            /
 export function drawCrescent(f, k) {                                           // 新月斬痕：中間粗兩端尖，外紫內白
   const kk = f.late ? Math.max(0, (f.t - f.late) / (f.d - f.late)) : k; if (f.late && f.t < f.late) return;
   const r = f.r * (.75 + .45 * kk), span = 2.3, cx = f.x - Math.cos(f.a) * r * .55, cy = f.y - Math.sin(f.a) * r * .55, a0 = ctx.globalAlpha = 1 - kk;
-  const n = Math.ceil(r * span / HK);
+  const step = isTouch ? HK * 2 : HK, dot = isTouch ? 2 : 1;
+  const n = Math.max(8, Math.ceil(r * span / step));
   for (const [T, col] of [[5.5, '#9a6cff'], [2.6, '#ffffff']] as const) { ctx.fillStyle = col; artPath();
     for (let i = 0; i <= n; i++) { const u = i / n, th = f.a - span / 2 + span * u, t = T * Math.sin(Math.PI * u) * (1 - .5 * kk);
-      for (let d = 0; d <= t; d += HK) artDot(cx + Math.cos(th) * (r - d), cy + Math.sin(th) * (r - d), 1); }
+      const cs = Math.cos(th), sn = Math.sin(th);
+      for (let d = 0; d <= t; d += step) artDot(cx + cs * (r - d), cy + sn * (r - d), dot); }
     ctx.fill(); }
   ctx.globalAlpha = a0;
 }
 /* ---- 刀光 / 槍芒 / 光圈：在細像素格上逐列判斷每個點屬於哪一層顏色 ---- */
 export function fillArt(x0, y0, x1, y1, layerOf, cols, alphas?) {
-  const q = HK, ax0 = Math.floor(x0 / q), ay0 = Math.floor(y0 / q), ax1 = Math.ceil(x1 / q), ay1 = Math.ceil(y1 / q), n = cols.length, paths = [];
-  for (let i = 0; i < n; i++) paths.push(new Path2D());
+  const q = isTouch || (x1 - x0) * (y1 - y0) > 900 ? HK * 2 : HK;             // 手機或大範圍特效改用 2 倍步距：像素感保留、路徑長方形數減半、計算量剩 1/4
+  const ax0 = Math.floor(x0 / q), ay0 = Math.floor(y0 / q), ax1 = Math.ceil(x1 / q), ay1 = Math.ceil(y1 / q), n = cols.length;
+  const paths: Path2D[] = [], has: boolean[] = [];
+  for (let i = 0; i < n; i++) { paths.push(new Path2D()); has.push(false); }
   for (let ay = ay0; ay < ay1; ay++) { const wy = (ay + .5) * q; let run = 0, rs = 0;
     for (let ax = ax0; ax <= ax1; ax++) { const l = ax < ax1 ? layerOf((ax + .5) * q, wy) : 0;
-      if (l !== run) { if (run) paths[run - 1].rect(rs * q, ay * q, (ax - rs) * q, q); run = l; rs = ax; } } }
+      if (l !== run) { if (run) { paths[run - 1].rect(rs * q, ay * q, (ax - rs) * q, q); has[run - 1] = true; } run = l; rs = ax; } } }
   const a0 = ctx.globalAlpha;
-  for (let i = 0; i < n; i++) { ctx.globalAlpha = a0 * (alphas ? alphas[i] : 1); ctx.fillStyle = cols[i]; ctx.fill(paths[i]); }
+  for (let i = 0; i < n; i++) if (has[i]) { ctx.globalAlpha = a0 * (alphas ? alphas[i] : 1); ctx.fillStyle = cols[i]; ctx.fill(paths[i]); }
   ctx.globalAlpha = a0;
 }
 /* ---- 凸形狀的逐列填色：每一列直接算出左右邊界，不用逐格判斷（大範圍預警、光圈、槍芒都用這個，快很多） ---- */
@@ -73,7 +77,8 @@ function rowSpan(y, sh) {
   return a < b ? [a, b] : null;
 }
 export function fillSpans(y0, y1, layers) {                                    // layers: [{ sh, sub, col, a }]：sh 減掉 sub（可省略）
-  const q = HK, ay0 = Math.floor(y0 / q), ay1 = Math.ceil(y1 / q), a0 = ctx.globalAlpha;
+  const q = isTouch || (y1 - y0) > 36 ? HK * 2 : HK;                           // 手機或大預警圈／震地波用 2 倍列高：旋轉 Path2D 填色快 2 倍
+  const ay0 = Math.floor(y0 / q), ay1 = Math.ceil(y1 / q), a0 = ctx.globalAlpha;
   for (const L of layers) { const path = new Path2D(); let any = false;
     for (let ay = ay0; ay < ay1; ay++) { const wy = (ay + .5) * q, s1 = rowSpan(wy, L.sh); if (!s1) continue;
       const s2 = L.sub ? rowSpan(wy, L.sub) : null, spans = !s2 || s2[1] <= s1[0] || s2[0] >= s1[1] ? [s1] : [[s1[0], s2[0]], [s2[1], s1[1]]];
@@ -92,7 +97,7 @@ function shPoly(pts) {                                                  // 凸�
   for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length], nx = (y1 - y0) * sg, ny = -(x1 - x0) * sg; hp.push([nx, ny, nx * x0 + ny * y0]); }
   return { hp }; }
 export const fxCols = c => [(!c || c === '#ffffff') ? '#8fb0ff' : c, '#e8e2ff', '#ffffff'];
-export function drawSmear(f) {                                                // 新月刀光：刀頭粗、刀尾細，揮完從尾巴往前收
+export function drawSmear(f) {                                                // 新月刀光：刀頭粗、刀尾細，揮完從尾巴往前收（只掃圓環區間，跳過圓外與空心）
   const T = f.t - (f.delay || 0); if (T < 0) return;
   // f.follow = 這道刀光要跟著哪個玩家（null = 停在原地）
   const P = f.follow, cx = P ? P.x + (P.leanX || 0) : f.x, cy = P ? P.y - 7 + (P.leanY || 0) : f.y, sgn = Math.sign(f.a1 - f.a0) || 1, full = Math.abs(f.a1 - f.a0);
@@ -100,12 +105,50 @@ export function drawSmear(f) {                                                //
   const hA = full * head, tA = full * tail, span = hA - tA; if (span < .03) return;
   const fade = T > f.sw ? Math.max(0, 1 - (T - f.sw) / f.hold) : 1, r = f.r, w = f.w * (.55 + .45 * fade), sy = f.sy || .8, rin = Math.max(0, r - w - 1);
   if (T < f.sw && Math.random() < .7) { const a = f.a0 + sgn * hA; G.parts.push({ x:cx + Math.cos(a) * r, y:cy + Math.sin(a) * r * sy, vx:rr(-20, 20), vy:rr(-20, 20), life:.2, max:.2, col:f.cols[2], star:rr(.6, 1.6), drag:5 }); }
-  const a0 = ctx.globalAlpha; ctx.globalAlpha = Math.min(1, .2 + fade);
-  fillArt(cx - r - 1, cy - r * sy - 1, cx + r + 1, cy + r * sy + 1, (x, y) => {
-    const dx = x - cx, dy = (y - cy) / sy, d2 = dx * dx + dy * dy; if (d2 > r * r || d2 < rin * rin) return 0;
-    let v = ((Math.atan2(dy, dx) - f.a0) * sgn) % TAU; if (v < 0) v += TAU; v -= tA; if (v < 0 || v > span) return 0;
-    const u = v / span, th = w * (.12 + .88 * Math.pow(u, .6)), rel = (r - Math.sqrt(d2)) / th; if (rel > 1) return 0;
-    return rel < .2 ? 3 : rel < .5 ? 2 : 1; }, f.cols, [.85, 1, 1]);
+  const q = isTouch || r >= 24 ? HK * 2 : HK, invSy = 1 / sy, invSpan = 1 / span, r2 = r * r, rin2 = rin * rin, aStart = f.a0;
+  const ay0 = Math.floor((cy - r * sy - 1) / q), ay1 = Math.ceil((cy + r * sy + 1) / q);
+  const p0 = new Path2D(), p1 = new Path2D(), p2 = new Path2D();
+  let h0 = false, h1 = false, h2 = false;
+  const addRun = (l: number, rs: number, ax: number, yq: number) => {
+    const ww = (ax - rs) * q, xx = rs * q;
+    if (l === 1) { p0.rect(xx, yq, ww, q); h0 = true; }
+    else if (l === 2) { p1.rect(xx, yq, ww, q); h1 = true; }
+    else { p2.rect(xx, yq, ww, q); h2 = true; }
+  };
+  const scanSeg = (axA: number, axB: number, dy: number, dy2: number, yq: number) => {
+    let run = 0, rs = axA;
+    for (let ax = axA; ax <= axB; ax++) {
+      let l = 0;
+      if (ax < axB) {
+        const dx = (ax + .5) * q - cx, d2 = dx * dx + dy2;
+        if (d2 <= r2 && d2 >= rin2) {
+          let v = ((Math.atan2(dy, dx) - aStart) * sgn) % TAU; if (v < 0) v += TAU;
+          v -= tA;
+          if (v >= 0 && v <= span) {
+            const u = v * invSpan, th = w * (.12 + .88 * Math.sqrt(u) * (.78 + .22 * u)), rel = (r - Math.sqrt(d2)) / th;
+            if (rel <= 1) l = rel < .2 ? 3 : rel < .5 ? 2 : 1;
+          }
+        }
+      }
+      if (l !== run) { if (run) addRun(run, rs, ax, yq); run = l; rs = ax; }
+    }
+  };
+  for (let ay = ay0; ay < ay1; ay++) {
+    const dy = ((ay + .5) * q - cy) * invSy, dy2 = dy * dy;
+    if (dy2 >= r2) continue;
+    const dxMax = Math.sqrt(r2 - dy2), yq = ay * q;
+    const xL = Math.floor((cx - dxMax) / q), xR = Math.ceil((cx + dxMax) / q);
+    if (rin > 0 && dy2 < rin2) {
+      const dxMin = Math.sqrt(rin2 - dy2);
+      const mL = Math.ceil((cx - dxMin) / q), mR = Math.floor((cx + dxMin) / q);
+      if (mL > xL) scanSeg(xL, mL, dy, dy2, yq);
+      if (xR > mR) scanSeg(mR, xR, dy, dy2, yq);
+    } else scanSeg(xL, xR, dy, dy2, yq);
+  }
+  const a0 = ctx.globalAlpha, baseA = Math.min(1, .2 + fade);
+  if (h0) { ctx.globalAlpha = baseA * .85; ctx.fillStyle = f.cols[0]; ctx.fill(p0); }
+  if (h1) { ctx.globalAlpha = baseA; ctx.fillStyle = f.cols[1]; ctx.fill(p1); }
+  if (h2) { ctx.globalAlpha = baseA; ctx.fillStyle = f.cols[2]; ctx.fill(p2); }
   ctx.globalAlpha = a0;
 }
 export function drawLance(f) {                                                // 槍芒：細長、尖端收尖，從手邊往前射出

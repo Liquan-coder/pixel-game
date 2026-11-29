@@ -39,6 +39,24 @@ import { captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
 
 export const view = { x: 0, y: 0 };                                  // 畫面左上角在世界的哪裡（給 HTML 介面對齊用）
+/* 受傷紅邊／回血綠邊的預繪暗角貼圖（64×36，只畫一次）：避免在手機 Safari 每幀對整張高解析畫布重算 createRadialGradient */
+const VIG: { hurt?: HTMLCanvasElement; heal?: HTMLCanvasElement } = {};
+function vigTex(k: 'hurt' | 'heal') {
+  let c = VIG[k]; if (c) return c;
+  c = document.createElement('canvas'); c.width = 64; c.height = 36;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 18, k === 'hurt' ? 9 : 12, 32, 18, 46);
+  if (k === 'hurt') { gr.addColorStop(0, 'rgba(210,25,40,.18)'); gr.addColorStop(1, 'rgba(210,20,35,1)'); }
+  else { gr.addColorStop(0, 'rgba(90,255,130,0)'); gr.addColorStop(1, 'rgba(90,255,130,1)'); }
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 36);
+  return VIG[k] = c;
+}
+function drawVig(k: 'hurt' | 'heal', alpha: number, add = false) {
+  ctx.imageSmoothingEnabled = true; ctx.globalAlpha = alpha;
+  if (add) ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(vigTex(k), 0, 0, LW, LH);
+  if (add) ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+}
 export function render() {
   const t0 = performance.now(); perf.f.cap = perf.f.up = perf.f.gl = 0; renderInner(); const ms = performance.now() - t0; perf.render += (ms - perf.render) * .05;   // 平均畫一幀多久（?lab 顯示）
   if (ms > perf.worst.ms) perf.worst = { ms, cap: perf.f.cap, up: perf.f.up, gl: perf.f.gl, ents: perf.ents, lights: perf.lights };   // 最卡的一幀（?lab 每 2 秒歸零）
@@ -236,10 +254,8 @@ function renderInner() {
       const sc = (n.big ? 4 / 3 : 1) * (pop > 1.3 ? 4 / 3 : 1);
       ctx.globalAlpha = k > .7 ? Math.max(0, 1 - (k - .7) / .3) : 1; drawNum(n.txt, ovX(n.x, n.y), ovY(n.x, n.y) - rise * 10, n.col, sc); }
     ctx.globalAlpha = 1;
-    if (G.me.healGlow > 0) { const a = Math.min(1, G.me.healGlow / .7) * .35, g = ctx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * .32, LW / 2, LH / 2, Math.max(LW, LH) * .72);
-      g.addColorStop(0, 'rgba(90,255,130,0)'); g.addColorStop(1, 'rgba(90,255,130,' + a + ')'); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); ctx.globalCompositeOperation = 'source-over'; }
-    if (G.me.hurt > 0) { const k = Math.min(1, G.me.hurt / .3), g = ctx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * .25, LW / 2, LH / 2, Math.max(LW, LH) * .72);
-      g.addColorStop(0, 'rgba(210,25,40,' + (k * .12) + ')'); g.addColorStop(1, 'rgba(210,20,35,' + (k * .62) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); }
+    if (G.me.healGlow > 0) drawVig('heal', Math.min(1, G.me.healGlow / .7) * .35, true);
+    if (G.me.hurt > 0) drawVig('hurt', Math.min(1, G.me.hurt / .3) * .62);
     if (G.me.dead) { ctx.fillStyle = 'rgba(0,0,0,' + Math.min(.78, G.me.deathT * .4) + ')'; ctx.fillRect(0, 0, LW, LH); }
     drawPfx(tmcx, tmcy, G.paused ? 0 : camDt);
     drawThree(cx, cy, L, light.amb, light.t, G.region, camDt);
@@ -276,8 +292,7 @@ function renderInner() {
     drawNum(n.txt, iso.on ? sX(n.x, n.y) : n.x - cx, (iso.on ? sY(n.x, n.y) - gZ(n.x, n.y + 8) : n.y - cy) - rise * 10, n.col, sc);
   }
   ctx.globalAlpha = 1;
-  if (G.me.healGlow > 0) { const a = Math.min(1, G.me.healGlow / .7) * .32, g = ctx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * .35, LW / 2, LH / 2, Math.max(LW, LH) * .7);   // 回血：畫面四周亮一圈綠
-    g.addColorStop(0, 'rgba(90,255,130,0)'); g.addColorStop(1, 'rgba(90,255,130,' + a + ')'); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(0, 0, LW, LH); ctx.globalCompositeOperation = 'source-over'; }
+  if (G.me.healGlow > 0) drawVig('heal', Math.min(1, G.me.healGlow / .7) * .32, true);   // 回血：畫面四周亮一圈綠
   if (G.me.hurt > 0) { ctx.fillStyle = 'rgba(200,30,40,' + (G.me.hurt * .5) + ')'; ctx.fillRect(0, 0, LW, LH); }
   if (G.me.dead) { ctx.fillStyle = 'rgba(0,0,0,' + Math.min(.75, G.me.deathT * .4) + ')'; ctx.fillRect(0, 0, LW, LH); }
   drawPfx(mcx, mcy, G.paused ? 0 : camDt);                                // pixelfx 特效（倒下時碎成光點）畫在黑幕上面

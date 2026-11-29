@@ -66,6 +66,10 @@ function init() {
   sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
   scene.add(sun); scene.add(sun.target);
   for (let i = 0; i < 6; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定 6 盞，每幀挑最近的光源（燈數固定，shader 不用重編）
+  // 預先編譯一般與發光（AdditiveBlending）實體材質的 shader，避免第一次放發光技能或受擊白閃時臨時編譯造成單幀卡頓
+  const wm1 = new THREE.Mesh(quadGeo, entMat(WHITE, false)), wm2 = new THREE.Mesh(quadGeo, entMat(WHITE, true));
+  wm1.position.set(0, -999, 0); wm2.position.set(0, -999, 0);
+  scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
   ready = true;
 }
 function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // premultiplyAlpha：畫布本來就是預乘的，不用再轉
@@ -645,10 +649,11 @@ export function threeCam(wx: number, wy: number, _dt = 1 / 60) {
 /* ---------- 每一幀 ---------- */
 const mtx = new THREE.Matrix4(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
 const groups = new Map<string, number[]>(), want: [number, number][] = [];
-const wantPool: [number, number][] = Array.from({ length: 25 }, () => [0, 0]);
+const wantPool: [number, number][] = Array.from({ length: 36 }, () => [0, 0]);
 const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [];
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
 let lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
+let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
   const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
@@ -675,29 +680,48 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       if (!groundReady(gx, gy)) { m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); }
     }
   }
-  // 地形：只保留周圍 5×5（25 塊，從原本 7×7=49 塊減半，剛開局和跑圖不再狂烤遠方看不到的塊）；顯示端再扣掉最遠 4 個角（21 塊）
+  // 追蹤玩家移動方向做前瞻預烤：全速衝刺時優先烤正前方的區塊，不再把時間浪費在背後或側邊
+  if (!hasPrevMe || Math.hypot(me.x - prevMeX, me.y - prevMeY) > 120) { velX = velY = 0; hasPrevMe = true; }
+  else if (d > 1e-4) { const k = 1 - Math.exp(-8 * d); velX += ((me.x - prevMeX) / d - velX) * k; velY += ((me.y - prevMeY) / d - velY) * k; }
+  prevMeX = me.x; prevMeY = me.y;
+  const spd = Math.hypot(velX, velY), lead = spd > 20 ? Math.min(1.35, spd / 80) : 0;
+  const leadX = spd > 20 ? (velX / spd) * lead : 0, leadY = spd > 20 ? (velY / spd) * lead : 0;
+  // 地形：顯示完整 5×5（25 塊，含 45° 斜視角左右與上下正中央的 4 個對角），奔跑時再額外預備正前方外圈 3~6 塊
   const gx0 = Math.floor(me.x / (CH * TS)), gy0 = Math.floor(me.y / (CH * TS));
   for (const m of terr.values()) m.visible = false;
   want.length = 0;
   let wi = 0;
-  for (let gy = gy0 - 2; gy <= gy0 + 2; gy++) for (let gx = gx0 - 2; gx <= gx0 + 2; gx++) {
-    if (gx >= 0 && gy >= 0 && gx * CH < MW && gy * CH < MH) { const slot = wantPool[wi++]; slot[0] = gx; slot[1] = gy; want.push(slot); }
+  const addWant = (gx: number, gy: number) => {
+    if (gx < 0 || gy < 0 || gx * CH >= MW || gy * CH >= MH || wi >= wantPool.length) return;
+    for (let j = 0; j < wi; j++) if (wantPool[j][0] === gx && wantPool[j][1] === gy) return;
+    const slot = wantPool[wi++]; slot[0] = gx; slot[1] = gy; want.push(slot);
+  };
+  for (let gy = gy0 - 2; gy <= gy0 + 2; gy++) for (let gx = gx0 - 2; gx <= gx0 + 2; gx++) addWant(gx, gy);
+  if (spd > 35) {
+    const fx = Math.round(gx0 + (velX / spd) * 3), fy = Math.round(gy0 + (velY / spd) * 3);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addWant(fx + dx, fy + dy);
   }
-  const pcx = me.x / (CH * TS) - .5, pcy = me.y / (CH * TS) - .5;
-  want.sort((a, b) => ((a[0] - pcx) ** 2 + (a[1] - pcy) ** 2) - ((b[0] - pcx) ** 2 + (b[1] - pcy) ** 2));
+  const pcx = me.x / (CH * TS) - .5 + leadX, pcy = me.y / (CH * TS) - .5 + leadY;
+  const prio = (c: [number, number]) => {
+    const ax = Math.abs(c[0] - gx0), ay = Math.abs(c[1] - gy0);
+    const ring = ax <= 1 && ay <= 1 ? 0 : (ax <= 2 && ay <= 2 ? 100 : 200);   // 腳下 3×3 → 畫面 5×5 → 正前方外圈緩衝
+    return ring + (c[0] - pcx) ** 2 + (c[1] - pcy) ** 2;
+  };
+  want.sort((a, b) => prio(a) - prio(b));
   let newTerr = 0, nearMissing = false, visMissing = false;
   for (let i = 0; i < want.length; i++) {
     const gx = want[i][0], gy = want[i][1], ax = Math.abs(gx - gx0), ay = Math.abs(gy - gy0);
-    const inVis = ax + ay <= 3;                                          // 45° 鏡頭看不到最遠四個對角 (±2, ±2)
+    const inVis = ax <= 2 && ay <= 2;
     if (!groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
     if (!inVis) continue;
     const key = gy * 1000 + gx;
     let m = terr.get(key);
-    if (!m) { if (newTerr >= 1) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }   // 每幀最多上傳 1 塊新地形網格＋貼圖
-    if (m) { m.visible = true; m.castShadow = ax <= 1 && ay <= 1; }                       // 只有中心 3×3 塊進陰影通道，外圈免算陰影
+    const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
+    if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
+    if (m) { m.visible = true; m.castShadow = ax <= 1 && ay <= 1; }      // 只有中心 3×3 塊進陰影通道，外圈免算陰影
   }
-  // 錯開「建新地形貼圖上傳 GPU」與「CPU 烤圖」：本幀有新建地形網格就暫停背景烤圖（腳下有缺才給少量預算），避免單幀尖峰
-  const bakeBudget = newTerr > 0 ? (nearMissing ? 1.5 : 0) : (nearMissing ? 4 : visMissing ? 2.5 : 1.2);
+  // 動態分配烤圖預算：腳下或正前方缺塊時給足預算追上跑速，僅烤外圈緩衝時壓低保持 60 幀
+  const bakeBudget = nearMissing ? (newTerr > 0 ? 2 : 5.5) : visMissing ? (newTerr > 0 ? 1 : 3.5) : (newTerr > 0 ? 0 : 1.5);
   groundBake(want, bakeBudget);
   if (terr.size > 50) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 32) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS);

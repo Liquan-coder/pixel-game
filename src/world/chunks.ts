@@ -52,22 +52,31 @@ export function groundChunk(cx, cy) {
   return j.c;
 }
 /* 3D 模式（render/three3d.ts）用：一點一點烤，不要一次烤完卡住畫面。
-   want = 想要的區塊（近的在前），每次最多花 budget 毫秒；烤好的才拿得到（groundReady） */
-let gJob: Job | null = null;
+   want = 想要的區塊（最急迫／正前方的在前），每次最多花 budget 毫秒；用小型半成品池保留最多 3 塊進度，跑太快轉向時能立刻優先烤正前方又不浪費先前進度 */
+const gJobs = new Map<number, Job>();
 export const groundReady = (cx: number, cy: number) => gChunks.get(cy * 1000 + cx) || null;
 export function groundBake(want: [number, number][], budget: number) {
   if (budget <= 0) return;
   const t0 = performance.now();
   let steps = 0;
   while (steps === 0 || performance.now() - t0 < budget) {
-    if (!gJob) { const nx = want.find(([x, y]) => !gChunks.has(y * 1000 + x)); if (!nx) return; gJob = beginJob(nx[0], nx[1]); }
+    const nx = want.find(([x, y]) => !gChunks.has(y * 1000 + x));
+    if (!nx) return;
+    const key = nx[1] * 1000 + nx[0];
+    let gJob = gJobs.get(key);
+    if (!gJob) {
+      gJob = beginJob(nx[0], nx[1]);
+      gJobs.set(key, gJob);
+      if (gJobs.size > 3) gJobs.delete(gJobs.keys().next().value);
+    }
     // putImageData(768×768) 較吃時間：本幀已用掉超過一半預算就留到下一幀開頭做，跑完也立刻收手避免同幀疊加尖峰
     const isPut = gJob.step === T_STEPS;
     if (isPut && steps > 0 && performance.now() - t0 >= budget * .5) return;
     stepJob(gJob);
     steps++;
     if (gJob.step > T_STEPS) {
-      gChunks.set(gJob.cy * 1000 + gJob.cx, gJob.c); gJob = null;
+      gJobs.delete(key);
+      gChunks.set(key, gJob.c);
       if (gChunks.size > 60) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= 44) break; } }
       if (isPut) return;
     }
@@ -116,7 +125,7 @@ export function invalidate(tx, ty) {
   for (let y = ty - 6; y <= ty + 6; y += 2) for (let x = tx - 4; x <= tx + 4; x += 2) {
     const gx = Math.floor(clamp(x, 0, MW - 1) / CH), gy = Math.floor(clamp(y, 0, MH - 1) / CH), gk = gy * 1000 + gx;
     chunks.delete(gx + ',' + gy); if (job && job.cx === gx && job.cy === gy) job = null;
-    gChunks.delete(gk); if (gJob && gJob.cx === gx && gJob.cy === gy) gJob = null;
+    gChunks.delete(gk); gJobs.delete(gk);
   }
 }
 

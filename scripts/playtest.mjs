@@ -1498,7 +1498,11 @@ const pageScript = async () => {
       if (cv3.style.width !== cv.style.width || cv3.style.height !== cv.style.height) throw new Error(`畫布尺寸沒對齊：cv3=${cv3.style.width}x${cv3.style.height} cv=${cv.style.width}x${cv.style.height}`);
       if (!(perf.gl > 0)) throw new Error('perf.gl 沒有更新（一直是 0）');
       if (!(perf.ents > 0) || !(perf.calls > 0)) throw new Error(`3D 沒有畫出東西：ents=${perf.ents} calls=${perf.calls}`);
-      // 驗證 invalidate 會同步遞增 mapVer 並清掉該處的 3D 地面快取，後續幾幀可順利重烤
+      // 驗證受擊紅邊、回血綠邊、戰技刀光與高速前瞻預烤都不報錯
+      G.me.hurt = .3; G.me.healGlow = .5; pressed.skill = true;
+      input.mx = .8; input.my = -.6;
+      step(15, { god: true, atkEvery: 8 });
+      input.mx = 0; input.my = 0;
       const tx = Math.floor(G.me.x / 16), ty = Math.floor(G.me.y / 16), gx = Math.floor(tx / ch.CH), gy = Math.floor(ty / ch.CH);
       const v0 = ch.mapVer;
       ch.invalidate(tx, ty);
