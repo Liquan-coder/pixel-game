@@ -44,9 +44,12 @@ const BIOME_3D: Record<string, BiomeLight> = {
   den:     { sunCol: 0x9aa4e8, sunInt: 0.75, sunOff: [-10, 24, 14], skyCol: 0x2a2444, gndCol: 0x141020, hemiInt: 0.52, fogCol: 0x161224, fogN: 32, fogF: 64, ptBoost: 2.6, lantern: 1.2 },
   snow:    { sunCol: 0xdceeff, sunInt: 2.15, sunOff: [-15, 22, 12], skyCol: 0xcce0ff, gndCol: 0x546888, hemiInt: 1.55, fogCol: 0xc2d6ee, fogN: 40, fogF: 82, ptBoost: 1.4, lantern: 0 },
   swamp:   { sunCol: 0x88b472, sunInt: 1.05, sunOff: [-12, 20, 10], skyCol: 0x4c6848, gndCol: 0x182616, hemiInt: 0.78, fogCol: 0x243422, fogN: 33, fogF: 66, ptBoost: 2.2, lantern: .9 },
-  dungeon: { sunCol: 0x706898, sunInt: 0.32, sunOff: [-8,  26, 8],  skyCol: 0x1c182c, gndCol: 0x0a0812, hemiInt: 0.34, fogCol: 0x0b0914, fogN: 28, fogF: 58, ptBoost: 3.1, lantern: 1.9 },
+  dungeon: { sunCol: 0x706898, sunInt: 0.32, sunOff: [-8,  26, 8],  skyCol: 0x1c182c, gndCol: 0x0a0812, hemiInt: 0.34, fogCol: 0x0b0914, fogN: 46, fogF: 92, ptBoost: 3.1, lantern: 5.5 },   // 提燈跟火把差不多亮：2D 主角身邊那一圈光會把大半個房間照亮
   elf:     { sunCol: 0xb8d4ff, sunInt: 1.65, sunOff: [-16, 24, 14], skyCol: 0x88a8e0, gndCol: 0x283654, hemiInt: 1.22, fogCol: 0x506894, fogN: 38, fogF: 78, ptBoost: 1.7, lantern: .5 },
 };
+/** 3D 光照大概的亮度（天光 + 太陽，0~1 左右） */
+function lum3(sky: THREE.Color, hi: number, sc: THREE.Color, si: number) { const l = (c: THREE.Color) => .3 * c.r + .59 * c.g + .11 * c.b; return (hi * l(sky) + si * l(sc) * .6) / Math.PI; }
+const PLAINS_K = (() => { const P = BIOME_3D.plains; return lum3(new THREE.Color(P.skyCol), P.hemiInt, new THREE.Color(P.sunCol), P.sunInt) / (1 - .06); })();   // 平原（2D amb .06）的亮度當基準
 const curL = {
   sunCol: new THREE.Color(0xfff0cc), skyCol: new THREE.Color(0xc2e2ff), gndCol: new THREE.Color(0x4b5c34), fogCol: new THREE.Color(0xb6cde0),
   sunInt: 2.35, hemiInt: 1.55, fogN: 46, fogF: 94, ptBoost: 1, lantern: 0, sx: -14, sy: 25, sz: 10, init: false,
@@ -873,6 +876,10 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   curL.sx += (B.sunOff[0] - curL.sx) * lk; curL.sy += (B.sunOff[1] - curL.sy) * lk; curL.sz += (B.sunOff[2] - curL.sz) * lk;
   sun.color.copy(curL.sunCol); sun.intensity = curL.sunInt;
   hemi.color.copy(curL.skyCol); hemi.groundColor.copy(curL.gndCol); hemi.intensity = curL.hemiInt;
+  /* 整體亮度跟 2D 一樣：2D 是在畫面蓋一層 amb 透明度的暗色（剩 1 - amb 的亮度）。上面各地區的光只決定「色調」，
+     照它算出來的亮度常常只有 2D 的幾分之一（地城約 3%，整片黑；森林、沼澤、巢穴也偏暗），所以等比例調亮到跟 2D 同樣亮。以平原為準：平原 k = 1 */
+  const k = Math.max(1, (1 - amb) / Math.max(.005, lum3(hemi.color, hemi.intensity, sun.color, sun.intensity)) * PLAINS_K);
+  hemi.intensity *= k; sun.intensity *= k;
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
   const stx = Math.round(tx / 4) * 4, stz = Math.round(tz / 4) * 4;       // 太陽陰影 4 格對齊：涵蓋全畫面仍有 ±20 格餘裕，跑步時陰影重繪頻率降為 1/8
