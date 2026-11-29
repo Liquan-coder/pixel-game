@@ -1,6 +1,6 @@
 import { G } from '../core/state';
 import { TAU, clamp } from '../core/util';
-import { HK, LH, LW, ctx, snapF } from '../core/canvas';
+import { HK, LH, LW, ctx, isTouch, snapF } from '../core/canvas';
 import { OL } from '../art/sprite';
 import { SH, sculpt } from '../art/monsters';
 import { MH, MW, TS, torches } from './map';
@@ -55,6 +55,12 @@ export function groundChunk(cx, cy) {
    want = 想要的區塊（最急迫／正前方的在前），每次最多花 budget 毫秒；用小型半成品池保留最多 3 塊進度，跑太快轉向時能立刻優先烤正前方又不浪費先前進度 */
 const gJobs = new Map<number, Job>();
 export const groundReady = (cx: number, cy: number) => gChunks.get(cy * 1000 + cx) || null;
+/* 3D 地形要重建的區塊（invalidate 改過地圖格子的）：three3d.ts 每幀拿走。
+   跟「gChunks 為了省記憶體丟掉的畫布」分開：丟掉的畫布 3D 已經上傳好了，不用重建 */
+export const dirtyChunks = new Set<number>();
+/* 烤好的地面畫布最多留幾張（每張 768×768 ≈ 2.4MB）：上傳成 3D 之後貼圖自己抓著畫布，這裡只要留還沒上傳的。
+   手機 Safari 的畫布總量有上限，超過會畫不出來或整頁重新載入，所以手機留少一點 */
+const gMax = () => isTouch ? 16 : 60, gKeep = () => isTouch ? 10 : 44;   // 用函式：canvas.ts 和這個檔案互相 import，載入當下 isTouch 還沒準備好
 export function groundBake(want: [number, number][], budget: number) {
   if (budget <= 0) return;
   const t0 = performance.now();
@@ -77,7 +83,7 @@ export function groundBake(want: [number, number][], budget: number) {
     if (gJob.step > T_STEPS) {
       gJobs.delete(key);
       gChunks.set(key, gJob.c);
-      if (gChunks.size > 60) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= 44) break; } }
+      if (gChunks.size > gMax()) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= gKeep()) break; } }
       if (isPut) return;
     }
   }
@@ -125,7 +131,7 @@ export function invalidate(tx, ty) {
   for (let y = ty - 6; y <= ty + 6; y += 2) for (let x = tx - 4; x <= tx + 4; x += 2) {
     const gx = Math.floor(clamp(x, 0, MW - 1) / CH), gy = Math.floor(clamp(y, 0, MH - 1) / CH), gk = gy * 1000 + gx;
     chunks.delete(gx + ',' + gy); if (job && job.cx === gx && job.cy === gy) job = null;
-    gChunks.delete(gk); gJobs.delete(gk);
+    gChunks.delete(gk); gJobs.delete(gk); dirtyChunks.add(gk);
   }
 }
 

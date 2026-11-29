@@ -13,7 +13,7 @@ import { G } from '../core/state';
 import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TREE, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
-import { CH, groundBake, groundReady, mapVer } from '../world/chunks';
+import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
 import { HERO } from '../art/hero';
 import { perf, three } from './isoState';
 
@@ -23,7 +23,7 @@ const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡�
    關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。3D 內部對齊像素格，外層 CSS translate3d 補回小數位移 */
 let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
 const wantRS = () => {
-  if (ECO) return 3;
+  if (ECO || isTouch) return 3;                                          // 手機一律 1:1：2× 超採樣要算 4 倍的像素，又燙又耗電，小螢幕也看不出差別
   const phys = Math.round(SCALE * Math.max(1, Math.min(3, window.devicePixelRatio || 1)));
   return phys >= 6 ? 6 : 3;
 };
@@ -174,7 +174,7 @@ function terrainChunk(gx: number, gy: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
   m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(tex)) }));
-  m.castShadow = hasRaised; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
+  m.castShadow = false; m.receiveShadow = true;                         // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影 m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
   return m;
 }
 
@@ -500,8 +500,8 @@ function buildLandmark(sp: LandmarkSpec) {
       const sg = new THREE.BoxGeometry(.16, 2.8, .12); sg.translate(0, 1.4, 0); sg.applyMatrix4(rotM); sparGeos.push(sg);
       const sl = new THREE.BoxGeometry(.65, 2.1, .06); sl.translate(.38, 1.65, .02); sl.applyMatrix4(rotM); sailGeos.push(sl);
     }
-    const spM = new THREE.Mesh(mergeGeos(sparGeos), sparM); spM.castShadow = true; hub.add(spM);
-    const slM = new THREE.Mesh(mergeGeos(sailGeos), sailM); slM.castShadow = true; hub.add(slM);
+    // 葉片不投影：會轉的東西投影 = 陰影每幾幀就要整張重畫，手機會一直發燙
+    hub.add(new THREE.Mesh(mergeGeos(sparGeos), sparM), new THREE.Mesh(mergeGeos(sailGeos), sailM));
     g.add(hub); spin = hub;
   } else if (sp.kind === 'tower') {                                      // 斷塔／鐘樓：6 格高石塔＋殘缺垛口＋發光烽火
     addBox(2.2, 4.8, 2.2, 0, 2.4, 0, stMat);
@@ -818,7 +818,14 @@ const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
 let lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
 let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
-let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9, shadowSpinTick = 0;
+let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9;
+const bakeWant: [number, number][] = [];
+/* 3D 地形最多留幾塊（每塊一張 768×768 貼圖＋mipmap ≈ 3MB 顯示卡記憶體，貼圖還抓著原本的畫布）：手機畫面只要 4~9 塊 */
+const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
+function dropTerr(k: number, m: THREE.Mesh) {
+  const mat = m.material as THREE.MeshLambertMaterial;
+  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); scene.remove(m); terr.delete(k);
+}
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
   const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
@@ -838,13 +845,12 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const stx = Math.round(tx / 4) * 4, stz = Math.round(tz / 4) * 4;       // 太陽陰影 4 格對齊：涵蓋全畫面仍有 ±20 格餘裕，跑步時陰影重繪頻率降為 1/8
   sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
   let shadowDirty = stx !== lastSunX || stz !== lastSunZ || Math.abs(curL.sx - lastSunOx) + Math.abs(curL.sy - lastSunOy) + Math.abs(curL.sz - lastSunOz) > .08;
-  // 地形：機關等改過地圖格子時，清掉已失效的 3D 地形網格以便重建
-  if (lastTerrVer !== mapVer) {
-    lastTerrVer = mapVer; shadowDirty = true;
-    for (const [k, m] of terr) {
-      const gy = (k / 1000) | 0, gx = k - gy * 1000;
-      if (!groundReady(gx, gy)) { m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); }
-    }
+  // 地形：機關等改過地圖格子時，只清掉被改到的那幾塊 3D 地形（chunks.ts 的 dirtyChunks），以便重建。
+  // 不能用「地面畫布還在不在」判斷：畫布會為了省記憶體被丟掉，但 3D 早就上傳好了，不用重烤
+  if (lastTerrVer !== mapVer) { lastTerrVer = mapVer; shadowDirty = true; }
+  if (dirtyChunks.size) {
+    for (const k of dirtyChunks) { const m = terr.get(k); if (m) dropTerr(k, m); }
+    dirtyChunks.clear(); shadowDirty = true;
   }
   // 追蹤玩家移動方向做前瞻預烤：全速衝刺時優先烤正前方的區塊，不再把時間浪費在背後或側邊
   if (!hasPrevMe || Math.hypot(me.x - prevMeX, me.y - prevMeY) > 120) { velX = velY = 0; hasPrevMe = true; }
@@ -880,21 +886,27 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   };
   want.sort((a, b) => prio(a) - prio(b));
   let newTerr = 0, nearMissing = false, visMissing = false;
+  bakeWant.length = 0;
   for (let i = 0; i < want.length; i++) {
     const gx = want[i][0], gy = want[i][1], ax = Math.abs(gx - gx0), ay = Math.abs(gy - gy0);
     const inVis = gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax;
-    if (!groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
-    if (!inVis) continue;
     const key = gy * 1000 + gx;
     let m = terr.get(key);
+    if (!m) bakeWant.push(want[i]);                                      // 已經有 3D 地形的不用再烤
+    if (!m && !groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
+    if (!inVis) continue;
     const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
     if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
-    if (m) { m.visible = true; m.castShadow = !!m.userData.raised && ax <= 1 && ay <= 1; }   // 純平地免進陰影通道
+    if (m) {
+      m.visible = true;
+      const cs = !!m.userData.raised && ax <= 1 && ay <= 1;              // 只有腳邊 3×3 塊、而且有懸崖 / 牆的才投影（純平地免進陰影通道）
+      if (m.castShadow !== cs) { m.castShadow = cs; shadowDirty = true; }   // 投影的塊變了才重畫陰影（新上架的平地不用）
+    }
   }
   // 動態分配烤圖預算：只烤看得到的區塊時給較高預算，外圈預備壓在 0.8ms 內避免拖慢平均幀時
   const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : .8);
-  groundBake(want, bakeBudget);
-  if (terr.size > 40) for (const [k, m] of terr) { if (m.visible) continue; m.geometry.dispose(); ((m.material as THREE.MeshLambertMaterial).map)?.dispose(); scene.remove(m); terr.delete(k); if (terr.size <= 24) break; }
+  groundBake(bakeWant, bakeBudget);
+  if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
   const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
   // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；主角走到房子後面時該棟半透明
@@ -924,7 +936,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     setHouseFaded(k, m, fade);
   }
   // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
-  let newLm = 0, hasSpin = false;
+  let newLm = 0;
   for (const sp of LANDMARK_SPECS) {
     const dx = sp.tx - ptx, dy = sp.ty - pty;
     const show = Math.abs(dx - dy) < 34 && Math.abs(dx + dy) < 30;
@@ -933,11 +945,9 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       let lm = e;
       if (!lm) { if (newLm >= 1) continue; lm = buildLandmark(sp); newLm++; shadowDirty = true; }
       lm.g.visible = true;
-      if (lm.spin && !G.paused) { lm.spin.rotation.z -= d * .65; hasSpin = true; }
+      if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
     } else if (e) e.g.visible = false;
   }
-  if (newTerr > 0) shadowDirty = true;
-  if (hasSpin && (++shadowSpinTick % 8 === 0)) shadowDirty = true;
   if (shadowDirty) {
     lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
     renderer.shadowMap.needsUpdate = true;
@@ -1001,16 +1011,19 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const cols = [0xffe8c4, 0xff9442, 0x5af0dc, 0xaa96ff, 0xffd75a, 0xebf0ff, 0x6eff8c];
   perf.lights = L.length;
   nearL.length = 0;
+  const lanternOn = curL.lantern > .05;
   for (let i = 0; i < L.length; i++) {
     const l = L[i]; if (l.r <= 14) continue;
     const dx = l.x - me.x, dy = l.y - me.y, d2 = dx * dx + dy * dy;
-    if (!l.warm && d2 <= 16) continue;
+    // 主角身上的光（render.ts 加在腳底往上 8px，所以 d2 = 64）：衝刺光（warm 3）一律不佔燈；有提燈時主角光也不佔。
+    // 不然手機只有 3 盞燈，地城裡 提燈 + 主角光 + 衝刺光 會把 3 盞全用在主角身上，火把、營火瞬間變暗
+    if (d2 <= 100 && (l.warm === 3 || (l.warm === 0 && lanternOn))) continue;
     let slot = nearPool[nearL.length]; if (!slot) nearPool.push(slot = { l, d: d2 }); else { slot.l = l; slot.d = d2; }
     nearL.push(slot);
   }
   nearL.sort(byDist);
   let pi = 0;
-  if (curL.lantern > .05) {
+  if (lanternOn) {
     const p = pts[pi++];
     p.position.set(me.x * U, 1.35, me.y * U); p.color.setHex(0xffe6c0);
     p.distance = 8.5; p.intensity = curL.lantern * (.96 + .04 * Math.sin(G.time * 9));

@@ -1528,6 +1528,9 @@ const pageScript = async () => {
       ch.invalidate(tx, ty);
       if (ch.mapVer <= v0) throw new Error('invalidate 沒有更新 mapVer');
       if (ch.groundReady(gx, gy)) throw new Error('invalidate 沒有清掉對應的 3D 地面快取');
+      if (!ch.dirtyChunks.has(gy * 1000 + gx)) throw new Error('invalidate 沒有把改到的區塊標成要重建 3D 地形（dirtyChunks）');
+      { const t3s = imp0.t3; t3s.drawThree(0, 0, [], 0, [0, 0, 0], G.region, 1 / 60); }
+      if (ch.dirtyChunks.size) throw new Error('3D 沒有拿走 dirtyChunks（改過的地形不會重建）');
       const tb0 = performance.now();
       ch.groundBake([[gx, gy]], 3);
       const tb = performance.now() - tb0;
