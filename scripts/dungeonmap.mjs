@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 import { openChrome } from './cdp.mjs';
 const out = process.argv[2] || 'dungeons.png', Z = +(process.argv[3] || 3);
 const server = await createServer({ logLevel: 'error', server: { port: 0, strictPort: false } });
-await server.listen(); const url = server.resolvedUrls.local[0];
+await server.listen(); const url = server.resolvedUrls.local[0] + '?big=0';   // 舊世界（3dtest 預設是新地圖）
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const { send, onEvent } = await openChrome();                       // scripts/cdp.mjs：自動挑 port、時限、結束時一定關掉 Chrome
 await send('Runtime.enable'); await send('Page.navigate', { url }); await wait(3500);

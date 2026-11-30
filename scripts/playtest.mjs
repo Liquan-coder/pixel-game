@@ -18,9 +18,12 @@ if (!url || url === '-') {                                          // 沒指定
   await server.listen(); url = server.resolvedUrls.local[0];
 }
 if (!/[?&](2d|three)\b/.test(url)) url += (url.includes('?') ? '&' : '?') + '2d';   // 大部分測試在 2D 跑（快、跟 main 一樣）；3D 的測試自己打開 three.on
+if (!/[?&]big=/.test(url)) url += '&big=0';   // 測試都在舊世界跑（地城、Boss、機關都在那裡）；3dtest 預設是新地圖
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pageErrors = [];
 const { send, onEvent } = await openChrome();                       // scripts/cdp.mjs：自動挑 port、時限、結束時一定關掉 Chrome
+let lastTest = ''; const testTrail = [];                                                  // 頁面每個測試開始前 console.debug('▶ 名字')：Chrome 當掉時才知道死在哪個測試
+onEvent(m => { if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'debug' && String(m.params.args[0]?.value).startsWith('▶ ')) { lastTest = m.params.args[0].value.slice(2); testTrail.push(lastTest); } });
 onEvent(m => { if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -62,7 +65,7 @@ const pageScript = async () => {
   };
   const only = window.__ONLY;                                         // ONLY=關鍵字|關鍵字 npm run playtest：只跑名字有這些字的測試（開始新遊戲一定跑）
   const run = (name, fn) => { if (only && !name.startsWith('開始新遊戲') && !only.split('|').some(k => name.includes(k))) return; if (G.me && G.me.dead) { log.push('  （' + name + ' 開始前角色是倒下的 → 先扶起來）'); G.me.dead = false; } if (G.me) { G.me.hp = G.me.maxHp; G.me.iframe = 0; }
-    const t0 = performance.now(); try { fn(); log.push('✓ ' + name); } catch (e) { fails.push(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); }
+    console.debug('▶ ' + name + '（JS 記憶體 ' + Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) + ' MB）'); const t0 = performance.now(); try { fn(); log.push('✓ ' + name); } catch (e) { fails.push(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); }
     times.push([name, performance.now() - t0]); };                     // 每個測試花多久：最後印出最慢的幾個
   const tp = (x, y) => { G.me.x = x; G.me.y = y; };
   /* 推石：自己用 BFS 解一次（只在推石區裡推、人要走得到石頭後面），回傳 [[第幾顆, dx, dy], ...]；解不開回傳 null */
@@ -1677,6 +1680,7 @@ const pageScript = async () => {
 
 await send('Runtime.evaluate', { expression: 'window.__ONLY = ' + JSON.stringify(process.env.ONLY || '') });
 const r = await send('Runtime.evaluate', { expression: `(${pageScript})()`, awaitPromise: true, returnByValue: true });
+if (!r.result) { console.log(`✗ Chrome 在跑「${lastTest || '（還沒開始任何測試）'}」時斷掉了：${r.error?.message || JSON.stringify(r).slice(0, 300)}`); console.log('前面跑過的（每 20 個取 1 個）：\n  ' + testTrail.filter((_, i) => i % 20 === 0).join('\n  ')); console.log('頁面錯誤:', pageErrors.length ? pageErrors : '無'); process.exit(1); }
 if (r.result.exceptionDetails) console.log('TEST CRASH', r.result.exceptionDetails.exception?.description);
 const { log = [], fails = [] } = r.result.result?.value || {};
 // 完整跑的時候 log 很長（很佔 AI 的 token），只印最後的總結；ONLY= 只跑一部分或 VERBOSE=1 才印全部

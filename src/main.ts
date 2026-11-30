@@ -93,7 +93,7 @@ function boot(data) {
   const LAB = import.meta.env.DEV && new URLSearchParams(location.search).has('lab');
   if (LAB && !BIG) import('./dev/lab').then(m => m.startLab(startGame));   // 開發用：?lab = 刻印測試場（不存檔）
   if (import.meta.env.DEV) import('./dev/moveDebug').then(m => m.startMoveDebug());   // 開發用：角色連續移動 3 秒以上，畫面上方顯示是什麼在推她（找「自己一直走」的問題）
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has('test')) import('./dev/test').then(m => m.startTest(startGame));
+  if (import.meta.env.DEV && !BIG && new URLSearchParams(location.search).has('test')) import('./dev/test').then(m => m.startTest(startGame));
   if (BIG) Promise.all([import('./dev/bigmap'), LAB ? import('./dev/lab') : null]).then(([b, l]) => b.startBig(l ? () => l.startLab(startGame) : startGame));   // ?lab 也開新地圖：試驗場的工具放在新地圖上        // 開發用：?big=1 / 1.5 / 2 = 不對稱大陸的空白原型（量走路要多久）   // 開發用：?test = 地圖全開 + 全部武器（不存檔）
 }
 try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => ({ save: G.started ? serialize() : null, started: G.started, slot })); } catch (e) {}

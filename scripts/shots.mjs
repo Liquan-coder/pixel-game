@@ -7,7 +7,7 @@ import { openChrome } from './cdp.mjs';
 
 const out = process.argv[2] || 'shots'; mkdirSync(out, { recursive: true });
 const server = await createServer({ logLevel: 'error', server: { port: 0 } }); await server.listen();
-const url = server.resolvedUrls.local[0];
+const url = server.resolvedUrls.local[0] + '?big=0';   // 舊世界（3dtest 預設是新地圖）
 const DEVICES = [                                                   // CSS 寬高（橫放）、dpr。Safari 網址列會吃掉一點高度，這裡用「加到主畫面」全螢幕的大小
   { name: 'iphone-se', w: 667, h: 375, dpr: 2 },
   { name: 'iphone-14', w: 844, h: 390, dpr: 3 },
