@@ -13,7 +13,7 @@ import { RBDEF } from '../world/regionBoss';
 import { despeckle, heights, props } from '../world/terrain';
 import { redrawMini } from '../world/minimap';
 import { buildSites, populateWild, startSites } from './bigSites';
-import { type Biome, SITE, SMOKE, SUB_NAMES, TREE_ADJ, VIGS, carveGorges, carveStreams, initDeco, installDeco, placeVignettes, scatterSub, setLandmarks, subAt } from './bigDeco';
+import { type Biome, PLAIN, SITE, SMOKE, SUB_NAMES, TREE_ADJ, VIGS, carveGorges, carveStreams, initDeco, installDeco, placeVignettes, scatterSub, setLandmarks, subAt } from './bigDeco';
 
 const F = 7 / 3 * (BIG || 1);                                          // 1 格草圖 = F 格地圖
 
@@ -154,8 +154,8 @@ export function genBig(): Uint8Array {
       if (t !== ROAD && t !== BRIDGE) map[i] = area[i] === A['王都'] ? RFLOOR : GROUND; } }
   despeckle();
   props(mulberry32(4242), (x, y) => SITE[I(x, y)] === 1 || CAMPS.some(c => Math.hypot(c.tx - x, c.ty - y) < 7));
-  placeVignettes(ROADS, (x, y) => nearCamp(x, y, 12) || city(x, y));      // 小景點：沿路每 ~25 秒的路一個 + 野外散一些
-  scatterSub();                                                            // 小地形裡的巨菇、晶簇、白骨……
+  if (!PLAIN) placeVignettes(ROADS, (x, y) => nearCamp(x, y, 12) || city(x, y));      // 小景點：沿路每 ~25 秒的路一個 + 野外散一些
+  if (!PLAIN) scatterSub();                                                            // 小地形裡的巨菇、晶簇、白骨……
   populateWild(area, [A['起始原野'], A['南方邊陲岬角']]);                  // 野外的怪照邏輯出生（先做起始原野、岬角）
   heights();
   const P = (x: number, y: number) => ({ x: Math.round(x * F) * TS + 8, y: Math.round(y * F) * TS + 8 });
@@ -216,7 +216,7 @@ export async function startBig(startGame: (cont: boolean) => void) {
   let vi = -1; const jump = () => { if (!VIGS.length) return; vi = (vi + 1) % VIGS.length; const v = VIGS[vi];   // 檢查用：傳送到下一個小景點的南邊一點
     G.me.x = v.x * TS + 8; G.me.y = (v.y + 3) * TS + 8; nxt.textContent = `${v.name}（${vi + 1}/${VIGS.length}）→ 下一個 (N)`; };
   nxt.onclick = jump; window.addEventListener('keydown', e => { if (e.key === 'n' || e.key === 'N') jump(); });
-  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center'; row.append(nxt, btn);
+  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center'; row.append(...(PLAIN ? [] : [nxt]), btn);   // PLAIN：沒有小景點，不放「下一個景點」
   box.append(txt, row); document.body.append(box);
   const s0 = CAMPS[0];
   setInterval(() => { const tx = Math.floor(G.me.x / TS), ty = Math.floor(G.me.y / TS), s = Math.floor((performance.now() - t0) / 1000);
