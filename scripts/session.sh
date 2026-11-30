@@ -45,6 +45,7 @@ git -C "${ROOT}" worktree add -q -b "${n}" "${WT}/${n}" "${base}"
 if [ "${base}" = main ]; then ln -s ../../node_modules "${WT}/${n}/node_modules"
 else echo "${base}" > "${WT}/${n}/.session-base"; ln -s "../${base}/node_modules" "${WT}/${n}/node_modules"; fi   # 3dtest 多裝了 three.js，用它的
 ln -s ../../docs "${WT}/${n}/docs"                                        # 設計筆記大家共用（docs/ 不進 git）
+[ -e "${WT}/${n}/AGENTS.md" ] || ln -s ../../AGENTS.md "${WT}/${n}/AGENTS.md"   # AGENTS.md 只在主資料夾（不進 git）；Codex 等不會往上層找，連一份進來。CLAUDE.md 不用連，Claude 會往上層讀
 p=5174; while lsof -iTCP:${p} -sTCP:LISTEN >/dev/null 2>&1 || grep -qx "${p}" "${WT}"/*/.session-port 2>/dev/null; do p=$((p + 1)); done
 echo "${p}" > "${WT}/${n}/.session-port"
 ip=$(ipconfig getifaddr en0 2>/dev/null || true)
