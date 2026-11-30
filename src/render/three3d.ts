@@ -69,9 +69,12 @@ const BIOME_3D: Record<string, BiomeLight> = {
   den:     { sunCol: 0x9aa4e8, sunInt: 0.75, sunOff: [-10, 24, 14], skyCol: 0x2a2444, gndCol: 0x141020, hemiInt: 0.52, fogCol: 0x161224, fogN: 32, fogF: 64, ptBoost: 2.6, lantern: 1.2 },
   snow:    { sunCol: 0xdceeff, sunInt: 2.15, sunOff: [-15, 22, 12], skyCol: 0xcce0ff, gndCol: 0x546888, hemiInt: 1.55, fogCol: 0xc2d6ee, fogN: 40, fogF: 82, ptBoost: 1.4, lantern: 0 },
   swamp:   { sunCol: 0x88b472, sunInt: 1.05, sunOff: [-12, 20, 10], skyCol: 0x4c6848, gndCol: 0x182616, hemiInt: 0.78, fogCol: 0x243422, fogN: 33, fogF: 66, ptBoost: 2.2, lantern: .9 },
-  dungeon: { sunCol: 0x706898, sunInt: 0.32, sunOff: [-8,  26, 8],  skyCol: 0x1c182c, gndCol: 0x0a0812, hemiInt: 0.34, fogCol: 0x0b0914, fogN: 28, fogF: 58, ptBoost: 3.1, lantern: 1.9 },
+  dungeon: { sunCol: 0x706898, sunInt: 0.32, sunOff: [-8,  26, 8],  skyCol: 0x1c182c, gndCol: 0x0a0812, hemiInt: 0.34, fogCol: 0x0b0914, fogN: 46, fogF: 92, ptBoost: 3.1, lantern: 5.5 },   // 提燈跟火把差不多亮：2D 主角身邊那一圈光會把大半個房間照亮
   elf:     { sunCol: 0xb8d4ff, sunInt: 1.65, sunOff: [-16, 24, 14], skyCol: 0x88a8e0, gndCol: 0x283654, hemiInt: 1.22, fogCol: 0x506894, fogN: 38, fogF: 78, ptBoost: 1.7, lantern: .5 },
 };
+/** 3D 光照大概的亮度（天光 + 太陽，0~1 左右） */
+function lum3(sky: THREE.Color, hi: number, sc: THREE.Color, si: number) { const l = (c: THREE.Color) => .3 * c.r + .59 * c.g + .11 * c.b; return (hi * l(sky) + si * l(sc) * .6) / Math.PI; }
+const PLAINS_K = (() => { const P = BIOME_3D.plains; return lum3(new THREE.Color(P.skyCol), P.hemiInt, new THREE.Color(P.sunCol), P.sunInt) / (1 - .06); })();   // 平原（2D amb .06）的亮度當基準
 const curL = {
   sunCol: new THREE.Color(0xfff0cc), skyCol: new THREE.Color(0xc2e2ff), gndCol: new THREE.Color(0x4b5c34), fogCol: new THREE.Color(0xb6cde0),
   sunInt: 2.35, hemiInt: 1.55, fogN: 46, fogF: 94, ptBoost: 1, lantern: 0, sx: -14, sy: 25, sz: 10, init: false,
@@ -110,6 +113,40 @@ function init() {
   scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
   ready = true;
   if (location.search.includes('lab')) (window as any).__t3 = { scene, renderer, sun, inst, cam };   // ?lab 除錯用
+}
+/* ---------- ?lab 效能實驗：一次關一樣，看是哪一樣在拖慢手機（只給測試用，正式遊戲全部是 true） ----------
+   shadow = 太陽影子（shadow map）；pts = 火把、營火的點光源；lit = 打光材質（false 就換成不算光的 MeshBasicMaterial，顏色直接用貼圖原色）；
+   blend = 紙片的半透明混色（false 就改走不透明那一批：不混色、不用排前後，只剩挖空） */
+export const fx3 = { shadow: true, pts: true, lit: true, blend: true };
+const basicOf = new WeakMap<THREE.Material, THREE.Material>(), litOf = new WeakMap<THREE.Material, THREE.Material>();   // 原本的材質 ↔ 不打光的版本
+const muted = new Set<THREE.Material>();                                // 被「關混色」暫時改成不透明的材質（開回來要還原）
+let fxSwapped = false;
+function asBasic(m: THREE.Material): THREE.Material {
+  if (!(m as any).isMeshLambertMaterial) return m;
+  let b = basicOf.get(m); if (b) return b;
+  const s = m as THREE.MeshLambertMaterial;
+  b = new THREE.MeshBasicMaterial({ map: s.map, color: s.color, vertexColors: s.vertexColors, transparent: s.transparent || muted.has(s), opacity: s.opacity, alphaTest: s.alphaTest,
+    depthWrite: s.depthWrite, side: s.side, premultipliedAlpha: s.premultipliedAlpha, blending: s.blending, fog: s.fog,
+    polygonOffset: s.polygonOffset, polygonOffsetFactor: s.polygonOffsetFactor, polygonOffsetUnits: s.polygonOffsetUnits });
+  b.onBeforeCompile = s.onBeforeCompile; b.customProgramCacheKey = s.customProgramCacheKey;   // 立牌的 depthBias 也要跟著
+  basicOf.set(m, b); litOf.set(b, m); return b;
+}
+function fxMat(m: THREE.Material): THREE.Material {
+  let o = litOf.get(m) ?? m;                                            // 先換回原本的材質，再照現在的開關換
+  if (!fx3.lit) o = asBasic(o);
+  if (!fx3.blend && o.transparent && o.alphaTest > 0 && o.blending === THREE.NormalBlending && o.depthWrite) { o.transparent = false; o.needsUpdate = true; muted.add(o); }
+  return o;
+}
+function applyFx3() {
+  sun.castShadow = fx3.shadow;
+  if (renderer.shadowMap.enabled !== fx3.shadow) { renderer.shadowMap.enabled = fx3.shadow; renderer.shadowMap.needsUpdate = true; }
+  for (const p of pts) p.visible = fx3.pts;                             // 看不見的燈不會進 shader 的光照迴圈
+  if (fx3.blend && muted.size) { for (const m of muted) { m.transparent = true; m.needsUpdate = true; } muted.clear(); }
+  const need = !fx3.lit || !fx3.blend;
+  if (!need && !fxSwapped) return;                                      // 平常（全開）什麼都不做，不影響正式遊戲
+  scene.traverse(o => { const mm = o as THREE.Mesh; if (!mm.isMesh) return;
+    if (Array.isArray(mm.material)) { const a = mm.material; for (let i = 0; i < a.length; i++) a[i] = fxMat(a[i]); } else mm.material = fxMat(mm.material); });
+  fxSwapped = need;
 }
 /* 像素抗鋸齒取樣：貼圖用線性過濾，但取樣點吸到最近的像素中心，只在像素交界那不到 1 個螢幕像素的地方混色。
    效果 = 像素一樣銳利，可是放大倍率不是整數、或鏡頭小數移動時，像素邊緣不會一格寬一格窄地閃（透視鏡頭一定會遇到）。
@@ -947,7 +984,7 @@ const bakeWant: [number, number][] = [];
 const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
 function dropTerr(k: number, m: THREE.Mesh) {
   const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshLambertMaterial;   // [1] 是共用的岩壁材質，不丟
-  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); scene.remove(m); terr.delete(k);
+  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);
   for (const c of m.children) (c as THREE.Mesh).geometry?.dispose();    // 石頭（材質是共用的，不丟）
 }
 /** ?lab 切換「懸崖：方正 / 不規則」：所有 3D 地形丟掉重建 */
@@ -969,6 +1006,10 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   curL.sx += (B.sunOff[0] - curL.sx) * lk; curL.sy += (B.sunOff[1] - curL.sy) * lk; curL.sz += (B.sunOff[2] - curL.sz) * lk;
   sun.color.copy(curL.sunCol); sun.intensity = curL.sunInt;
   hemi.color.copy(curL.skyCol); hemi.groundColor.copy(curL.gndCol); hemi.intensity = curL.hemiInt;
+  /* 整體亮度跟 2D 一樣：2D 是在畫面蓋一層 amb 透明度的暗色（剩 1 - amb 的亮度）。上面各地區的光只決定「色調」，
+     照它算出來的亮度常常只有 2D 的幾分之一（地城約 3%，整片黑；森林、沼澤、巢穴也偏暗），所以等比例調亮到跟 2D 同樣亮。以平原為準：平原 k = 1 */
+  const k = Math.max(1, (1 - amb) / Math.max(.005, lum3(hemi.color, hemi.intensity, sun.color, sun.intensity)) * PLAINS_K);
+  hemi.intensity *= k; sun.intensity *= k;
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
   const stx = Math.round((view.x0 + view.x1) / 8) * 4, stz = Math.round((view.z0 + view.z1 + 6) / 8) * 4;   // 太陽陰影框在畫面看得到的地面中間（往南多 3 格給高的東西），4 格對齊：跑步時陰影重繪頻率降為 1/8
@@ -1169,6 +1210,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     p.distance = Math.max(4.5, n.l.r * U * 1.85);
     p.intensity = (n.l.warm ? 2.6 : 1.3) * curL.ptBoost * fl;
   }
+  applyFx3();
   const t2 = performance.now();
   renderer.render(scene, cam);
   const t3 = performance.now();

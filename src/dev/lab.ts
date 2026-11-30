@@ -10,6 +10,7 @@ import { iso, perf, three } from '../render/isoState';
 import { setRoughCliffs, setThreeVisible, stand } from '../render/three3d';
 const BILLN = () => stand.up ? '立牌：直立' : '立牌：面向鏡頭';
 import { cliffOpt } from '../render/cliff3d';
+import { mountBench } from './bench3d';
 import { rr } from '../core/util';
 import { INV_MAX, WT, makeSeal, makeWeapon } from '../data/items';
 import { SEAL_COST } from '../data/forge';
@@ -144,6 +145,7 @@ function panel() {
   <button type="button" tabindex="-1" data-a="smith">鐵匠・刻印</button>
   <button type="button" tabindex="-1" data-a="min" class="keep">－</button>`;
   document.body.appendChild(bar);
+  mountBench(bar, bar.querySelector('[data-a="smith"]'), pack);           // 3D 效能實驗：四個開關 + 自動測 90 秒（dev/bench3d.ts）
   { const pe = bar.querySelector<HTMLElement>('.perf'); let n = 0, t = performance.now();   // 效能：每秒幾幀、畫一幀幾毫秒（16.7ms = 60 幀的上限）
     const cnt = () => { n++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
     let wn = 0;
