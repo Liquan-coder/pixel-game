@@ -19,6 +19,7 @@ import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, rou
 import { HERO } from '../art/hero';
 import { iso, perf, three } from './isoState';
 import { ground } from './groundAt';
+import { isPropKey, propOf, type MkMat } from './props3d';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
 const PITCH = 54 * Math.PI / 180, FOV = 30;                             // 鏡頭往下看 54°、上下視角 30°（透視比傳說對決弱一點，像素比較不會變形）
@@ -37,12 +38,24 @@ function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * cur
    · 腳底釘在地面上真正的那一點：鏡頭怎麼動，腳都黏在同一塊地上，不會「飄」
    · 「不要插進地面」只在深度上讓一點（depthBias），畫面上的位置完全不動。
      以前是把整張圖往鏡頭推，沒有透視時看不出來；透視鏡頭下推過的圖比地面移動得快，看起來在地上滑
-   · stand.up：true = 圖真的直立在地上（預設，12/1 使用者定案：跟房子一樣隨透視傾斜、影子清楚落在東北；
-     鏡頭往下看 54°，所以圖拉高 1/cos54° ≈ 1.7 倍，畫面下緣的會被壓扁、上緣的被拉長）；
-     false = 圖面向鏡頭（像素不變形，但像貼紙）。?lab 可以切換，網址 ?bill=cam 一開始就是面向鏡頭 */
-export const stand = { up: new URLSearchParams(location.search).get('bill') !== 'cam' };
+   · stand.mode（立牌往北仰多少，0° = 直立、54° = 正對鏡頭）：
+     'half' = 半立，往後仰 27°（預設，12/1 使用者看過範例圖定案）：像站在地上、影子落在東北，只要拉高 1/cos27° ≈ 1.12 倍，
+              畫面上下緣幾乎不變形；
+     'up'   = 直立：拉高 1/cos54° ≈ 1.7 倍，畫面下緣被壓扁約 40%、上緣被拉長約 32%；
+     'cam'  = 正對鏡頭：像素完全不變形，但像貼紙、影子幾乎看不到。
+     ?lab 可以輪流切換；網址 ?bill=up / ?bill=cam 一開始就是那一種。
+     石柱、石頭、箱子、墓碑不是立牌，是真的 3D（props3d.ts） */
+type StandMode = 'half' | 'up' | 'cam';
+export const stand = { mode: (({ up: 'up', cam: 'cam' } as Record<string, StandMode>)[new URLSearchParams(location.search).get('bill') ?? ''] ?? 'half') as StandMode };
+export const STAND_LEAN: Record<StandMode, number> = { half: 27 * Math.PI / 180, up: 0, cam: PITCH };
 const SU = new THREE.Vector3();                                          // 立牌的「上」方向（長度 = 1 世界像素在主角那一圈看起來的高度）
-function setSU() { if (stand.up) SU.set(0, 1 / Math.cos(PITCH), 0); else SU.copy(CU); }   // 直立：拉長 1/cos54° ≈ 1.7 倍，主角附近看起來一樣高
+const LEAN_Q = new THREE.Quaternion(), XAX = new THREE.Vector3(1, 0, 0);
+/** 往北仰 θ 的立牌：上方向 (0, cosθ, -sinθ)，鏡頭只看得到它的 cos(54° - θ)，所以拉長 1/cos(54° - θ)，主角附近看起來跟原圖一樣高 */
+function setSU() {
+  if (stand.mode === 'cam') { SU.copy(CU); return; }
+  const th = STAND_LEAN[stand.mode];
+  SU.set(0, Math.cos(th), -Math.sin(th)).multiplyScalar(1 / Math.cos(PITCH - th)); LEAN_Q.setFromAxisAngle(XAX, -th);
+}
 /** 只改深度、不改畫面位置：每個頂點沿著「它跟鏡頭的連線」往鏡頭靠 tiles 格再算深度（畫面上的 x、y 不變） */
 function depthBias<M extends THREE.Material>(m: M, tiles: number): M {
   m.onBeforeCompile = sh => {
@@ -653,11 +666,14 @@ function objBill(tx: number, ty: number, key: string): Bill {
   b = { tex, mat, w: cw, h: chh, fx: ox + TA / 2, fy: oy + TA }; bills.set(key, b);
   return b;
 }
+/** 3D 小物件（props3d.ts）的材質：像素取樣、depthBias 跟角色一樣（主角跟石柱的前後關係才對） */
+const propMat: MkMat = (c, cutout) => depthBias(new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)), alphaTest: cutout ? .5 : 0, premultipliedAlpha: true,
+  side: cutout ? THREE.DoubleSide : THREE.FrontSide, shadowSide: cutout ? THREE.DoubleSide : THREE.FrontSide }), ENT_BIAS);
 function billFadeMat(b: Bill) {
   if (!b.fadeMat) b.fadeMat = depthBias(new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS);
   return b.fadeMat;
 }
-const inst = new Map<string, { m: THREE.InstancedMesh; cap: number }>();
+const inst = new Map<string, { m: THREE.InstancedMesh; cap: number; prop?: boolean }>();
 const occPool: THREE.Mesh[] = [];
 const occSet = new Set<number>();
 let lastOccSig = '';
@@ -666,14 +682,13 @@ const quadGeo = new THREE.PlaneGeometry(1, 1);
 const standGeo = (() => { const g = new THREE.PlaneGeometry(1, 1), n = g.attributes.normal;
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, Math.sin(PITCH), Math.cos(PITCH));
   return g; })();
-const billGeo = () => stand.up ? standGeo : quadGeo;
-const ID_Q = new THREE.Quaternion();
+const billGeo = () => stand.mode === 'cam' ? quadGeo : standGeo;
 /** 物件立牌的中心、旋轉、大小：腳底 (fx, fy)（世界像素）釘在地上 */
 function billPose(b: Bill, fx: number, fy: number) {
   const s = U / AR, ox = (b.w / 2 - b.fx) * s, oy = (b.fy - b.h / 2) * s;
   snapV(p3.set(fx * U, 0, fy * U).addScaledVector(CR, ox).addScaledVector(SU, oy));
   sc3.set(b.w * s, b.h * s * SU.length(), 1);
-  return stand.up ? ID_Q : cam.quaternion;
+  return stand.mode === 'cam' ? cam.quaternion : LEAN_Q;
 }
 
 /* ---------- 角色、怪：攔截原本的畫法，直接變成 3D 的小方塊（不用每幀上傳圖） ----------
@@ -975,7 +990,8 @@ const groups = new Map<string, number[]>(), want: [number, number][] = [];
 const wantPool: [number, number][] = Array.from({ length: 36 }, () => [0, 0]);
 const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [];
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
-let lastStand = stand.up, lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
+let lastObjVx = -9999, lastObjVz = -9999;
+let lastStand = stand.mode, lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
 let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
 const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shZ = new THREE.Vector3(), shC = new THREE.Vector3();
 let shTex = 48 / 1024;                                                  // 一格陰影像素在地上多寬（格）
@@ -1082,8 +1098,10 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   groundBake(bakeWant, bakeBudget);
   if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
-  if (stand.up !== lastStand) { lastStand = stand.up; setSU(); lastObjVer = -1; renderer.shadowMap.needsUpdate = true; }   // ?lab 切換立牌的擺法：物件重排、影子重畫
-  const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
+  if (stand.mode !== lastStand) { lastStand = stand.mode; setSU(); lastObjVer = -1; renderer.shadowMap.needsUpdate = true; }   // ?lab 切換立牌的擺法：物件重排、影子重畫
+  // 物件照「看得到的範圍」（view）擺：傳送、在營火重生之後鏡頭要飄一陣子才到，所以鏡頭移動一格也要重擺（不然新地方的樹、石柱一直不出現）
+  const vcx = Math.round((view.x0 + view.x1) / 2), vcz = Math.round((view.z0 + view.z1) / 2);
+  const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer || vcx !== lastObjVx || vcz !== lastObjVz;
   const hsx = ovX(me.x, me.y), hsy = ovY(me.x, me.y) - 10;              // 主角身體中間在畫面上的位置（判斷有沒有被樹、房子擋住）
   // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），在看得到的範圍裡才顯示；主角走到房子後面（北邊）時該棟半透明
   let builtHouse = false;
@@ -1143,7 +1161,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   }
   // 物件紙片：樹 / 石頭 / 大樹 / 石柱（依實際視口尺寸裁切，手機掃描格數與 GPU 實例數直接砍半）
   if (tileChanged || occSig !== lastOccSig) {
-    lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig;
+    lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig; lastObjVx = vcx; lastObjVz = vcz;
     for (const g of groups.values()) g.length = 0;
     let occIdx = 0;
     // 看得到的地面 + 邊緣：左右 3 格、北邊 2 格、南邊 7 格（樹和大樹很高，腳在畫面下緣外，樹冠還會露出來）；主角換格才重排，所以邊緣多留一點
@@ -1152,6 +1170,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     for (let y = oy0; y <= oy1; y++) for (let x = ox0; x <= ox1; x++) {
       if (map[y * MW + x] === HOUSE) continue;
       const k = objectKey(x, y); if (!k) continue;
+      if (isPropKey(k)) { let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y); continue; }   // 石柱、石頭、箱子、墓碑：真的 3D（props3d.ts）
       const b = objBill(x, y, k);
       if (occSet.has(y * MW + x)) {                                      // 遮住主角的這 1~3 棵樹：改進半透明池顯示，露出背後的玩家
         let om = occPool[occIdx];
@@ -1168,12 +1187,14 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     for (const [k, e] of inst) { const g = groups.get(k); if (!g || !g.length) e.m.count = 0; }
     for (const [k, g] of groups) {
       const n = g.length / 2; if (!n) continue;
-      const b = bills.get(k); let e = inst.get(k);
+      const pr = isPropKey(k) ? propOf(k, propMat) : null, b = bills.get(k); let e = inst.get(k);
+      if (!pr && !b) continue;
       if (!e || e.cap < n) { if (e) { scene.remove(e.m); e.m.dispose(); }
-        const cap = Math.max(16, 2 ** Math.ceil(Math.log2(n))), m = new THREE.InstancedMesh(billGeo(), b.mat, cap);
-        m.frustumCulled = false; m.castShadow = true; scene.add(m); inst.set(k, e = { m, cap }); }   // 投出真的影子（往東北落），跟房子一樣
-      if (e.m.geometry !== billGeo()) e.m.geometry = billGeo();
+        const cap = Math.max(16, 2 ** Math.ceil(Math.log2(n))), m = pr ? new THREE.InstancedMesh(pr.geo, pr.mats, cap) : new THREE.InstancedMesh(billGeo(), b.mat, cap);
+        m.frustumCulled = false; m.castShadow = true; m.receiveShadow = !!pr; scene.add(m); inst.set(k, e = { m, cap, prop: !!pr }); }   // 投出真的影子（往東北落），跟房子一樣
+      if (!pr && e.m.geometry !== billGeo()) e.m.geometry = billGeo();
       for (let j = 0; j < n; j++) {
+        if (pr) { e.m.setMatrixAt(j, mtx.makeTranslation(g[2 * j] + .5, 0, g[2 * j + 1] + .5)); continue; }   // 小物件：放在這一格的正中央，不轉、不縮放
         const q = billPose(b, g[2 * j] * TS + 8, g[2 * j + 1] * TS + 16);
         e.m.setMatrixAt(j, mtx.compose(p3, q, sc3));
       }
@@ -1230,9 +1251,11 @@ export function fx3Info() {
   return { lam, swapped, keepDb, muted: muted.size, shadow: renderer.shadowMap.enabled };
 }
 export function billShadowInfo() {
-  let meshes = 0, casting = 0, both = 0;
-  for (const e of inst.values()) { if (!e.m.count) continue; meshes++; if (e.m.castShadow) casting++; if ((e.m.material as THREE.Material).shadowSide === THREE.DoubleSide) both++; }
-  return { meshes, casting, both };
+  let meshes = 0, casting = 0, both = 0, props = 0, propTris = 0, propCast = 0; const keys: string[] = [];
+  for (const [k, e] of inst) { if (!e.m.count) continue;
+    if (e.prop) { keys.push(k); props += e.m.count; propTris += e.m.geometry.attributes.position.count / 3; if (e.m.castShadow && e.m.receiveShadow) propCast++; continue; }   // 真的 3D 小物件
+    meshes++; if (e.m.castShadow) casting++; if ((e.m.material as THREE.Material).shadowSide === THREE.DoubleSide) both++; }
+  return { meshes, casting, both, props, propTris, propCast, mode: stand.mode, keys };
 }
 export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; init(); } renderer.domElement.style.display = on ? '' : 'none'; }
 export { three };

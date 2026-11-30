@@ -668,6 +668,15 @@ const SCN = {
 };
 function shadowEllR(g, cx, cy, rx, ry, a = .28) { g.fillStyle = 'rgba(0,0,0,' + a + ')'; g.beginPath();
   for (let y = -ry; y <= ry; y++) { const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y / ry) ** 2))); if (w > 0) g.rect(Math.round(cx - w), Math.round(cy + y), w * 2, 1); } g.fill(); }
+/** 3D 用（render/props3d.ts）：石柱 / 石頭 / 箱子 / 墓碑的原圖，key 跟 objectKey 一樣。3D 從原圖切出各面的貼圖，不另外畫 */
+export function propArt(key: string): HTMLCanvasElement | null {
+  const c = key[0], r = parseInt(key.slice(1));
+  if (c === 'P') return SCN.pillars[r] ?? null;
+  if (c === 'C') return SCN.crate;
+  if (c === 'G') return SCN.graves[r] ?? null;
+  if (c === 'R') { const [rr, v] = key.slice(1).split('_').map(Number); return SCN.rocks[rr]?.[v] ?? null; }
+  return null;
+}
 /** noShadow = 3D 模式用：不畫腳下的黑橢圓（影子由 3D 投出來，往東北落；畫在圖裡會跟著立牌一起站起來） */
 export function bakeObjectHD(g, tx, ty, x, y, noShadow = false) {
   const i = ty * MW + tx, t = map[i], r = reg[i], h = hash2(tx, ty), jx = Math.round((h - .5) * 8);

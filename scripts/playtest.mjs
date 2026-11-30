@@ -49,7 +49,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1603,7 +1603,41 @@ const pageScript = async () => {
       }
     } finally { Object.assign(fx3, { shadow: true, pts: true, lit: true, blend: true }); step(2, { god: true }); three.on = false; t3.setThreeVisible(false); }
   });
-  run('3D 立牌：預設直立、腳底釘在地上、物件投影子、圖裡不畫影子、地面不畫崖壁正面（docs/11-30討論.md）', () => {
+  run('3D 小物件：石柱、石頭、箱子、墓碑是真的 3D（有頂面、投影子），不是立起來的紙片；傳送之後也會擺到新地方（docs/11-30討論.md 第五章）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, M = imp0.wmap, pr = imp0.props3d, ta = imp0.ta, gen = imp0.gen;
+    // 1. 每一種都做得出來：有三角形、有朝上的面（頂面）、有朝南的面（正對鏡頭），材質數量對得上
+    const fake = (c, cut) => ({ c, cut }), keys = ['P0', 'P3', 'C', 'G0', 'G1', 'R0_0', 'R1_1', 'R5_0'];
+    for (const k of keys) {
+      if (!ta.propArt(k)) throw new Error(`${k} 沒有原圖`);
+      const p = pr.propOf(k, fake), pos = p.geo.attributes.position, nrm = p.geo.attributes.normal;
+      if (!(pos.count >= 12)) throw new Error(`${k} 的 3D 幾乎沒有三角形：${pos.count / 3}`);
+      let up = 0, south = 0; for (let i = 0; i < nrm.count; i++) { if (nrm.getY(i) > .7) up++; if (nrm.getZ(i) > .5) south++; }
+      if (!up || !south) throw new Error(`${k} 少了頂面或南面：朝上 ${up}、朝南 ${south} 個頂點`);
+      const maxG = Math.max(...p.geo.groups.map(g => g.materialIndex));
+      if (maxG >= p.mats.length) throw new Error(`${k} 的材質不夠：第 ${maxG} 組，只有 ${p.mats.length} 個材質`);
+      let hi = 0; for (let i = 0; i < pos.count; i++) hi = Math.max(hi, pos.getY(i));
+      if (k[0] === 'P' && !(hi > 1.8)) throw new Error(`石柱太矮：${hi.toFixed(2)} 格`);
+      if (k[0] === 'G' && !(hi > .6 && hi < 1.3)) throw new Error(`墓碑高度不對：${hi.toFixed(2)} 格（不要比主角高）`);
+    }
+    if (!pr.isPropKey('P0') || pr.isPropKey('T0_0_0') || pr.isPropKey('B')) throw new Error('isPropKey 分錯了：樹、大樹要留在立牌');
+    // 2. 遊戲裡：走到石柱旁邊，石柱是實體的 3D（會投影、也接影子），不是紙片
+    let px = -1, py = -1;
+    for (let y = 10; y < M.WH - 10 && px < 0; y++) for (let x = 10; x < M.MW - 10; x++) if (gen.tileAt(x, y) === M.PILLAR && gen.tileAt(x, y + 2) === M.GROUND) { px = x; py = y; break; }
+    if (px < 0) throw new Error('地圖上找不到石柱');
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      step(10, { god: true });                                           // 先在原地畫一次（物件照原地擺好）
+      const me = G.players[0]; me.x = px * 16 + 8; me.y = (py + 2) * 16 + 8;   // 傳送到石柱南邊 2 格
+      // 鏡頭要飄一陣子才到；主角站著不動（不換格），物件也要跟著鏡頭重擺
+      for (let i = 0; i < 60; i++) { me.hp = me.maxHp; update(1 / 60); render(); }
+      const s = t3.billShadowInfo(), want = ta.objectKey(px, py);
+      if (!s.keys.includes(want)) throw new Error(`傳送之後石柱（${want}）沒有出現（物件還照傳送前的地方擺）：${JSON.stringify(s)}`);
+      if (!(s.props > 0)) throw new Error(`石柱旁邊沒有任何 3D 小物件：${JSON.stringify(s)}`);
+      if (!(s.propCast > 0)) throw new Error(`3D 小物件沒有投影子 / 接影子：${JSON.stringify(s)}`);
+      log.push(`  石柱 (${px}, ${py}) 旁邊：${s.props} 個 3D 小物件、${s.propTris} 個三角形`);
+    } finally { three.on = false; t3.setThreeVisible(false); }
+  });
+  run('3D 立牌：預設半立 27°、腳底釘在地上、物件投影子、圖裡不畫影子、地面不畫崖壁正面（docs/11-30討論.md）', () => {
     const t3 = imp0.t3, { three } = imp0.iso, ta = imp0.ta, M = await0.map, MW0 = M.MW, MH0 = M.MH;
     // 1. 3D 的地面：朝南的懸崖格不畫崖壁正面（3D 自己長岩壁），跟 2D 的圖要不一樣
     let face = -1;
@@ -1622,17 +1656,18 @@ const pageScript = async () => {
     const withSh = dark(false), noSh = dark(true);
     if (!(withSh > 20 && noSh < withSh / 4)) throw new Error(`樹的圖還畫著影子：有影子 ${withSh}、不畫影子 ${noSh} 個半透明黑像素`);
     // 4. 3D：兩種擺法都能畫，物件立牌都有投影（兩面都投）
-    const was = t3.stand.up;
-    if (!was) throw new Error('立牌預設應該是直立（12/1 定案；網址 ?bill=cam 才面向鏡頭）');
+    const was = t3.stand.mode;
+    if (was !== 'half') throw new Error(`立牌預設應該是半立（12/1 看過範例圖定案），結果是 ${was}`);
+    if (Math.abs(t3.STAND_LEAN.half * 180 / Math.PI - 27) > .01) throw new Error('半立應該往後仰 27°');
     try {
       three.on = true; t3.setThreeVisible(true);
-      for (const up of [false, true]) {
-        t3.stand.up = up; step(8, { god: true });
+      for (const mode of ['cam', 'up', 'half']) {
+        t3.stand.mode = mode; step(8, { god: true });
         const s = t3.billShadowInfo();
-        if (s.meshes && (s.casting !== s.meshes || s.both !== s.meshes)) throw new Error(`立牌沒有投影子（${up ? '直立' : '面向鏡頭'}）：${JSON.stringify(s)}`);
+        if (s.meshes && (s.casting !== s.meshes || s.both !== s.meshes)) throw new Error(`立牌沒有投影子（${mode}）：${JSON.stringify(s)}`);
       }
       log.push(`  懸崖格 3D / 2D 差 ${diff} 個像素；樹的影子像素 ${withSh} → ${noSh}；立牌 ${JSON.stringify(t3.billShadowInfo())}`);
-    } finally { t3.stand.up = was; three.on = false; t3.setThreeVisible(false); }
+    } finally { t3.stand.mode = was; three.on = false; t3.setThreeVisible(false); }
   });
 
   const T = times.reduce((a, t) => a + t[1], 0);
