@@ -7,8 +7,7 @@
    只有開發模式（npm run dev）才會載入這個檔案（main.ts 用 import.meta.env.DEV 判斷），上線的版本裡沒有它。 */
 import { G } from '../core/state';
 import { iso, perf, three } from '../render/isoState';
-import { setCamMoba, setRoughCliffs, setThreeVisible } from '../render/three3d';
-import { camOpt } from '../render/camOpt';
+import { setRoughCliffs, setThreeVisible } from '../render/three3d';
 import { cliffOpt } from '../render/cliff3d';
 import { rr } from '../core/util';
 import { INV_MAX, WT, makeSeal, makeWeapon } from '../data/items';
@@ -140,7 +139,7 @@ function panel() {
   <select tabindex="-1" class="boss"><option value="">去 Boss 前…</option>${(() => { const L = bossList(), G2 = ['主線 Boss', '區域 Boss', '地城 Boss'];
     return G2.map(g => `<optgroup label="${g}">` + L.filter(b => b.group === g).map(b => `<option value="${b.id}">${b.name}</option>`).join('') + '</optgroup>').join(''); })()}</select>
   <span class="sep"></span>
-  <button type="button" tabindex="-1" data-a="iso" class="${iso.on ? 'on' : ''}">${ISON()}</button><button type="button" tabindex="-1" data-a="cliff" class="${cliffOpt.rough ? 'on' : ''}">${cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'}</button><button type="button" tabindex="-1" data-a="cam" class="${camOpt.moba ? 'on' : ''}">${camOpt.moba ? '鏡頭：傳說對決' : '鏡頭：斜看'}</button><span class="perf" style="font-variant-numeric:tabular-nums;opacity:.85"></span>
+  <button type="button" tabindex="-1" data-a="iso" class="${iso.on ? 'on' : ''}">${ISON()}</button><button type="button" tabindex="-1" data-a="cliff" class="${cliffOpt.rough ? 'on' : ''}">${cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'}</button><span class="perf" style="font-variant-numeric:tabular-nums;opacity:.85"></span>
   <button type="button" tabindex="-1" data-a="smith">鐵匠・刻印</button>
   <button type="button" tabindex="-1" data-a="min" class="keep">－</button>`;
   document.body.appendChild(bar);
@@ -160,7 +159,6 @@ function panel() {
     else if (a === 'iso') { if (three.on) three.on = false; else if (!iso.on) { iso.on = true; iso.mode = 'dia'; } else if (iso.mode === 'dia') iso.mode = 'front'; else { iso.on = false; three.on = true; }   // 俯視 → 45° → 正面 → 3D → 俯視
       setThreeVisible(three.on);
       iso.init = false; b.classList.toggle('on', iso.on); b.textContent = ISON(); toast('視角：' + ISON().replace('視角：', ''), '#c8a8ff'); }
-    else if (a === 'cam') { setCamMoba(!camOpt.moba); b.classList.toggle('on', camOpt.moba); b.textContent = camOpt.moba ? '鏡頭：傳說對決' : '鏡頭：斜看'; }   // 3D 鏡頭：正南方透視 ↔ 斜 45° 正交
     else if (a === 'cliff') { setRoughCliffs(!cliffOpt.rough); b.classList.toggle('on', cliffOpt.rough); b.textContent = cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'; }   // 3D 懸崖：方正方塊 ↔ 岩壁 + 石頭
     else if (a === 'min') { bar.classList.toggle('min'); b.textContent = bar.classList.contains('min') ? '＋' : '－'; }
   });

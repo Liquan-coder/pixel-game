@@ -48,7 +48,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1558,23 +1558,28 @@ const pageScript = async () => {
     } finally { t3.setRoughCliffs(was); three.on = false; t3.setThreeVisible(false); }
   });
 
-  run('3D 鏡頭：預設傳說對決式，推上就往北走；斜看的推上走左上；主角在畫面中間', () => {
+  run('3D 鏡頭（傳說對決式）：推上就往北走、主角在畫面中間、看得到的地面北邊比南邊遠、預警圈照位置貼地', () => {
     const t3 = imp0.t3, { three } = imp0.iso, P = imp0.pl, C = imp0.cvs;
-    const was = t3.camOpt.moba;
-    if (!was) throw new Error('預設不是傳說對決式鏡頭');
     try {
-      three.on = true; t3.setThreeVisible(true);
-      const up = (moba) => { t3.setCamMoba(moba); step(3, { god: true }); P.keys.up = true; imp0.inp.readInput(); P.keys.up = false; const r = [P.input.mx, P.input.my]; P.input.mx = P.input.my = 0; return r; };
-      const [ax, ay] = up(true);
-      if (!(Math.abs(ax) < 1e-6 && ay < -.9)) throw new Error(`傳說對決式推上應該是正北，結果是 (${ax.toFixed(2)}, ${ay.toFixed(2)})`);
-      const [bx, by] = up(false);
-      if (!(bx < -.5 && by < -.5)) throw new Error(`斜看推上應該是左上，結果是 (${bx.toFixed(2)}, ${by.toFixed(2)})`);
-      // 站著不動等鏡頭追上主角（測試前面一直瞬移），主角要在畫面正中間（腳下比中心低一點點）
-      t3.setCamMoba(true); P.input.mx = P.input.my = 0; step(120, { god: true });
+      three.on = true; t3.setThreeVisible(true); step(3, { god: true });
+      P.keys.up = true; imp0.inp.readInput(); P.keys.up = false;
+      const ax = P.input.mx, ay = P.input.my; P.input.mx = P.input.my = 0;
+      if (!(Math.abs(ax) < 1e-6 && ay < -.9)) throw new Error(`推上應該是正北，結果是 (${ax.toFixed(2)}, ${ay.toFixed(2)})`);
+      step(120, { god: true });                                          // 站著不動等鏡頭追上主角（測試前面一直瞬移）
       const me = G.players[0], x = t3.ovX(me.x, me.y), y = t3.ovY(me.x, me.y);
       if (!(Math.abs(x - C.LW / 2) < 3 && Math.abs(y - C.LH / 2) < 12)) throw new Error(`主角不在畫面中間：(${x.toFixed(1)}, ${y.toFixed(1)})，畫面 ${C.LW}×${C.LH}`);
-      log.push(`  主角在畫面 (${x.toFixed(1)}, ${y.toFixed(1)})，畫面 ${C.LW}×${C.LH}`);
-    } finally { t3.setCamMoba(was); three.on = false; t3.setThreeVisible(false); }
+      const v = t3.view, mx = me.x / 16, my = me.y / 16, north = my - v.z0, south = v.z1 - my;
+      if (!(north > south + 1 && south > 3)) throw new Error(`看得到的地面不對：北邊 ${north.toFixed(1)} 格、南邊 ${south.toFixed(1)} 格`);
+      if (!(v.x0 < mx - 8 && v.x1 > mx + 8)) throw new Error(`看得到的地面太窄：${v.x0.toFixed(1)} ~ ${v.x1.toFixed(1)}，主角在 ${mx.toFixed(1)}`);
+      // 遠處的預警圈：圓心畫在畫面上的位置要跟完整投影一樣（groundAt 有在圓心重新量）
+      const ctx = C.ctx, tx = me.x + 120, ty = me.y - 100; let got = null;
+      ctx.save(); ctx.setTransform(C.F * t3.ov.a, C.F * t3.ov.b, C.F * t3.ov.c, C.F * t3.ov.d, C.F * t3.ov.e, C.F * t3.ov.f);
+      imp0.gnd.ground.at(tx, ty, () => { const m = ctx.getTransform(); got = [(m.a * tx + m.c * ty + m.e) / C.F, (m.b * tx + m.d * ty + m.f) / C.F]; });
+      ctx.restore();
+      const ex = t3.ovX(tx, ty), ey = t3.ovY(tx, ty);
+      if (!got || Math.hypot(got[0] - ex, got[1] - ey) > .5) throw new Error(`遠處的預警圈沒貼準：畫在 ${got && got.map(n => n.toFixed(1))}，應該在 (${ex.toFixed(1)}, ${ey.toFixed(1)})`);
+      log.push(`  主角在畫面 (${x.toFixed(1)}, ${y.toFixed(1)})，看得到北邊 ${north.toFixed(1)} 格、南邊 ${south.toFixed(1)} 格、寬 ${(v.x1 - v.x0).toFixed(1)} 格`);
+    } finally { three.on = false; t3.setThreeVisible(false); }
   });
 
   const T = times.reduce((a, t) => a + t[1], 0);

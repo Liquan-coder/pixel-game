@@ -4,7 +4,8 @@
    - 樹、石頭、大樹：原本的圖做成面向鏡頭的紙片（InstancedMesh 合批）；草地加上會隨風和踩踏晃動的 3D 小草
    - 遠景地標：在關鍵地點放高聳 3D 結構（巨劍碑、古橋拱門、風車塔、斷塔、方尖碑、巨獸肋骨），打破審美疲勞
    - 角色、怪、營火、火把、殘影：攔截原本的 drawImage / fillRect，每張原圖只上傳一次，每幀只送頂點
-   - 鏡頭：純正交 45°、俯角 50°，固定 1:1 像素縮放（避免小數倍率造成草地噪點與閃爍）＋小數像素平滑移動
+   - 鏡頭：傳說對決式，在主角正南方往北看、往下 54°、輕微透視（近大遠小）；主角附近固定 1:1 像素縮放＋小數像素平滑移動
+     鏡頭朝北 → 畫面的上下左右就是世界的北南西東；越南邊（y 越大）離鏡頭越近
    - 光影：依 9 個地區做強烈冷暖分區與霧氣，營火與火把在暗區會跳動發光
    單位：1 格 = 1 單位（= 16 世界像素）。世界 (x, y) → 3D (x/16, 高度, y/16)，y 往南 = +Z */
 import * as THREE from 'three';
@@ -16,13 +17,12 @@ import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
 import { cliffOpt, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
-import { perf, three } from './isoState';
-import { camOpt } from './camOpt';
+import { iso, perf, three } from './isoState';
+import { ground } from './groundAt';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
-const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 斜 45° 鏡頭：純正交、往下看 50°
-const M_PITCH = 54 * Math.PI / 180, M_FOV = 30;                          // 傳說對決式鏡頭：正南方往北、往下看 54°、上下視角 30°（透視比傳說對決弱一點，像素比較不會變形）
-let camDist = DIST;                                                    // 鏡頭離主角多遠（透視時依畫面高度算，讓主角附近的大小跟正交一樣）
+const PITCH = 54 * Math.PI / 180, FOV = 30;                             // 鏡頭往下看 54°、上下視角 30°（透視比傳說對決弱一點，像素比較不會變形）
+let camDist = 28;                                                      // 鏡頭離主角多遠：依畫面高度算，讓主角那一圈剛好 1 世界像素 = 1 畫面像素
 /* 畫質＋像素對齊＋不抖動：美術解析度是 AR=3（1 世界像素 = 3 美術像素），所以最低固定 RS=3（完整 1:1 保留每顆像素、不掉點）；
    關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。3D 內部對齊像素格，外層 CSS translate3d 補回小數位移 */
 let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
@@ -33,8 +33,7 @@ const wantRS = () => {
 };
 const CR = new THREE.Vector3(), CU = new THREE.Vector3(), CB = new THREE.Vector3();   // 鏡頭的右、上、後方向
 function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * curRP, u = Math.round(v.dot(CU) / curRP) * curRP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
-let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCamera | THREE.PerspectiveCamera;
-let camO: THREE.OrthographicCamera, camP: THREE.PerspectiveCamera;
+let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera;
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
 let ready = false;
@@ -71,9 +70,10 @@ function init() {
   THREE.ColorManagement.enabled = false;
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xb6cde0, 46, 94);
-  camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
-  camP = new THREE.PerspectiveCamera(M_FOV, 16 / 9, 1, 200);
-  aimCam();
+  cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 1, 200);
+  cam.position.set(0, Math.sin(PITCH), Math.cos(PITCH)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();   // 在南邊（+Z）上方往北看
+  CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
+  ground.at = groundAt;
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
@@ -676,13 +676,13 @@ function shimFill(x: number, y: number, w: number, h: number) {
   if (!c) return realFill(x, y, w, h);                                    // 漸層之類的：照常畫在 2D 疊圖
   addQuad(WHITE, x, y, w, h, 0, 0, 1, 1, c);
 }
-/** 照 3D 鏡頭的實際投影（45° 偏角 + 50° 俯角）把世界方向換成畫面方向 */
+/** 照 3D 鏡頭的實際投影（主角腳下）把世界方向換成畫面方向 */
 export function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); return Math.atan2(ov.b * c + ov.d * s, ov.a * c + ov.c * s); }
 /** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影、機關…）。回傳是否寫到 2D 疊圖（給 render.ts 判斷下幀是否要 clearRect） */
 export function captureEnts(items: any[]): boolean {
   if (!ready) init();
   const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false;
-  items.sort((a, b) => (a.x + a.y) - (b.x + b.y));                         // 照 45° 鏡頭的前後順序排（x + y 越大越靠近鏡頭）
+  items.sort((a, b) => a.y - b.y);                                         // 鏡頭在南邊：越南邊（y 越大）越靠近鏡頭，越後畫
   ctxP.save.call(ctx);
   const cAny = ctx as any;
   cAny.drawImage = shimDraw; cAny.fillRect = shimFill;
@@ -768,18 +768,50 @@ function placeEnts() {
 }
 
 /* ---------- 疊在 3D 上面的 2D 畫布：預警圈、刀光、子彈、數字（不用上傳，直接蓋在上面） ----------
-   鏡頭沒有透視 → 地面到畫面是「斜轉 + 壓扁」的固定變換，2D 用 setTransform 就能精確貼在地上 */
+   鏡頭有透視，地面到畫面不是固定的變換：
+   · 點（數字、箭、可見判斷）：ovX / ovY 用完整的投影算，哪裡都準
+   · 整層 2D（刀光、腳下的東西）：ov = 在主角腳下量出來的「斜轉 + 壓扁」，主角附近準
+   · 預警圈：groundAt 在每個圈自己的位置重新量一次，離主角遠也貼得準 */
 export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世界像素 → 畫面（世界像素為單位）的變換
 const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
 let spanW = 320, spanH = 180, lastTxStr = '';
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
 const ovM = new THREE.Matrix4();
-/** 地上一點 (x, y) 投影到畫面：透視鏡頭用完整投影（近大遠小），正交鏡頭用 ov 就是準的 */
-function ovP(x: number, y: number, ax: 0 | 1) {
-  const e = ovM.elements, X = x * U, Z = y * U, w = e[3] * X + e[11] * Z + e[15];
-  return ax === 0 ? LW / 2 + (e[0] * X + e[8] * Z + e[12]) / w * spanW / 2 : LH / 2 - (e[1] * X + e[9] * Z + e[13]) / w * spanH / 2;
+/** 看得到的地面範圍（格子），threeCam 每幀更新 */
+export const view = { x0: 0, x1: 0, z0: 0, z1: 0 };
+const CORNERS: [number, number][] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** 一塊格子範圍（tx, ty 起、w × h 格）有沒有在看得到的地面裡；south = 南邊多看幾格（高的東西腳在畫面外，頂端還看得到） */
+function inView(tx: number, ty: number, w: number, h: number, south: number) {
+  return tx + w > view.x0 - 2 && tx < view.x1 + 2 && ty + h > view.z0 - 2 && ty < view.z1 + south;
 }
-export const ovX = (x: number, y: number) => camOpt.moba ? ovP(x, y, 0) : ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => camOpt.moba ? ovP(x, y, 1) : ov.b * x + ov.d * y + ov.f;
+/** 房子在畫面上佔的框 [左, 上, 右, 下]（世界像素）：3D 外框的 8 個角投影到畫面 */
+const houseBox = new Map<number, THREE.Box3>(), hbOut = [0, 0, 0, 0], hbP = [0, 0];
+function houseScreenBox(k: number, grp: THREE.Object3D) {
+  let b = houseBox.get(k); if (!b) houseBox.set(k, b = new THREE.Box3().setFromObject(grp));
+  hbOut[0] = hbOut[1] = 1e9; hbOut[2] = hbOut[3] = -1e9;
+  for (let i = 0; i < 8; i++) {
+    proj3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z, hbP);
+    hbOut[0] = Math.min(hbOut[0], hbP[0]); hbOut[1] = Math.min(hbOut[1], hbP[1]); hbOut[2] = Math.max(hbOut[2], hbP[0]); hbOut[3] = Math.max(hbOut[3], hbP[1]);
+  }
+  return hbOut;
+}
+/** 3D 一點（3D 單位）投影到畫面（世界像素為單位） */
+function proj3(X: number, Y: number, Z: number, out: number[]) {
+  const e = ovM.elements, w = e[3] * X + e[7] * Y + e[11] * Z + e[15];
+  out[0] = LW / 2 + (e[0] * X + e[4] * Y + e[8] * Z + e[12]) / w * spanW / 2;
+  out[1] = LH / 2 - (e[1] * X + e[5] * Y + e[9] * Z + e[13]) / w * spanH / 2;
+  return out;
+}
+const pOut = [0, 0];
+/** 地上一點 (x, y)（世界像素）投影到畫面：完整透視，哪裡都準 */
+export const ovX = (x: number, y: number) => proj3(x * U, 0, y * U, pOut)[0], ovY = (x: number, y: number) => proj3(x * U, 0, y * U, pOut)[1];
+/** 在 (x, y) 附近畫地上的東西（預警圈）：2D 畫布換成「在這一點量出來的」斜轉 + 壓扁，畫完換回主角腳下的 */
+function groundAt(x: number, y: number, fn: () => void) {
+  if (!three.on || iso.on || !ready) return fn();
+  const k = 8, x0 = ovX(x, y), y0 = ovY(x, y), a = (ovX(x + k, y) - x0) / k, b = (ovY(x + k, y) - y0) / k, c = (ovX(x, y + k) - x0) / k, d = (ovY(x, y + k) - y0) / k;
+  ctx.setTransform(F * a, F * b, F * c, F * d, F * (x0 - a * x - c * y), F * (y0 - b * x - d * y));
+  try { fn(); } finally { ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
+}
 /** 每一幀最先呼叫：固定 1:1 像素縮放（零小數倍率噪點）＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動 */
 export function threeCam(wx: number, wy: number) {
   if (!ready) init();
@@ -789,10 +821,8 @@ export function threeCam(wx: number, wy: number) {
   if (c3.width !== W || c3.height !== H) {
     renderer.setSize(W, H, false);
     spanW = W / curRS; spanH = H / curRS;
-    camO.left = -spanW * U / 2; camO.right = spanW * U / 2; camO.top = spanH * U / 2; camO.bottom = -spanH * U / 2;
-    camO.zoom = 1; camO.updateProjectionMatrix();
-    camP.aspect = spanW / spanH; camP.updateProjectionMatrix();
-    if (camOpt.moba) camDist = (spanH * U / 2) / Math.tan(M_FOV / 2 * Math.PI / 180);   // 主角所在的那個平面剛好是 spanH 高：主角大小跟正交一樣
+    cam.aspect = spanW / spanH; cam.updateProjectionMatrix();
+    camDist = (spanH * U / 2) / Math.tan(FOV / 2 * Math.PI / 180);       // 主角所在的那個平面剛好是 spanH 高：主角附近 1 世界像素 = curRS 個 3D 像素
   }
   const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
@@ -803,7 +833,14 @@ export function threeCam(wx: number, wy: number) {
   const o = scr(wx, wy), px1 = scr(wx + 16, wy), py1 = scr(wx, wy + 16);
   ov.a = (px1[0] - o[0]) / 16; ov.b = (px1[1] - o[1]) / 16; ov.c = (py1[0] - o[0]) / 16; ov.d = (py1[1] - o[1]) / 16;
   ov.e = o[0] - ov.a * wx - ov.c * wy; ov.f = o[1] - ov.b * wx - ov.d * wy;
-  ovM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);   // 透視時 ovX / ovY 用它算準確位置
+  ovM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);   // ovX / ovY / proj3 用它算準確位置
+  // 畫面四個角往地面打一條線，落地點框出「看得到的地面」（格子為單位）：地形、樹、房子都照這個範圍載入
+  view.x0 = view.z0 = 1e9; view.x1 = view.z1 = -1e9;
+  for (const [nx, ny] of CORNERS) {
+    tmp.set(nx, ny, .5).unproject(cam).sub(cam.position);
+    const t = tmp.y < -1e-6 ? -cam.position.y / tmp.y : 60, gx = cam.position.x + tmp.x * t, gz = cam.position.z + tmp.z * t;
+    view.x0 = Math.min(view.x0, gx); view.x1 = Math.max(view.x1, gx); view.z0 = Math.min(view.z0, gz); view.z1 = Math.max(view.z1, gz);
+  }
   // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
   const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
   const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
@@ -856,24 +893,6 @@ export function setRoughCliffs(on: boolean) {
   cliffOpt.rough = on;
   for (const [k, m] of [...terr]) dropTerr(k, m);
 }
-/** 依 camOpt 選鏡頭、擺好角度，重算「右、上、後」三個方向 */
-function aimCam() {
-  const yaw = camOpt.moba ? 0 : YAW, pitch = camOpt.moba ? M_PITCH : PITCH;
-  cam = camOpt.moba ? camP : camO;
-  cam.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-  CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  if (!camOpt.moba) camDist = DIST;
-}
-/** ?lab 切換「鏡頭：斜 45° / 傳說對決」 */
-export function setCamMoba(on: boolean) {
-  camOpt.moba = on;
-  if (!ready) return;
-  aimCam();
-  if (renderer) renderer.setSize(1, 1, false);                         // 下一幀 threeCam 會重設畫布大小和鏡頭投影
-  for (const s of pool) { const n = s.m.geometry.getAttribute('normal') as THREE.BufferAttribute; if (!n) continue;   // 角色貼片的法線朝鏡頭，換鏡頭要重填
-    for (let i = 0; i < n.count; i++) n.setXYZ(i, CB.x, CB.y, CB.z); n.needsUpdate = true; }
-  lastObjVer = -1;                                                      // 物件貼片照鏡頭方向擺，重排
-}
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
   const me = G.me, tx = camT.x, tz = camT.z, d = Math.min(.1, Math.max(0, dt));
@@ -890,7 +909,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   hemi.color.copy(curL.skyCol); hemi.groundColor.copy(curL.gndCol); hemi.intensity = curL.hemiInt;
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
-  const stx = Math.round(tx / 4) * 4, stz = Math.round(tz / 4) * 4;       // 太陽陰影 4 格對齊：涵蓋全畫面仍有 ±20 格餘裕，跑步時陰影重繪頻率降為 1/8
+  const stx = Math.round((view.x0 + view.x1) / 8) * 4, stz = Math.round((view.z0 + view.z1 + 6) / 8) * 4;   // 太陽陰影框在畫面看得到的地面中間（往南多 3 格給高的東西），4 格對齊：跑步時陰影重繪頻率降為 1/8
   sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
   let shadowDirty = stx !== lastSunX || stz !== lastSunZ || Math.abs(curL.sx - lastSunOx) + Math.abs(curL.sy - lastSunOy) + Math.abs(curL.sz - lastSunOz) > .08;
   // 地形：機關等改過地圖格子時，只清掉被改到的那幾塊 3D 地形（chunks.ts 的 dirtyChunks），以便重建。
@@ -908,10 +927,8 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const leadX = spd > 20 ? (velX / spd) * lead : 0, leadY = spd > 20 ? (velY / spd) * lead : 0;
   // 地形：依實際螢幕視角範圍只顯示看得到的區塊（手機約 4~9 塊，原本硬畫 25 塊），奔跑時再額外預備正前方外圈
   const gx0 = Math.floor(tx / CH), gy0 = Math.floor(tz / CH);
-  const spanTiles = (LW / (2 * TS)) * .71 + (LH / (2 * TS)) * .93;
-  const padT = Math.ceil(spanTiles) + 2;
-  const gxMin = Math.max(0, Math.floor((tx - padT) / CH)), gxMax = Math.min(Math.floor((MW - 1) / CH), Math.floor((tx + padT) / CH));
-  const gyMin = Math.max(0, Math.floor((tz - padT) / CH)), gyMax = Math.min(Math.floor((MH - 1) / CH), Math.floor((tz + padT) / CH));
+  const gxMin = Math.max(0, Math.floor((view.x0 - 2) / CH)), gxMax = Math.min(Math.floor((MW - 1) / CH), Math.floor((view.x1 + 2) / CH));
+  const gyMin = Math.max(0, Math.floor((view.z0 - 2) / CH)), gyMax = Math.min(Math.floor((MH - 1) / CH), Math.floor((view.z1 + 3) / CH));   // 南邊多 3 格：畫面下緣外的懸崖頂還看得到
   for (const m of terr.values()) m.visible = false;
   want.length = 0;
   let wi = 0;
@@ -958,37 +975,36 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
   const tileChanged = ptx !== lastObjTx || pty !== lastObjTy || mapVer !== lastObjVer;
-  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），顯示用 45° 畫面菱形裁切；主角走到房子後面時該棟半透明
+  const hsx = ovX(me.x, me.y), hsy = ovY(me.x, me.y) - 10;              // 主角身體中間在畫面上的位置（判斷有沒有被樹、房子擋住）
+  // 實心 3D 房子：預建半徑 28（每幀最多新建 1 棟最近的，進城完全不卡），在看得到的範圍裡才顯示；主角走到房子後面（北邊）時該棟半透明
   let builtHouse = false;
   if (tileChanged || housePending) {
     let buildIdx = -1, buildBest = 1e9, moreNear = 0;
     for (let k = 0; k < HOUSES.length; k++) {
       const h = HOUSES[k], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
       const near = Math.abs(dx) < 28 && Math.abs(dy) < 28;
-      const visH = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+      const visH = inView(h.tx, h.ty, h.w, h.h, 8);
       const m = houseMeshes.get(k);
       if (m) m.visible = visH;
       else if (near) { moreNear++; const d2 = dx * dx + dy * dy; if (d2 < buildBest) { buildBest = d2; buildIdx = k; } }
     }
     if (buildIdx >= 0) {
       const h = HOUSES[buildIdx], dx = h.tx + h.w / 2 - ptx, dy = h.ty + h.h / 2 - pty;
-      buildHouse3D(buildIdx).visible = Math.abs(dx - dy) < 26 && Math.abs(dx + dy) < 22;
+      buildHouse3D(buildIdx).visible = inView(h.tx, h.ty, h.w, h.h, 8);
       shadowDirty = true; builtHouse = true;
     }
     housePending = moreNear > 1;
   }
   for (const [k, m] of houseMeshes) {
     if (!m.visible) { setHouseFaded(k, m, false); continue; }
-    const h = HOUSES[k], dx = h.tx + h.w / 2 - mxT, dy = h.ty + h.h / 2 - myT;
-    const depth = dx + dy, lat = Math.abs(dx - dy);
-    const fade = depth > -.2 && depth < (h.w + h.h) * .72 + 1.8 && lat < Math.max(h.w, h.h) * .72 + .8;
+    const h = HOUSES[k], bb = houseScreenBox(k, m);                     // 房子在畫面上佔的框，主角的身體在框裡、又在房子南牆的北邊 → 被擋住
+    const fade = myT < h.ty + h.h + .2 && hsx > bb[0] + 2 && hsx < bb[2] - 2 && hsy > bb[1] + 2 && hsy < bb[3];
     setHouseFaded(k, m, fade);
   }
   // 高聳 3D 遠景地標（每幀最多新建 1 座，風車葉片緩慢旋轉）
   let newLm = 0;
   for (const sp of LANDMARK_SPECS) {
-    const dx = sp.tx - ptx, dy = sp.ty - pty;
-    const show = Math.abs(dx - dy) < 34 && Math.abs(dx + dy) < 30;
+    const show = inView(sp.tx, sp.ty, 1, 1, 16);
     const e = landmarkMeshes.get(sp.id);
     if (show) {
       let lm = e;
@@ -1001,15 +1017,17 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
     renderer.shadowMap.needsUpdate = true;
   }
-  // 偵測主角正前方（東南方）遮擋到主角的樹／大樹，抽出來做半透明顯示，不破壞森林合批
+  // 偵測擋到主角的樹／大樹（在主角南邊 = 比較靠近鏡頭，而且圖蓋到主角的身體），抽出來做半透明顯示，不破壞森林合批
   occSet.clear();
   let occSig = '';
-  for (let y = Math.max(0, pty - 1); y <= Math.min(MH - 1, pty + 5); y++) {
-    for (let x = Math.max(0, ptx - 1); x <= Math.min(MW - 1, ptx + 5); x++) {
+  for (let y = pty; y <= Math.min(MH - 1, pty + 6); y++) {
+    for (let x = Math.max(0, ptx - 3); x <= Math.min(MW - 1, ptx + 3); x++) {
       const t = map[y * MW + x];
       if (t !== TREE && t !== BIGT) continue;
-      const big = t === BIGT, dx = x + .5 - mxT, dy = y + .5 - myT, depth = dx + dy, lat = Math.abs(dx - dy);
-      if (depth > .2 && depth < (big ? 5.2 : 3.2) && lat < (big ? 2.8 : 1.5)) {
+      const fx = x * TS + 8, fy = y * TS + 16; if (fy <= me.y + 2) continue;   // 腳底在主角北邊：在主角後面，擋不到
+      const k = objectKey(x, y); if (!k) continue;
+      const b = objBill(x, y, k), sx = ovX(fx, fy), sy = ovY(fx, fy);
+      if (hsx > sx - b.fx / AR + 2 && hsx < sx + (b.w - b.fx) / AR - 2 && hsy > sy - b.fy / AR + 2 && hsy < sy) {
         const key = y * MW + x; occSet.add(key); occSig += key + ',';
       }
     }
@@ -1017,12 +1035,12 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   // 物件紙片：樹 / 石頭 / 大樹 / 石柱（依實際視口尺寸裁切，手機掃描格數與 GPU 實例數直接砍半）
   if (tileChanged || occSig !== lastOccSig) {
     lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig;
-    const latMax = Math.ceil((LW / TS) * .74) + 4, depMax = Math.ceil((LH / TS) * .96) + 5;
-    const R = Math.min(21, Math.ceil((latMax + depMax) * .5) + 2);
     for (const g of groups.values()) g.length = 0;
     let occIdx = 0;
-    for (let y = Math.max(0, pty - R); y <= Math.min(MH - 1, pty + R + 4); y++) for (let x = Math.max(0, ptx - R); x <= Math.min(MW - 1, ptx + R); x++) {
-      const dx = x - ptx, dy = y - pty; if (Math.abs(dx - dy) > latMax || Math.abs(dx + dy) > depMax) continue;
+    // 看得到的地面 + 邊緣：左右 3 格、北邊 2 格、南邊 7 格（樹和大樹很高，腳在畫面下緣外，樹冠還會露出來）；主角換格才重排，所以邊緣多留一點
+    const ox0 = Math.max(0, Math.floor(view.x0) - 3), ox1 = Math.min(MW - 1, Math.ceil(view.x1) + 3);
+    const oy0 = Math.max(0, Math.floor(view.z0) - 2), oy1 = Math.min(MH - 1, Math.ceil(view.z1) + 7);
+    for (let y = oy0; y <= oy1; y++) for (let x = ox0; x <= ox1; x++) {
       if (map[y * MW + x] === HOUSE) continue;
       const k = objectKey(x, y); if (!k) continue;
       const b = objBill(x, y, k);
@@ -1096,4 +1114,3 @@ export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; in
 export { three };
 export { hOf as tileHeight3D };                                          // playtest 用：檢查不規則懸崖有沒有翻面的三角形
 export { cliffOpt, roughCheck } from './cliff3d';
-export { camOpt } from './camOpt';

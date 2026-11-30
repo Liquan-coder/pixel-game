@@ -1,6 +1,5 @@
 import { G } from '../core/state';
-import { iso, three } from '../render/isoState';
-import { camOpt } from '../render/camOpt';
+import { iso } from '../render/isoState';
 import { $ } from '../core/util';
 import { held, input, joy, keys, pressed } from '../game/player';
 import { initAudio } from '../core/audio';
@@ -68,7 +67,7 @@ export function readInput() {
   let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
   const jm = Math.hypot(joy.dx, joy.dy); if (jm > .18) { mx += joy.dx; my += joy.dy; }
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
-  if ((iso.on && iso.mode === 'dia') || (three.on && !camOpt.moba)) { const r = Math.SQRT1_2, wx = (mx + my) * r, wy = (my - mx) * r; mx = wx; my = wy; }   // 斜視角：推「上」= 往畫面上方走（世界的左上）；傳說對決式鏡頭本來就朝北，不用轉
+  if (iso.on && iso.mode === 'dia') { const r = Math.SQRT1_2, wx = (mx + my) * r, wy = (my - mx) * r; mx = wx; my = wy; }   // 2D 斜視角 demo：推「上」= 往畫面上方走（世界的左上）。3D 鏡頭朝北，畫面的上就是北，不用轉
   input.mx = mx; input.my = my;
   if (pressed.inv) toggleInv();
   if (pressed.map) toggleMap();
