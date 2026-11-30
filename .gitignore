@@ -10,3 +10,6 @@ docs
 .session-port
 .session-base
 .session-hold
+# 給 AI 的說明只放在本機（repo 是公開的）
+CLAUDE.md
+AGENTS.md
