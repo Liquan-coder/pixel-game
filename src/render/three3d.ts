@@ -78,7 +78,7 @@ function init() {
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
-  sun.shadow.mapSize.set(shSize, shSize); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
+  shTex = 48 / shSize; sun.shadow.mapSize.set(shSize, shSize); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
   scene.add(sun); scene.add(sun.target);
   const maxPts = isTouch ? 3 : 6;                                        // 手機點光源減至 3 盞，像素著色器光照迴圈直接少一半
   for (let i = 0; i < maxPts; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定燈數（電腦 6 / 手機 3），shader 不用重編
@@ -884,6 +884,8 @@ const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
 let lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
 let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
+const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shZ = new THREE.Vector3(), shC = new THREE.Vector3();
+let shTex = 48 / 1024;                                                  // 一格陰影像素在地上多寬（格）
 let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9;
 const bakeWant: [number, number][] = [];
 /* 3D 地形最多留幾塊（每塊一張 768×768 貼圖＋mipmap ≈ 3MB 顯示卡記憶體，貼圖還抓著原本的畫布）：手機畫面只要 4~9 塊 */
@@ -915,7 +917,11 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   const fog = scene.fog as THREE.Fog;
   fog.color.copy(curL.fogCol); fog.near = curL.fogN; fog.far = curL.fogF; renderer.setClearColor(curL.fogCol);
   const stx = Math.round((view.x0 + view.x1) / 8) * 4, stz = Math.round((view.z0 + view.z1 + 6) / 8) * 4;   // 太陽陰影框在畫面看得到的地面中間（往南多 3 格給高的東西），4 格對齊：跑步時陰影重繪頻率降為 1/8
-  sun.position.set(stx + curL.sx, curL.sy, stz + curL.sz); sun.target.position.set(stx, 0, stz);
+  // 陰影框要「整格陰影像素」地移動：不然每次換框，所有影子邊緣都重新落在不同的格子上，整片影子同時跳一下（走路時一閃一閃）
+  shZ.set(curL.sx, curL.sy, curL.sz).normalize(); shX.set(shZ.z, 0, -shZ.x).normalize(); shY.crossVectors(shZ, shX);   // 陰影相機的右、上方向（跟 lookAt 算法一樣）
+  shC.set(stx, 0, stz); const lx = shC.dot(shX), ly = shC.dot(shY);
+  shC.addScaledVector(shX, Math.round(lx / shTex) * shTex - lx).addScaledVector(shY, Math.round(ly / shTex) * shTex - ly);
+  sun.position.set(shC.x + curL.sx, shC.y + curL.sy, shC.z + curL.sz); sun.target.position.copy(shC);
   let shadowDirty = stx !== lastSunX || stz !== lastSunZ || Math.abs(curL.sx - lastSunOx) + Math.abs(curL.sy - lastSunOy) + Math.abs(curL.sz - lastSunOz) > .08;
   // 地形：機關等改過地圖格子時，只清掉被改到的那幾塊 3D 地形（chunks.ts 的 dirtyChunks），以便重建。
   // 不能用「地面畫布還在不在」判斷：畫布會為了省記憶體被丟掉，但 3D 早就上傳好了，不用重烤
@@ -969,7 +975,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
     if (m) {
       m.visible = true; visTerr++;
-      const cs = !!m.userData.raised && ax <= 1 && ay <= 1;              // 只有腳邊 3×3 塊、而且有懸崖 / 牆的才投影（純平地免進陰影通道）
+      const cs = !!m.userData.raised;                                    // 畫面上有懸崖 / 牆的塊才投影（純平地免進陰影通道）。以前只算腳邊 3×3 塊，畫面角落的懸崖影子會在跨塊時突然出現、消失
       if (m.castShadow !== cs) { m.castShadow = cs; shadowDirty = true; }   // 投影的塊變了才重畫陰影（新上架的平地不用）
     }
   }
