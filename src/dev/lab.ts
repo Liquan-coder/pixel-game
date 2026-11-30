@@ -28,7 +28,7 @@ import { toast } from '../ui/hud';
 import { openAll } from './test';
 import { collides } from '../game/collision';
 import { solidT, tileAt } from '../world/gen';
-import { ARENA, TS } from '../world/map';
+import { ARENA, TS, BIG } from '../world/map';
 
 const SEALS: [string, string][] = [['bleed', '出血'], ['burn', '燃燒'], ['frost', '寒霜'], ['shock', '雷鳴'], ['soul', '噬魂'], ['poison', '劇毒'], ['impact', '衝擊'], ['gravity', '引力'], ['mark', '標記'], ['echo', '迴響'], ['star', '星辰'], ['', '無']];
 const FOE = { alive: true, timer: 0 };                                  // 假的生怪點：死了不會在這裡重生
@@ -40,7 +40,7 @@ export function startLab(startGame: (cont: boolean) => void) {
   setWeapon('sword', 'frost');
   openAll();                                                            // 地圖、營火、全部武器全開（跟 ?test 一樣）
   god();
-  setTimeout(() => { pack(); sandbag(); toast('刻印測試場：地圖、武器、能力全開，不會存檔，主角打不死', '#c8a8ff'); }, 300);
+  setTimeout(() => { if (!BIG) { pack(); sandbag(); }   /* 新地圖先不要怪：不自動叫練習用的怪，要測再按面板的按鈕 */ toast('刻印測試場：地圖、武器、能力全開，不會存檔，主角打不死', '#c8a8ff'); }, 300);
   panel();
 }
 

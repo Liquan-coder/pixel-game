@@ -2,7 +2,7 @@ import type { Camp } from '../types';
 /* ================= WORLD ================= */
 /* 開發用：網址加 ?big=1 / 1.5 / 2 → 用「不對稱大陸」配置生成一張空的野外（src/dev/bigmap.ts），比較放大幾倍走起來多久。
    ?big=1 的面積跟現在的野外一樣（700×612 ≈ 640×680），1.5 / 2 是每邊放大的倍數。上線的版本永遠是 0 */
-export const BIG = import.meta.env.DEV && typeof location !== 'undefined' ? (b => b === null ? 0 : +(b || 1.5))(new URLSearchParams(location.search).get('big')) : 0;   // ?big = 1.5 倍（定案的大小），?big=1 / 2 也可以
+export const BIG = import.meta.env.DEV && typeof location !== 'undefined' ? (q => q.get('big') === null ? (q.has('lab') ? 1.5 : 0) : +(q.get('big') || 1.5))(new URLSearchParams(location.search)) : 0;   // ?big 或 ?lab = 新地圖 1.5 倍（定案的大小）；?big=1 / 2 也可以；?lab&big=0 = 舊世界的試驗場
 export const TS = 16, MW = BIG ? Math.round(700 * BIG) : 640, WH = BIG ? Math.round(612 * BIG) : 680, MH = WH + 328;   // WH = 野外的高度；WH 以下（y ≥ 680）是地城區（world/dungeons.ts），走路到不了
 /* MH 以前是 680：野外生成（gen / terrain / 寶箱）全部改用 WH，野外跟以前一模一樣；只有地城搬到下面這一條 */
 //          // v8：整張地圖重排。平原整塊往南移 216 格（PY），其他五個地區各自擴大到差不多平原大小，排在平原北邊和東邊

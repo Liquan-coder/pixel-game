@@ -221,6 +221,7 @@ function buildTown() {
   const LAY = [[-10, -8, 4, 4], [-5, -11, 4, 4], [3, -10, 5, 4], [-10, 3, 4, 4], [4, 3, 5, 4], [-5, 6, 3, 3], [9, -4, 3, 3]];
   LAY.forEach(([dx, dy, w, h], k) => { const x0 = cx + dx, y0 = cy + dy; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) map[I(x, y)] = HOUSE;
     const door = I(x0 + (w >> 1), y0 + h); if (!WALKABLE(map[door])) map[door] = GROUND; HOUSES.push({ tx: x0, ty: y0, w, h, roof: (k * 3) % 4, snow: false, smith: k === 4 }); });
+  if (PLAIN) return;                                                    // PLAIN：鎮上只留房子和路，火盆、木桶、木箱、稻草堆、煙都不放
   braziers.push({ x: cx * TS + 8 - 40, y: cy * TS + 12 }, { x: cx * TS + 8 + 40, y: cy * TS + 12 });
   for (const [dx, dy] of [[-9, -3], [7, 8], [-3, 9]]) putDec(cx + dx, cy + dy, 'barrel');
   putDec(cx + 8, cy - 7, 'crate'); putDec(cx - 7, cy + 7, 'hay'); SMOKE.push({ x: (cx - 3) * TS, y: (cy - 12) * TS }, { x: (cx + 6) * TS, y: (cy - 11) * TS });
@@ -262,6 +263,7 @@ function stampSite(s: Site) {
   for (const d of ['1', '2', '3', '4']) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ch(x, y) === d) route.push([(x0 + x) * TS + 8, (y0 + y) * TS + 8]);
   let qx = -1, qy = -1, qw = 0, qh = 0, nC = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = ch(x, y), tx = x0 + x, ty = y0 + y;
+    if (PLAIN) continue;                                                // PLAIN：地點只留地形和房子；木桶、火盆、墓碑、風車、瞭望塔這些舊 2D 擺設都不放
     if (s.minion === '' && 'mzg1'.includes(c)) continue;
     switch (c) {
       case 'm': sp(tx, ty, s.minion, lv, { site: s.id }); break;
@@ -458,7 +460,7 @@ export async function startSites() {
     else NPCS.push({ town: p.site, look: p.look, name: p.name, dx: 0, dy: 0, lines: p.lines, lv: p.lv, x: p.tx * TS + 8, y: p.ty * TS + 10, line: -1, say: '', near: false, flip: false, stock: null } as any);
   }
   for (const n of NPCS as any[]) { if (n.town === 'dawn') { n.x = (TOWN.tx + n.dx) * TS + 8; n.y = (TOWN.ty + n.dy) * TS + 10; } else if (!SITES.some(s => s.id === n.town)) { n.x = n.y = -99999; } if (SCENERY_ONLY) n.x = n.y = -99999; }   // 晨風鎮的鎮民搬到新的鎮上；別的鎮還沒蓋 → 先移出地圖
-  PROPS.push(CAR_PROP);
+  if (!PLAIN) PROPS.push(CAR_PROP);                                     // PLAIN：馬車不畫，也不擋路
   if (!PLAIN) spawnCritters();                                          // 羊、兔子（PLAIN：不要動物）
   let inSite: Site | null = null;
   const prevUpdate = DECO.update;
@@ -478,7 +480,7 @@ export async function startSites() {
     return null; };
   DECO.sorted = (vis, list, L, addLight) => {
     for (const b of BIGS) if (vis(b.x, b.y - 30, 90)) list.push({ y: b.y, f: () => b.kind === 'windmill' ? drawWindmill(b.x, b.y) : drawTower(b.x, b.y) });
-    if (vis(CAR.x, CAR.y, 60)) { list.push({ y: CAR.y - 8, f: drawCart }); addLight(L, CAR.x + (CAR.ax < 0 ? -15 : 15), CAR.y - 22, 46, 1); }
+    if (!PLAIN && vis(CAR.x, CAR.y, 60)) { list.push({ y: CAR.y - 8, f: drawCart }); addLight(L, CAR.x + (CAR.ax < 0 ? -15 : 15), CAR.y - 22, 46, 1); }
     for (const c of CRIT) if (vis(c.x, c.y)) list.push({ y: c.y, f: () => drawCrit(c) });
     for (const s of spawns as any[]) if (s.role === 'sleep' && s.ent && !s.ent.dead && s.ent.state === 'idle' && vis(s.ent.x, s.ent.y)) { const e = s.ent; list.push({ y: e.y + 1, f: () => ZZ(e.x, e.y, G.time) }); }
   };

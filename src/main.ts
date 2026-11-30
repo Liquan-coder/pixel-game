@@ -90,10 +90,11 @@ function boot(data) {
   initTitle();                                                          // 標題畫面：三格存檔（ui/title.ts）
   if (data && data.save && data.started) { if (data.slot >= 0) setSlot(data.slot); applySave(data.save); placeFromSave(data.save); restoreWorld(); G.started = true; $('title').hidden = true; setMenu(null); }
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has('lab')) import('./dev/lab').then(m => m.startLab(startGame));   // 開發用：?lab = 刻印測試場（不存檔）
+  const LAB = import.meta.env.DEV && new URLSearchParams(location.search).has('lab');
+  if (LAB && !BIG) import('./dev/lab').then(m => m.startLab(startGame));   // 開發用：?lab = 刻印測試場（不存檔）
   if (import.meta.env.DEV) import('./dev/moveDebug').then(m => m.startMoveDebug());   // 開發用：角色連續移動 3 秒以上，畫面上方顯示是什麼在推她（找「自己一直走」的問題）
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('test')) import('./dev/test').then(m => m.startTest(startGame));
-  if (BIG) import('./dev/bigmap').then(m => m.startBig(startGame));        // 開發用：?big=1 / 1.5 / 2 = 不對稱大陸的空白原型（量走路要多久）   // 開發用：?test = 地圖全開 + 全部武器（不存檔）
+  if (BIG) Promise.all([import('./dev/bigmap'), LAB ? import('./dev/lab') : null]).then(([b, l]) => b.startBig(l ? () => l.startLab(startGame) : startGame));   // ?lab 也開新地圖：試驗場的工具放在新地圖上        // 開發用：?big=1 / 1.5 / 2 = 不對稱大陸的空白原型（量走路要多久）   // 開發用：?test = 地圖全開 + 全部武器（不存檔）
 }
 try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => ({ save: G.started ? serialize() : null, started: G.started, slot })); } catch (e) {}
 /** 小地圖揭開身邊：地城裡只揭開沿著地板走 10 步以內的地方（黑暗迷宮裡 3 步），野外是半徑 12 的圓（world/minimap.ts 的 reveal） */
