@@ -17,6 +17,7 @@ if (!url || url === '-') {                                          // 沒指定
   server = await createServer({ logLevel: 'error', server: { port: 0, strictPort: false } });
   await server.listen(); url = server.resolvedUrls.local[0];
 }
+if (!/[?&](2d|three)\b/.test(url)) url += (url.includes('?') ? '&' : '?') + '2d';   // 大部分測試在 2D 跑（快、跟 main 一樣）；3D 的測試自己打開 three.on
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pageErrors = [];
 const { send, onEvent } = await openChrome();                       // scripts/cdp.mjs：自動挑 port、時限、結束時一定關掉 Chrome

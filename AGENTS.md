@@ -7,9 +7,9 @@
 - **先讀 `docs/11-28討論.md`**：為什麼做 2.5D、怎麼做的、踩過的效能坑。尤其第四章「攔截畫圖指令」：角色的圖**每張只上傳一次**，不要改成每幀重畫再上傳（Mac 上 1 個角色就要搬 ~10MB/幀）
 - 2.5D **只是畫面**：遊戲邏輯、數值、碰撞全部跟原本一樣，沒有高低差、不會掉下去
 - 主要的程式：`src/render/three3d.ts`（3D 畫面）、`src/render/render.ts`（`T3` 的分支）、`src/render/isoState.ts`
-- 試玩：`?lab&three`（右上角有效能表：fps、新圖 MB、最卡的一幀）
+- 試玩：`?lab`（3dtest 預設就是 3D，`?2d` 回到 2D；右上角有效能表：fps、新圖 MB、最卡的一幀）
 - **開工**：`scripts/session.sh <名字> 3dtest`（從 3dtest 開，不是從 main）→ 在自己的資料夾改、commit → `scripts/land.sh` 會**併回 3dtest**
-- 不要直接改 `.worktrees/3dtest` 這個資料夾，它是大家併好的版本（使用者在 http://localhost:5175/?lab&three 試玩）
+- 不要直接改 `.worktrees/3dtest` 這個資料夾，它是大家併好的版本（使用者在 http://localhost:5175/?lab 試玩）
 - **3dtest 不能併進 main**，要不要併由使用者決定
 
 ## 一、一個 agent 一個資料夾（最重要）
