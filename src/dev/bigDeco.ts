@@ -12,6 +12,8 @@ import { DECO } from '../world/deco';
 
 export type Biome = 'green' | 'forest' | 'wastes' | 'lava' | 'snow' | 'swamp' | 'isle' | '';
 const OL = '#07060b';
+/** 2026-12-01 使用者：草、地上的小點（花、石子、草叢…）、動物（鳥、蝴蝶、魚、羊兔、巨鳥影子）都不要，只留地形和場景 */
+export const PLAIN = true;
 
 /* ---------- 雜訊 / 亂數（不用格子表，地圖多大都可以） ---------- */
 export const h32 = (x: number, y: number, s = 0) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 982451653, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
@@ -290,7 +292,7 @@ const BIT: Record<string, Paint> = {
 };
 function bake(gg: CanvasRenderingContext2D, tx0: number, ty0: number) {
   g = gg;
-  for (let ty = ty0; ty < ty0 + 16 && ty < WH; ty++) for (let tx = tx0; tx < tx0 + 16 && tx < MW; tx++) { if (map[I(tx, ty)] !== GROUND) continue; const b = biomeAt(tx, ty), fn = GROUNDBITS[b]; if (!fn) continue;
+  for (let ty = ty0; ty < ty0 + 16 && ty < WH; ty++) for (let tx = tx0; tx < tx0 + 16 && tx < MW; tx++) { if (PLAIN || map[I(tx, ty)] !== GROUND) continue; const b = biomeAt(tx, ty), fn = GROUNDBITS[b]; if (!fn) continue;
     const h = h32(tx, ty, 13), r = fn(subAt(tx, ty), h); if (!r) continue; rnd = rng(Math.floor(h * 1e9));
     bx = (tx - tx0) * 48 + 8 + h32(tx, ty, 14) * 32; by = (ty - ty0) * 48 + 14 + h32(tx, ty, 15) * 30; (BIT[r[0]] || SP[r[0]])(r[1]); }
   const list = BUCKET.get(Math.floor(tx0 / 16) + ',' + Math.floor(ty0 / 16)); if (!list) return;
@@ -308,6 +310,7 @@ function draw(ctx: CanvasRenderingContext2D, vis: (x: number, y: number, m?: num
   const t = G.time, dt = Math.min(.1, Math.max(0, t - lastT)); lastT = t; const q = 1 / 3, me = G.me;
   const x0 = Math.max(0, Math.floor((me.x - 260) / TS)), x1 = Math.min(MW - 1, Math.floor((me.x + 260) / TS)), y0 = Math.max(0, Math.floor((me.y - 170) / TS)), y1 = Math.min(WH - 1, Math.floor((me.y + 170) / TS));
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const i = I(tx, ty), tile = map[i];
+    if (PLAIN) continue;                                               // 草、鳥、蝴蝶、魚都不畫
     if (tile === GROUND) { const b = BIOME[AREA[i]], cols = GRASS[b]; const h = h32(tx, ty, 21);
       if (cols && h < GRASS_P[b] * (subAt(tx, ty) === 2 && b === 'forest' ? 0 : 1)) {                        // 草：一陣一陣的風吹過去
         const px = tx * TS + 2 + h32(tx, ty, 22) * 12, py = ty * TS + 6 + h32(tx, ty, 23) * 9; if (!vis(px, py, 8)) continue;
@@ -369,7 +372,7 @@ function screen(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
     for (let k = 0; k < 4; k++) { const ox = (h32(i, k, 72) - .5) * 160, oy = (h32(i, k, 73) - .5) * 70, r = 70 + h32(i, k, 74) * 60;
       const gr = ctx.createRadialGradient(sx + ox, sy + oy, r * .2, sx + ox, sy + oy, r); gr.addColorStop(0, 'rgba(8,10,30,.13)'); gr.addColorStop(1, 'rgba(8,10,30,0)'); ctx.fillStyle = gr; ctx.fillRect(sx + ox - r, sy + oy - r, r * 2, r * 2); } }
   /* 巨鳥的影子：每 75 秒飛過一次 */
-  { const per = 75, p = (t % per) / 7; if (p < 1) { const k = Math.floor(t / per), x = -120 + p * (W + 240), y = H * (.2 + h32(k, 3, 81) * .6) - p * 60 + 30, fl = Math.sin(t * 2.4) * 10;
+  if (!PLAIN) { const per = 75, p = (t % per) / 7; if (p < 1) { const k = Math.floor(t / per), x = -120 + p * (W + 240), y = H * (.2 + h32(k, 3, 81) * .6) - p * 60 + 30, fl = Math.sin(t * 2.4) * 10;
       ctx.fillStyle = 'rgba(8,8,20,.2)'; ctx.beginPath(); ctx.ellipse(x, y, 22, 7, -.25, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x - 6, y - 2); ctx.lineTo(x - 30, y - 34 - fl); ctx.lineTo(x - 52, y - 30 - fl); ctx.lineTo(x + 6, y + 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x - 4, y + 3); ctx.lineTo(x - 2, y + 40 + fl); ctx.lineTo(x - 22, y + 44 + fl); ctx.lineTo(x + 8, y - 1); ctx.fill(); } }

@@ -8,7 +8,7 @@ import { MATS, ORE_URL, PAGES, PAGE_URL, REGION_MAT, SEAL_COST, atkAt, canStamp,
 import type { MatKey } from '../data/forge';
 import { recalc } from '../game/player';
 import { atkSplit } from '../data/attrs';
-import { CAMPS, MW, reg } from '../world/map';
+import { CAMPS, MW, reg, BIG } from '../world/map';
 import { drawArtSprite } from '../world/chunks';
 import { collides } from '../game/collision';
 import { sfx } from '../core/audio';
@@ -38,7 +38,8 @@ function rollStock(c) {
   if (Math.random() < .5) st.push(stockItem(makeSeal(pick(FX_KEYS)), 1.5));
   return st;
 }
-export function placeMerchant(id, stock?) { const c = CAMPS.find(c => c.id === id) || CAMPS[0], [x, y] = merchantSpot(c); merchant = { camp:c.id, x, y, stock: stock || rollStock(c) }; }
+export function placeMerchant(id, stock?) { if (BIG) { merchant = null; return; }   // ?big 新地圖先只有景色（2026-12-01），商人等之後再放
+  const c = CAMPS.find(c => c.id === id) || CAMPS[0], [x, y] = merchantSpot(c); merchant = { camp:c.id, x, y, stock: stock || rollStock(c) }; }
 /* 鐵匠：只賣武器和防具，貨比較好（稀有以上），每次休息換一批 */
 export function rollSmith(lv) {
   const st: Stock[] = [{ kind:'pot', price:25 }];                     // 鐵匠的素材：打倒那個地區的地城守護者之後才賣，數量有限、休息才補

@@ -21,7 +21,7 @@
 import { G } from '../core/state';
 import { BRIDGE, CAMPS, CLIFF, GROUND, HOUSE, HOUSES, MW, PILLAR, PROPS, RFLOOR, ROAD, ROCK, RWALL, TREE, TS, WALKABLE, WATER, WH, braziers, discovered, glows, map, spawns } from '../world/map';
 import { DECO } from '../world/deco';
-import { SITE, SMOKE, VIGS, h32, putDec, vnoise } from './bigDeco';
+import { PLAIN, SITE, SMOKE, VIGS, h32, putDec, vnoise } from './bigDeco';
 
 const OL = '#07060b';
 const I = (x: number, y: number) => y * MW + x;
@@ -459,7 +459,7 @@ export async function startSites() {
   }
   for (const n of NPCS as any[]) { if (n.town === 'dawn') { n.x = (TOWN.tx + n.dx) * TS + 8; n.y = (TOWN.ty + n.dy) * TS + 10; } else if (!SITES.some(s => s.id === n.town)) { n.x = n.y = -99999; } if (SCENERY_ONLY) n.x = n.y = -99999; }   // 晨風鎮的鎮民搬到新的鎮上；別的鎮還沒蓋 → 先移出地圖
   PROPS.push(CAR_PROP);
-  spawnCritters();
+  if (!PLAIN) spawnCritters();                                          // 羊、兔子（PLAIN：不要動物）
   let inSite: Site | null = null;
   const prevUpdate = DECO.update;
   DECO.update = (dt) => { if (prevUpdate) prevUpdate(dt);
