@@ -1541,6 +1541,23 @@ const pageScript = async () => {
     } finally { three.on = false; setThreeVisible(false); }
   });
 
+  run('3D 懸崖：不規則岩壁沒有翻面的三角形、貼地那圈不超過 2.5 像素、方正 / 不規則可以切換', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, MW0 = await0.map.MW, MH0 = await0.map.MH;
+    const was = t3.cliffOpt.rough;
+    try {
+      t3.setRoughCliffs(true);
+      const r = t3.roughCheck(0, 0, MW0, MH0, t3.tileHeight3D);            // 整張地圖（約 10 萬格不規則格子）
+      if (!(r.tiles > 1000)) throw new Error('不規則懸崖幾乎沒有格子：' + r.tiles);
+      if (r.bad) throw new Error(`有 ${r.bad} 個三角形翻面（畫面上會是黑洞）：${r.where.join(' ')}`);
+      if (r.far) throw new Error(`有 ${r.far} 個岩壁底部離格子邊超過 2.5 像素（看起來能走 / 擋到腳）：${r.where.join(' ')}`);
+      t3.setRoughCliffs(false);
+      const r0 = t3.roughCheck(0, 0, 64, 64, t3.tileHeight3D);
+      if (r0.tiles) throw new Error('切成方正之後還有不規則的格子');
+      three.on = true; t3.setThreeVisible(true); t3.setRoughCliffs(true); step(5, { god: true });   // 切換後重建不報錯
+      log.push(`  懸崖：${r.tiles} 格、${r.tris} 個三角形`);
+    } finally { t3.setRoughCliffs(was); three.on = false; t3.setThreeVisible(false); }
+  });
+
   const T = times.reduce((a, t) => a + t[1], 0);
   log.push('\n總共 ' + (T / 1000).toFixed(0) + ' 秒，最慢的：' + times.sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, t]) => '\n  ' + (t / 1000).toFixed(1) + 's  ' + n.slice(0, 40)).join(''));
   return { log, fails };

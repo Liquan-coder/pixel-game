@@ -14,6 +14,7 @@ import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TOWNS, TREE, TS,
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
+import { cliffOpt, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { perf, three } from './isoState';
 
@@ -128,6 +129,12 @@ function terrainChunk(gx: number, gy: number) {
   const lxMax = Math.min(CH, MW - gx * CH), lyMax = Math.min(CH, MH - gy * CH);
   terrUsed.fill(0);
   let hasRaised = false;
+  // 0. 懸崖附近的格子改成不規則的岩壁（cliff3d.ts），先佔掉，下面的方正合併就會跳過它們
+  const S = { P, N, UV, I };
+  for (let ly = 0; ly < lyMax; ly++) for (let lx = 0; lx < lxMax; lx++) {
+    const tx = gx * CH + lx, ty = gy * CH + ly;
+    if (roughTile(tx, ty, hOf)) { terrUsed[ly * CH + lx] = 2; roughTileGeo(S, tx, ty, gx, gy, CH, hOf); }
+  }
   for (let ly = 0; ly < lyMax; ly++) {
     const row = (gy * CH + ly) * MW + gx * CH, dst = ly * CH;
     for (let lx = 0; lx < lxMax; lx++) {
@@ -157,6 +164,7 @@ function terrainChunk(gx: number, gy: number) {
   for (let ly = 0; ly < lyMax; ly++) {
     const ty = gy * CH + ly;
     for (let lx = 0; lx < lxMax; lx++) {
+      if (terrUsed[ly * CH + lx] === 2) continue;                       // 不規則的格子自己有岩壁
       const tx = gx * CH + lx, i = ty * MW + tx, h = terrH[ly * CH + lx];
       const x0 = tx, x1 = tx + 1, z0 = ty, z1 = ty + 1;
       const u0 = lx / CH, u1 = (lx + 1) / CH, v0 = 1 - ly / CH, v1 = 1 - (ly + 1) / CH;
@@ -174,7 +182,9 @@ function terrainChunk(gx: number, gy: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
   m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(tex)) }));
-  m.castShadow = false; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);   // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影
+  m.castShadow = false; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
+  const rg = hasRaised ? rockGeo(gx, gy, CH, hOf, tex) : null;           // 懸崖腳下和頂上的石頭（跟著這塊地形一起顯示 / 丟掉）
+  if (rg) { const rm = new THREE.Mesh(rg, rockMat); rm.receiveShadow = true; m.add(rm); }   // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影
   return m;
 }
 
@@ -825,6 +835,12 @@ const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用�
 function dropTerr(k: number, m: THREE.Mesh) {
   const mat = m.material as THREE.MeshLambertMaterial;
   m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); scene.remove(m); terr.delete(k);
+  for (const c of m.children) (c as THREE.Mesh).geometry?.dispose();    // 石頭（材質是共用的，不丟）
+}
+/** ?lab 切換「懸崖：方正 / 不規則」：所有 3D 地形丟掉重建 */
+export function setRoughCliffs(on: boolean) {
+  cliffOpt.rough = on;
+  for (const [k, m] of [...terr]) dropTerr(k, m);
 }
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
@@ -1046,3 +1062,5 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
 }
 export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; init(); } renderer.domElement.style.display = on ? '' : 'none'; }
 export { three };
+export { hOf as tileHeight3D };                                          // playtest 用：檢查不規則懸崖有沒有翻面的三角形
+export { cliffOpt, roughCheck } from './cliff3d';
