@@ -89,10 +89,15 @@ function fillGroundPure(buf: Uint32Array, CA: number, r: number, sg: number[], A
     }
   }
 }
+/* 3D 模式的地面（chunks.ts 的 groundBake 烤的時候打開）：地面只畫「從正上方看」的樣子（docs/11-30討論.md 第一、二章）
+   · 懸崖格不畫「崖壁正面」：3D 會把這格墊高、自己長出岩壁，圖裡再畫一次就變成斜兩次。岩壁的圖在 cliffFaceArt
+   · 不畫牆腳、上一層懸崖落下來的影子：影子由 3D 的太陽投 */
+export const tileOpt = { top3d: false };
 export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
   const i = ty * MW + tx, t = map[i], r = reg[i], S = SCU[r], U = RUINU[r];
   const up = tileAt(tx, ty - 1), dn = tileAt(tx, ty + 1), lf = tileAt(tx - 1, ty), rt = tileAt(tx + 1, ty);
-  const AX = tx * TA, AY = ty * TA, wallUp = isWallT(up), wallL = isWallT(lf), wallR = isWallT(rt);
+  const top3d = tileOpt.top3d;
+  const AX = tx * TA, AY = ty * TA, wallUp = !top3d && isWallT(up), wallL = !top3d && isWallT(lf), wallR = !top3d && isWallT(rt);
   /* 地區交界：靠近邊的地面像素，有機會改用隔壁地區的顏色（越靠邊機會越大）→ 顏色是漸漸混過去的，不是一條直線 */
   const rU = reg[(ty > 0 ? ty - 1 : 0) * MW + tx], rD = reg[(ty + 1 < MH ? ty + 1 : MH - 1) * MW + tx];
   const rL = reg[ty * MW + (tx > 0 ? tx - 1 : 0)], rR = reg[ty * MW + (tx + 1 < MW ? tx + 1 : MW - 1)];
@@ -116,7 +121,7 @@ export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
   if (t === CLIFF) {
     const L = lvAt(tx, ty), Ld = lvAt(tx, ty + 1), Ll = lvAt(tx - 1, ty), Lr = lvAt(tx + 1, ty), Lu = lvAt(tx, ty - 1);
     const lowL = !isWallT(lf) || (Ll >= 0 && Ll < L), lowR = !isWallT(rt) || (Lr >= 0 && Lr < L);
-    if (!isWallT(dn) || (Ld >= 0 && Ld < L)) {                           // 崖壁正面：直條岩紋 + 橫向岩層 + 上緣草皮/岩唇（山裡面每升一層也是一道崖壁）
+    if (!top3d && (!isWallT(dn) || (Ld >= 0 && Ld < L))) {               // 崖壁正面：直條岩紋 + 橫向岩層 + 上緣草皮/岩唇（山裡面每升一層也是一道崖壁）
       const ax1 = AX % 192;
       const lipH = X1B;
       const ay2 = (AY % 160) * 160;
@@ -147,7 +152,8 @@ export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
       }
     } else {                                                             // 崖頂：一整片大石塊（跟崖壁同色系），外圈亮邊 + 黑框 → 一看就是走不上去的岩石高地
       /* 山的層次（v10）：離山腳越遠 = 越高。每一層的邊緣有亮邊 + 黑框，往上一層的崖壁在上面那格畫；越高越亮，最高一層是山頂（雪原 = 積雪） */
-      const eL = lowL, eR = lowR, eU = !isWallT(up) || (Lu >= 0 && Lu < L), shUp = Lu > L; boulderCells(AX, AY);
+      const eL = lowL, eR = lowR, eU = !isWallT(up) || (Lu >= 0 && Lu < L), shUp = !top3d && Lu > L; boulderCells(AX, AY);
+      const eD = top3d && (!isWallT(dn) || (Ld >= 0 && Ld < L));         // 3D：南邊比較低的那一側也描邊（2D 是在這裡畫崖壁正面）
       const sFace = S.face, sLip = S.lip, mossR = r <= 1 || r === 6;
       const invBC = 1 / BC;
       for (let lx = 0; lx < TA; lx++) X1B[lx] = (((AX + lx) / BC) | 0) - bgx0;
@@ -181,6 +187,7 @@ export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
           let e = eUp;
           if (eL && lx < e) e = lx;
           if (eR && 47 - lx < e) e = 47 - lx;
+          if (eD && 47 - ly < e) e = 47 - ly;
           if (e < 2) c = DK; else if (e < 4) c = sFace[4];
           buf[row + lx] = c;
         }
@@ -659,10 +666,12 @@ const SCN = {
   pillars: RUIN.map(u => hdPillar(u)), crate: hdCrate(), graves: [hdGrave(1), hdGrave(2)], big: hdBigTree(),
   bigE: hdBigTree(['#3a5868', '#5a8094', '#86aabc', '#b4d0dc', '#dceef4', '#ffffff'], SRAMP.birch, ['#9ad8ff', '#e8f8ff', '#6ab0e8']),   // 精靈王國的白樹：白色樹皮、銀藍色的葉子
 };
-function shadowEll(g, cx, cy, rx, ry, a = .28) { g.fillStyle = 'rgba(0,0,0,' + a + ')'; g.beginPath();
+function shadowEllR(g, cx, cy, rx, ry, a = .28) { g.fillStyle = 'rgba(0,0,0,' + a + ')'; g.beginPath();
   for (let y = -ry; y <= ry; y++) { const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y / ry) ** 2))); if (w > 0) g.rect(Math.round(cx - w), Math.round(cy + y), w * 2, 1); } g.fill(); }
-export function bakeObjectHD(g, tx, ty, x, y) {
+/** noShadow = 3D 模式用：不畫腳下的黑橢圓（影子由 3D 投出來，往東北落；畫在圖裡會跟著立牌一起站起來） */
+export function bakeObjectHD(g, tx, ty, x, y, noShadow = false) {
   const i = ty * MW + tx, t = map[i], r = reg[i], h = hash2(tx, ty), jx = Math.round((h - .5) * 8);
+  const shadowEll = noShadow ? (..._a: any[]) => {} : shadowEllR;
   const blit = (c, ox = 0, oy = 0) => g.drawImage(c, Math.round(x + TA / 2 - c.width / 2 + ox), Math.round(y + TA - c.height + oy));
   if (t === TREE) { const set = SCN.trees[r], c = set[Math.floor(h * set.length)]; shadowEll(g, x + TA / 2 + jx, y + TA - 4, 20, 5); blit(c, jx, 2); }
   else if (t === ROCK) { const c = SCN.rocks[r][(tx + ty) & 1]; shadowEll(g, x + TA / 2, y + TA - 6, 18, 4); blit(c, 0, -4); }
@@ -686,4 +695,36 @@ export function objectKey(tx: number, ty: number): string | null {
   if (t === HOUSE) { const k = HOUSES.findIndex(h => h.tx === tx && h.ty + h.h - 1 === ty); return k >= 0 ? 'H' + k : null; }
   if (t === BIGT && tileAt(tx - 1, ty) !== BIGT && tileAt(tx, ty + 1) !== BIGT) return 'B' + (r === 8 ? 'e' : '');
   return null;
+}
+
+/** 3D 岩壁（朝南那面最常看到）的圖：跟 2D 的「崖壁正面」同一套畫法（直條岩紋 + 橫向岩層 + 上緣草皮 / 岩唇），
+    只是畫成一張可以左右接起來的長條，3D 把它貼在懸崖的側面（render/cliff3d.ts）。
+    寬 192 美術像素（4 格，雜訊表 192 一循環，左右接得起來）、高 144（3 格，最高的懸崖約 2.5 格）；上緣 = 懸崖頂 */
+const FACE_ART = new Map<number, HTMLCanvasElement>();
+export const FACE_W = 192, FACE_H = 144;
+export function cliffFaceArt(r: number): HTMLCanvasElement {
+  let c = FACE_ART.get(r); if (c) return c;
+  c = document.createElement('canvas'); c.width = FACE_W; c.height = FACE_H;
+  const g = c.getContext('2d'), img = g.createImageData(FACE_W, FACE_H), buf = new Uint32Array(img.data.buffer);
+  const S = SCU[r], sFace = S.face, sLip = S.lip, lipH = new Int32Array(FACE_W), x2 = new Int32Array(FACE_W);
+  for (let ax = 0; ax < FACE_W; ax++) {
+    lipH[ax] = 3 + ((N2O[((((ax * 2.5) | 0) % 160))] * 6) | 0);
+    x2[ax] = (N2O[3 * 160 + ((((ax * .25) | 0) % 160))] * 7) | 0;
+  }
+  for (let ay = 0; ay < FACE_H; ay++) {
+    const y1 = (((ay * .22) | 0) % 192) * 192, hy7 = Math.imul((ay / 7) | 0, 668265263);
+    for (let ax = 0; ax < FACE_W; ax++) {
+      const v = N1O[y1 + ax];
+      let k = 2 + (v > .58 ? 1 : 0) + (v > .7 ? 1 : 0) - (v < .4 ? 1 : 0);
+      if ((ay + x2[ax]) % 15 === 0) k = 1;
+      let h = (Math.imul(ax >> 1, 374761393) + hy7) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      if (((h ^ (h >>> 16)) >>> 0) < H_012) k = 0;
+      let col = sFace[k < 0 ? 0 : k > 4 ? 4 : k];
+      const lh = lipH[ax];
+      if (ay < lh) col = ay === lh - 1 ? sLip[0] : (ay === 0 ? sLip[3] : sLip[(ax + ay) % 3 === 0 ? 1 : 2]);
+      buf[ay * FACE_W + ax] = col;
+    }
+  }
+  g.putImageData(img, 0, 0); FACE_ART.set(r, c); return c;
 }

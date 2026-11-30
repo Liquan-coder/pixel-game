@@ -6,9 +6,21 @@
    只有懸崖附近的格子會走這條路；殘垣（RWALL）、平地照舊用方正的合併四邊形。 */
 import * as THREE from 'three';
 import { CLIFF, LAVA, MH, MW, RWALL, TS, WATER, map } from '../world/map';
+import { AR, TA } from '../world/gen';
+import { FACE_H, FACE_W, cliffFaceArt } from '../world/tileArt';
 
 export const cliffOpt = { rough: new URLSearchParams(location.search).get('cliff') !== 'flat' };   // ?cliff=flat = 舊的方正懸崖
 const PX = 1 / TS;                                                        // 1 世界像素 = 幾個 3D 單位（1 格 = 1）
+/* 岩壁圖（tileArt 的 cliffFaceArt）：寬 FACE_W 美術像素 = 幾格，高：1 世界像素 = 3 美術像素 */
+export const FACE_TILES = FACE_W / TA, FACE_V = AR / FACE_H;
+const faceMats = new Map<number, THREE.MeshLambertMaterial>();
+/** 地區 r 的岩壁材質（共用，不要 dispose）。tex = 貼圖設定（three3d 的 px3d） */
+export function faceMat(r: number, tex: (t: THREE.CanvasTexture) => THREE.Texture): THREE.MeshLambertMaterial {
+  let m = faceMats.get(r); if (m) return m;
+  const t = new THREE.CanvasTexture(cliffFaceArt(r)); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  faceMats.set(r, m = new THREE.MeshLambertMaterial({ map: tex(t) }));
+  return m;
+}
 
 let hf: (i: number) => number = () => 0;                                  // 每格高度（世界像素），由 three3d.ts 傳進來
 const ht = (tx: number, tz: number) => tx < 0 || tz < 0 || tx >= MW || tz >= MH ? 0 : hf(tz * MW + tx);
@@ -96,7 +108,7 @@ const RING: [number, number][] = [[0, 3], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1]
 /* 四條邊在 RING 裡從哪裡開始，和那條邊外面的鄰居 */
 const EDGES: { at: number; dx: number; dz: number }[] = [{ at: 0, dx: 0, dz: 1 }, { at: 3, dx: 1, dz: 0 }, { at: 6, dx: 0, dz: -1 }, { at: 9, dx: -1, dz: 0 }];
 
-export type Sink = { P: number[]; N: number[]; UV: number[]; I: number[] };
+export type Sink = { P: number[]; N: number[]; UV: number[]; I: number[]; WI?: number[] };   // WI = 岩壁的三角形（另一個材質：岩壁圖，見 tileArt 的 cliffFaceArt）
 const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
 const ring = new Array(36).fill(0);
 /** 平面著色的三角形：每個三角形自己的頂點和法線 */
@@ -124,8 +136,9 @@ export function roughTileGeo(S: Sink, tx: number, tz: number, gx: number, gy: nu
     const k2 = (k + 1) % 12;
     tri(S, C, 0, ring, k * 3, ring, k2 * 3, uc, uvOf(ring[k * 3], ring[k * 3 + 2]), uvOf(ring[k2 * 3], ring[k2 * 3 + 2]));
   }
-  // 岩壁：外面的鄰居比較低的邊。貼圖照舊把這格的圖拉長（橫的對到這格的 u、直的對到高度）
-  const lx = tx - ox, lz = tz - oz, u0 = lx / CH, u1 = (lx + 1) / CH, v0 = 1 - lz / CH, v1 = 1 - (lz + 1) / CH;
+  // 岩壁：外面的鄰居比較低的邊。貼岩壁圖（docs/11-30討論.md：細節畫在朝南那面），
+  // 橫的照世界座標接（4 格一循環，相鄰的牆接得起來）、直的從懸崖頂往下量（上緣是草皮 / 岩唇）
+  const W: Sink = S.WI ? { P: S.P, N: S.N, UV: S.UV, I: S.WI } : S;
   for (const e of EDGES) {
     const hn = ht(tx + e.dx, tz + e.dz); if (hn >= L) continue;
     for (let s = 0; s < 3; s++) {
@@ -133,10 +146,10 @@ export function roughTileGeo(S: Sink, tx: number, tz: number, gx: number, gy: nu
       pos(X0 + RING[ka][0], Z0 + RING[ka][1], hn, A, 0);
       pos(X0 + RING[kb][0], Z0 + RING[kb][1], hn, B, 0);
       const ta = ring.slice(ka * 3, ka * 3 + 3), tb = ring.slice(kb * 3, kb * 3 + 3);
-      const ua = u0 + (u1 - u0) * s / 3, ub = u0 + (u1 - u0) * (s + 1) / 3;
-      const vt = (y: number) => v1 + (v0 - v1) * Math.min(1, Math.max(0, (y / PX - hn) / (L - hn)));
-      tri(S, A, 0, B, 0, tb, 0, [ua, vt(A[1])], [ub, vt(B[1])], [ub, vt(tb[1])]);
-      tri(S, A, 0, tb, 0, ta, 0, [ua, vt(A[1])], [ub, vt(tb[1])], [ua, vt(ta[1])]);
+      const fu = (p: number[]) => (e.dz ? p[0] : p[2]) / FACE_TILES;
+      const vt = (y: number) => 1 - (L - y / PX) * FACE_V;
+      tri(W, A, 0, B, 0, tb, 0, [fu(A), vt(A[1])], [fu(B), vt(B[1])], [fu(tb), vt(tb[1])]);
+      tri(W, A, 0, tb, 0, ta, 0, [fu(A), vt(A[1])], [fu(tb), vt(tb[1])], [fu(ta), vt(ta[1])]);
     }
   }
 }

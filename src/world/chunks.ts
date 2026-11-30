@@ -5,7 +5,7 @@ import { OL } from '../art/sprite';
 import { SH, sculpt } from '../art/monsters';
 import { MH, MW, TS, torches } from './map';
 import { AR, TA } from './gen';
-import { SRAMP, bakeObjectHD, bakeTileHD } from './tileArt';
+import { SRAMP, bakeObjectHD, bakeTileHD, tileOpt } from './tileArt';
 import { asn } from '../render/fx';
 
 export const CH = 16, CPX = CH * TS, chunks = new Map(), CHUNK_MAX = 26;
@@ -13,7 +13,7 @@ export let bakedFrame = -1, bakeCount = 0, mapVer = 0;
 /* 地形烘焙分成三段：地面像素（每步只烤 4 格，共 64 步，手機上也能精準守住每幀預算）→ 放上畫布 + 火把座 → 物件（樹、石頭、房子…，22 列）。
    預先烘焙（prefetch）每幀只做幾毫秒，下一幀接著做 → 走路時不會因為一次烤一整塊而卡一下。
    真的要畫但還沒烤好的那一塊，才會一次烤完（getChunk）。 */
-type Job = { cx: number; cy: number; c: HTMLCanvasElement; g: CanvasRenderingContext2D; img: ImageData; buf: Uint32Array; step: number };
+type Job = { cx: number; cy: number; c: HTMLCanvasElement; g: CanvasRenderingContext2D; img: ImageData; buf: Uint32Array; step: number; top3d?: boolean };   // top3d = 3D 模式的地面（tileArt 的 tileOpt）
 const SUB = 4, STEP_W = CH / SUB, T_STEPS = CH * SUB, OBJ_ROWS = CH + 6;
 function beginJob(cx, cy): Job {
   const CA = CH * TA, c = document.createElement('canvas'); c.width = c.height = CA; const g = c.getContext('2d');
@@ -25,10 +25,13 @@ function stepJob(j: Job) {                                                // 做
     const ly = (s / SUB) | 0, lx0 = (s % SUB) * STEP_W, ty = ty0 + ly;
     if (ty < MH) {
       const lx1 = Math.min(CH, lx0 + STEP_W);
-      for (let lx = lx0; lx < lx1; lx++) {
-        const tx = tx0 + lx;
-        if (tx < MW) bakeTileHD(j.buf, CA, tx, ty, lx * TA, ly * TA);
-      }
+      tileOpt.top3d = !!j.top3d;
+      try {
+        for (let lx = lx0; lx < lx1; lx++) {
+          const tx = tx0 + lx;
+          if (tx < MW) bakeTileHD(j.buf, CA, tx, ty, lx * TA, ly * TA);
+        }
+      } finally { tileOpt.top3d = false; }
     }
     return false;
   }
@@ -54,7 +57,8 @@ export function groundChunk(cx, cy) {
 /* 3D 模式（render/three3d.ts）用：一點一點烤，不要一次烤完卡住畫面。
    want = 想要的區塊（最急迫／正前方的在前），每次最多花 budget 毫秒；用小型半成品池保留最多 3 塊進度，跑太快轉向時能立刻優先烤正前方又不浪費先前進度 */
 const gJobs = new Map<number, Job>();
-export const groundReady = (cx: number, cy: number) => gChunks.get(cy * 1000 + cx) || null;
+const is3d = (c: HTMLCanvasElement | undefined) => !!c && (c as any).top3d;   // 斜視角 demo 烤的（懸崖有畫崖壁正面）3D 不能用
+export const groundReady = (cx: number, cy: number) => { const c = gChunks.get(cy * 1000 + cx); return is3d(c) ? c : null; };
 /* 3D 地形要重建的區塊（invalidate 改過地圖格子的）：three3d.ts 每幀拿走。
    跟「gChunks 為了省記憶體丟掉的畫布」分開：丟掉的畫布 3D 已經上傳好了，不用重建 */
 export const dirtyChunks = new Set<number>();
@@ -66,12 +70,12 @@ export function groundBake(want: [number, number][], budget: number) {
   const t0 = performance.now();
   let steps = 0;
   while (steps === 0 || performance.now() - t0 < budget) {
-    const nx = want.find(([x, y]) => !gChunks.has(y * 1000 + x));
+    const nx = want.find(([x, y]) => !is3d(gChunks.get(y * 1000 + x)));
     if (!nx) return;
     const key = nx[1] * 1000 + nx[0];
     let gJob = gJobs.get(key);
     if (!gJob) {
-      gJob = beginJob(nx[0], nx[1]);
+      gJob = beginJob(nx[0], nx[1]); gJob.top3d = true;
       gJobs.set(key, gJob);
       if (gJobs.size > 3) gJobs.delete(gJobs.keys().next().value);
     }
@@ -82,7 +86,7 @@ export function groundBake(want: [number, number][], budget: number) {
     steps++;
     if (gJob.step > T_STEPS) {
       gJobs.delete(key);
-      gChunks.set(key, gJob.c);
+      (gJob.c as any).top3d = true; gChunks.set(key, gJob.c);
       if (gChunks.size > gMax()) { const keep = new Set(want.map(([x, y]) => y * 1000 + x)); for (const k of gChunks.keys()) if (!keep.has(k)) { gChunks.delete(k); if (gChunks.size <= gKeep()) break; } }
       if (isPut) return;
     }

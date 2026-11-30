@@ -48,7 +48,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1580,6 +1580,37 @@ const pageScript = async () => {
       if (!got || Math.hypot(got[0] - ex, got[1] - ey) > .5) throw new Error(`遠處的預警圈沒貼準：畫在 ${got && got.map(n => n.toFixed(1))}，應該在 (${ex.toFixed(1)}, ${ey.toFixed(1)})`);
       log.push(`  主角在畫面 (${x.toFixed(1)}, ${y.toFixed(1)})，看得到北邊 ${north.toFixed(1)} 格、南邊 ${south.toFixed(1)} 格、寬 ${(v.x1 - v.x0).toFixed(1)} 格`);
     } finally { three.on = false; t3.setThreeVisible(false); }
+  });
+
+  run('3D 立牌：腳底釘在地上、物件投影子、圖裡不畫影子、地面不畫崖壁正面（docs/11-30討論.md）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, ta = imp0.ta, M = await0.map, MW0 = M.MW, MH0 = M.MH;
+    // 1. 3D 的地面：朝南的懸崖格不畫崖壁正面（3D 自己長岩壁），跟 2D 的圖要不一樣
+    let face = -1;
+    for (let i = MW0 * 5; i < MW0 * (MH0 - 5) && face < 0; i++) if (M.map[i] === M.CLIFF && M.map[i + MW0] !== M.CLIFF && M.hgt[i] >= 1) face = i;
+    if (face < 0) throw new Error('找不到朝南的懸崖格');
+    const TA0 = 48, bake = top => { const b = new Uint32Array(TA0 * TA0); ta.tileOpt.top3d = top; try { ta.bakeTileHD(b, TA0, face % MW0, (face / MW0) | 0, 0, 0); } finally { ta.tileOpt.top3d = false; } return b; };
+    const b2 = bake(false), b3 = bake(true); let diff = 0; for (let k = 0; k < b2.length; k++) if (b2[k] !== b3[k]) diff++;
+    if (diff < TA0 * TA0 * .3) throw new Error(`3D 的懸崖格跟 2D 幾乎一樣（只差 ${diff} 個像素），崖壁正面還畫在頂上`);
+    // 2. 岩壁的圖：每個地區都有，大小對
+    for (let r = 0; r < 9; r++) { const c = ta.cliffFaceArt(r); if (c.width !== ta.FACE_W || c.height !== ta.FACE_H) throw new Error('岩壁圖大小不對：地區 ' + r); }
+    // 3. 物件的圖：noShadow 不畫腳下的黑橢圓（腳下那幾列的半透明黑像素要變少）
+    let tree = -1; for (let i = 0; i < MW0 * MH0 && tree < 0; i++) if (M.map[i] === M.TREE) tree = i;
+    const dark = ns => { const c = document.createElement('canvas'); c.width = 3 * TA0; c.height = 4 * TA0; const g = c.getContext('2d');
+      ta.bakeObjectHD(g, tree % MW0, (tree / MW0) | 0, TA0, 3 * TA0, ns); const d = g.getImageData(0, 4 * TA0 - 10, 3 * TA0, 10).data;
+      let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 0 && d[k + 3] < 200 && d[k] < 40) n++; return n; };
+    const withSh = dark(false), noSh = dark(true);
+    if (!(withSh > 20 && noSh < withSh / 4)) throw new Error(`樹的圖還畫著影子：有影子 ${withSh}、不畫影子 ${noSh} 個半透明黑像素`);
+    // 4. 3D：兩種擺法都能畫，物件立牌都有投影（兩面都投）
+    const was = t3.stand.up;
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      for (const up of [false, true]) {
+        t3.stand.up = up; step(8, { god: true });
+        const s = t3.billShadowInfo();
+        if (s.meshes && (s.casting !== s.meshes || s.both !== s.meshes)) throw new Error(`立牌沒有投影子（${up ? '直立' : '面向鏡頭'}）：${JSON.stringify(s)}`);
+      }
+      log.push(`  懸崖格 3D / 2D 差 ${diff} 個像素；樹的影子像素 ${withSh} → ${noSh}；立牌 ${JSON.stringify(t3.billShadowInfo())}`);
+    } finally { t3.stand.up = was; three.on = false; t3.setThreeVisible(false); }
   });
 
   const T = times.reduce((a, t) => a + t[1], 0);

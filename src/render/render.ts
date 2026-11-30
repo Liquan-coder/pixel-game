@@ -36,6 +36,9 @@ import { drawLost, drawLostBeam } from './lostMark';
 import { gZ } from '../world/elev';
 import { perf, three } from './isoState';
 import { add3DRect, captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
+import { ground } from './groundAt';
+/** 特效的錨點（量斜度用）：有 x, y 用它；跟著角色的（f.o）用角色；閃電用起點；都沒有就用主角 */
+const fxX = (f: any) => f.x ?? f.o?.x ?? f.pts?.[0]?.[0] ?? G.me.x, fxY = (f: any) => f.y ?? f.o?.y ?? f.pts?.[0]?.[1] ?? G.me.y;
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
 
 export const view = { x: 0, y: 0 };                                  // 畫面左上角在世界的哪裡（給 HTML 介面對齊用）
@@ -198,10 +201,10 @@ function renderInner() {
     flat();
   } else { list.sort((a, b) => a.y - b.y); for (const it of list) it.f(); }
   if (drawQuestArrow()) t3OvDirty = true;
-  for (const p of G.projs) {
+  for (const p of G.projs) ground.at(p.x, p.y, () => {                  // 3D：每顆子彈在自己的位置量斜度（透視鏡頭下離主角遠的才不會歪），2D 直接畫
     if (iso.on) upright(p.x, p.y);
-    if (drawBossProj(p, L)) continue;                                  // Boss 專屬的子彈（render/bossFx.ts）
-    if (p.kind === 'spore' && p.cols) { drawOrb(p.x, p.y, 3.4, p.cols); continue; }
+    if (drawBossProj(p, L)) return;                                  // Boss 專屬的子彈（render/bossFx.ts）
+    if (p.kind === 'spore' && p.cols) { drawOrb(p.x, p.y, 3.4, p.cols); return; }
     if (p.kind === 'spore') { ctx.fillStyle = OL; ctx.fillRect(Math.round(p.x - 3), Math.round(p.y - 3), 6, 6); ctx.fillStyle = '#c46ad8'; ctx.fillRect(Math.round(p.x - 2), Math.round(p.y - 2), 4, 4); ctx.fillStyle = '#f0c8ff'; ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 1, 1); addLight(L, p.x, p.y, 20, 2); }
     else if (p.kind === 'bolt') { drawOrb(p.x, p.y, 3.2, p.cols || ['#6a4ad0', '#b49cff', '#ffffff']); addLight(L, p.x, p.y, 28, 3); }
     else if (p.kind === 'orb') { const pr = p.big + Math.sin(G.time * 20) * .8; drawOrb(p.x, p.y, pr, ['#4a2a9a', '#9a7cff', '#ffffff']);
@@ -219,14 +222,14 @@ function renderInner() {
     else if (p.kind === 'shot') { drawOrb(p.x, p.y, 4, p.cols); addLight(L, p.x, p.y, 24, 2); }
     else if (p.kind === 'glob') { drawOrb(p.x, p.y, 4.5, p.cols || ['#1d5a32', '#4fbf5a', '#c8ffc0']); addLight(L, p.x, p.y, 22, 2); }
     else { ctx.fillStyle = '#e8743b'; ctx.fillRect(Math.round(p.x - 3), Math.round(p.y - 3), 6, 6); ctx.fillStyle = '#ffe38a'; ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 3, 3); addLight(L, p.x, p.y, 44, 1); }
-  }
+  });
   if (iso.on) flat();
   let fx2d = false;
-  for (const f of G.fx) {
-    if (T3 && (f.k === 'rghost' || f.k === 'bghost' || f.k === 'wghost')) continue;
+  for (const f of G.fx) ground.at(fxX(f), fxY(f), () => {             // 3D：每個特效在自己的位置量斜度（同上）
+    if (T3 && (f.k === 'rghost' || f.k === 'bghost' || f.k === 'wghost')) return;
     fx2d = true;
     const k = f.t / f.d; ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.col; ctx.fillStyle = f.col;
-    if (drawBossFx(f, k, L)) continue;                                 // 水柱 / 插地的劍 / 舌頭、鎖鏈、光束……（render/bossFx.ts）
+    if (drawBossFx(f, k, L)) return;                                 // 水柱 / 插地的劍 / 舌頭、鎖鏈、光束……（render/bossFx.ts）
     if (f.k === 'smear') drawSmear(f);
     else if (f.k === 'star') drawStar(f.x, f.y, f.s * (1 - f.t / f.d * .7), '#ffffff');   // 刀尖一閃
     else if (f.k === 'lance') drawLance(f);
@@ -237,8 +240,8 @@ function renderInner() {
       if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); drawOrb(ovX(f.x, f.y) + 50 * (1 - u), ovY(f.x, f.y) - 170 * (1 - u), 6, f.cols || ['#5a1408', '#f07a32', '#ffe38a']); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
       else drawOrb(wx, wy, 6, f.cols || ['#5a1408', '#f07a32', '#ffe38a']);
       G.parts.push({ x:f.x + rr(-3, 3), y:f.y + rr(-3, 3), vx:rr(10, 30), vy:-rr(20, 60), life:.3, max:.3, col:pick(f.cols ? [f.cols[1], f.cols[2], '#5a5054'] : ['#ffb040', '#ff6a2a', '#5a5054']), s:2 }); addLight(L, f.x, f.y, 40, 1); }
-    else if (f.k === 'rghost') { if (T3) continue; const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; /* 有骨架的 Boss：殘影只畫身體 */ ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
-    else if (f.k === 'bghost') { if (T3) continue; const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
+    else if (f.k === 'rghost') { if (T3) return; const rg = rigOf(f.kind), sp = rg ? rg.body : SPR[f.kind], w = sp.w, h = sp.h, fl = rg?.spec.mirror ? !f.flip : f.flip; /* 有骨架的 Boss：殘影只畫身體 */ ctx.globalAlpha = .45 * (1 - k); ctx.drawImage(fl ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
+    else if (f.k === 'bghost') { if (T3) return; const sp = SPR.boss, w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.rf : sp.rn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); }
     else if (f.k === 'flash') { ctx.globalAlpha = f.a * (1 - k); ctx.fillStyle = f.col; if (T3) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); } else if (iso.on) { ctx.setTransform(F, 0, 0, F, 0, 0); ctx.fillRect(0, 0, LW, LH); flat(); } else ctx.fillRect(cx, cy, LW, LH); }
     else if (f.k === 'arc') drawSmear({ x:f.x, y:f.y, a0:f.a - f.arc / 2, a1:f.a + f.arc / 2, r:f.r, w:Math.min(12, f.r * .3), sw:f.d * .35, hold:f.d * .65, t:f.t, cols:fxCols(f.col), sy:.8 });
     else if (f.k === 'ring') { if (f.delay) ctx.globalAlpha = 1; drawWarp({ x:f.x, y:f.y, r0:f.r0, r1:f.r1, th:3, sy:.6, col:f.col, t:f.t, d:f.d, delay:f.delay }, k);
@@ -247,10 +250,10 @@ function renderInner() {
     else if (f.k === 'streak') drawRibbon(f, k, L);
     else if (f.k === 'rune') drawRune(f, k, L);
     else if (f.k === 'cres') drawCrescent(f, k);
-    else if (f.k === 'sorb') { if (f.o.done) { f.t = f.d; continue; } const o = f.o, p = 1 + .15 * Math.sin(G.time * 20);   // 噬魂的魂（game/weaponFx.ts）：紅色光球（紫色會跟魂晶搞混）
+    else if (f.k === 'sorb') { if (f.o.done) { f.t = f.d; return; } const o = f.o, p = 1 + .15 * Math.sin(G.time * 20);   // 噬魂的魂（game/weaponFx.ts）：紅色光球（紫色會跟魂晶搞混）
       ctx.globalAlpha = 1; drawOrb(o.x, o.y, (f.r || 4) * p, f.cols || ['#4a0a14', '#e0283a', '#ff9aa4', '#ffffff']); addLight(L, o.x, o.y, f.lr || 40, f.lw || 1); }   // 也用來畫燈魂、螢火蟲（game/signatures.ts：cols / r / 光的顏色）
-    else if (f.k === 'sstorm') { if (f.o.done) { f.t = f.d; continue; } drawSandstorm(f.o); }   // 沙王的月牙刀的沙暴（game/signatures.ts）：一粒粒沙子捲成的漏斗（render/sand.ts）
-    else if (f.k === 'wghost') { if (T3) continue; const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } }   // 白色半透明的殘影（狼牙雙刃的狼影）
+    else if (f.k === 'sstorm') { if (f.o.done) { f.t = f.d; return; } drawSandstorm(f.o); }   // 沙王的月牙刀的沙暴（game/signatures.ts）：一粒粒沙子捲成的漏斗（render/sand.ts）
+    else if (f.k === 'wghost') { if (T3) return; const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } }   // 白色半透明的殘影（狼牙雙刃的狼影）
     else if (f.k === 'zap') { const fl = Math.floor(G.time * 30) % 2 ? 1 : .8, th = f.thin ? .55 : 1;   // 閃電（game/weaponFx.ts 的雷鳴）：淡黃光暈 + 黃 + 白芯，一閃一閃；f.br = 分岔
       const line = (P, s) => { artPath(); for (let i = 1; i < P.length; i++) artLine(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Math.max(1, Math.round(s))); ctx.fill(); };
       for (const [P, w] of [[f.pts, 1], ...(f.br || []).map(b => [b, .5])]) {
@@ -261,7 +264,7 @@ function renderInner() {
     else if (f.k === 'aline') { const len = f.len * (.6 + .4 * k); artPath(); artLine(f.x, f.y, f.x + Math.cos(f.a) * len, f.y + Math.sin(f.a) * len, 1); ctx.fill(); }
     else if (f.k === 'slash') { const w = 3 * (1 - k) + 1, len = f.len * (.7 + .3 * k);
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.fillRect(-len / 2, -w / 2, len, w); ctx.restore(); }
-  }
+  });
   ctx.globalAlpha = 1;
   let part2d = false;
   if (T3) {
