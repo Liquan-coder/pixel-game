@@ -37,9 +37,10 @@ function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * cur
    · 腳底釘在地面上真正的那一點：鏡頭怎麼動，腳都黏在同一塊地上，不會「飄」
    · 「不要插進地面」只在深度上讓一點（depthBias），畫面上的位置完全不動。
      以前是把整張圖往鏡頭推，沒有透視時看不出來；透視鏡頭下推過的圖比地面移動得快，看起來在地上滑
-   · stand.up：false = 圖面向鏡頭（預設，像素不變形）；true = 圖真的直立在地上（跟房子一樣隨透視傾斜，
-     但鏡頭往下看 54°，畫面下緣的會被壓扁、上緣的被拉長）。?lab 可以切換，網址 ?bill=up 一開始就是直立 */
-export const stand = { up: new URLSearchParams(location.search).get('bill') === 'up' };
+   · stand.up：true = 圖真的直立在地上（預設，12/1 使用者定案：跟房子一樣隨透視傾斜、影子清楚落在東北；
+     鏡頭往下看 54°，所以圖拉高 1/cos54° ≈ 1.7 倍，畫面下緣的會被壓扁、上緣的被拉長）；
+     false = 圖面向鏡頭（像素不變形，但像貼紙）。?lab 可以切換，網址 ?bill=cam 一開始就是面向鏡頭 */
+export const stand = { up: new URLSearchParams(location.search).get('bill') !== 'cam' };
 const SU = new THREE.Vector3();                                          // 立牌的「上」方向（長度 = 1 世界像素在主角那一圈看起來的高度）
 function setSU() { if (stand.up) SU.set(0, 1 / Math.cos(PITCH), 0); else SU.copy(CU); }   // 直立：拉長 1/cos54° ≈ 1.7 倍，主角附近看起來一樣高
 /** 只改深度、不改畫面位置：每個頂點沿著「它跟鏡頭的連線」往鏡頭靠 tiles 格再算深度（畫面上的 x、y 不變） */
@@ -1219,6 +1220,15 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   perf.calls = renderer.info.render.calls;
 }
 /** playtest 用：物件立牌有沒有投影子（castShadow + 兩面都投，不然只有一面的紙片投不出影子） */
+/** playtest 用：效能開關現在的狀態（打光材質幾個、被換成不打光的幾個（其中幾個留著立牌的 depthBias）、被改不透明的幾個、影子開著嗎） */
+export function fx3Info() {
+  let lam = 0, swapped = 0, keepDb = 0;
+  scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return;
+    for (const x of ([] as THREE.Material[]).concat(m.material)) {
+      if ((x as any).isMeshLambertMaterial) lam++;
+      else if (litOf.has(x)) { swapped++; if (String(x.customProgramCacheKey()).startsWith('db')) keepDb++; } } });
+  return { lam, swapped, keepDb, muted: muted.size, shadow: renderer.shadowMap.enabled };
+}
 export function billShadowInfo() {
   let meshes = 0, casting = 0, both = 0;
   for (const e of inst.values()) { if (!e.m.count) continue; meshes++; if (e.m.castShadow) casting++; if ((e.m.material as THREE.Material).shadowSide === THREE.DoubleSide) both++; }

@@ -1565,7 +1565,9 @@ const pageScript = async () => {
       P.keys.up = true; imp0.inp.readInput(); P.keys.up = false;
       const ax = P.input.mx, ay = P.input.my; P.input.mx = P.input.my = 0;
       if (!(Math.abs(ax) < 1e-6 && ay < -.9)) throw new Error(`推上應該是正北，結果是 (${ax.toFixed(2)}, ${ay.toFixed(2)})`);
-      step(120, { god: true });                                          // 站著不動等鏡頭追上主角（測試前面一直瞬移）
+      step(30, { god: true });
+      // 等鏡頭追上主角：鏡頭是「每畫一次追 20%」，step 每 10 格才畫一次，前面的測試把主角瞬移很遠時 12 次追不完（差好幾十像素）→ 每格都畫
+      for (let i = 0; i < 60; i++) { if (G.me) { G.me.hp = G.me.maxHp; } update(1 / 60); render(); }
       const me = G.players[0], x = t3.ovX(me.x, me.y), y = t3.ovY(me.x, me.y);
       if (!(Math.abs(x - C.LW / 2) < 3 && Math.abs(y - C.LH / 2) < 12)) throw new Error(`主角不在畫面中間：(${x.toFixed(1)}, ${y.toFixed(1)})，畫面 ${C.LW}×${C.LH}`);
       const v = t3.view, mx = me.x / 16, my = me.y / 16, north = my - v.z0, south = v.z1 - my;
@@ -1582,7 +1584,25 @@ const pageScript = async () => {
     } finally { three.on = false; t3.setThreeVisible(false); }
   });
 
-  run('3D 立牌：腳底釘在地上、物件投影子、圖裡不畫影子、地面不畫崖壁正面（docs/11-30討論.md）', () => {
+  run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來（?lab 自動測 90 秒用的）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, fx3 = t3.fx3;
+    try {
+      three.on = true; t3.setThreeVisible(true); step(10, { god: true });
+      const base = t3.fx3Info();
+      if (!(base.lam > 0) || base.swapped || base.muted || !base.shadow) throw new Error(`全開時的材質不對：${JSON.stringify(base)}`);
+      for (const k of ['shadow', 'pts', 'lit', 'blend']) {
+        fx3[k] = false; step(4, { god: true }); const off = t3.fx3Info();
+        if (k === 'shadow' && off.shadow) throw new Error('關陰影之後影子還開著');
+        if (k === 'lit' && !(off.swapped > 0 && off.lam === 0)) throw new Error(`關打光之後還有打光材質：${JSON.stringify(off)}`);
+        if (k === 'lit' && !(off.keepDb > 0)) throw new Error('關打光之後立牌的 depthBias 不見了（腳會插進地面）');
+        if (k === 'blend' && !(off.muted > 0)) throw new Error('關混色之後沒有材質改成不透明');
+        fx3[k] = true; step(4, { god: true }); const on = t3.fx3Info();
+        if (on.swapped || on.muted || !on.shadow || !(on.lam > 0)) throw new Error(`「${k}」打開回來，材質沒還原：${JSON.stringify(on)}`);
+        if (k === 'lit') log.push(`  關打光：換掉 ${off.swapped} 個材質（${off.keepDb} 個留著 depthBias）`);
+      }
+    } finally { Object.assign(fx3, { shadow: true, pts: true, lit: true, blend: true }); step(2, { god: true }); three.on = false; t3.setThreeVisible(false); }
+  });
+  run('3D 立牌：預設直立、腳底釘在地上、物件投影子、圖裡不畫影子、地面不畫崖壁正面（docs/11-30討論.md）', () => {
     const t3 = imp0.t3, { three } = imp0.iso, ta = imp0.ta, M = await0.map, MW0 = M.MW, MH0 = M.MH;
     // 1. 3D 的地面：朝南的懸崖格不畫崖壁正面（3D 自己長岩壁），跟 2D 的圖要不一樣
     let face = -1;
@@ -1602,6 +1622,7 @@ const pageScript = async () => {
     if (!(withSh > 20 && noSh < withSh / 4)) throw new Error(`樹的圖還畫著影子：有影子 ${withSh}、不畫影子 ${noSh} 個半透明黑像素`);
     // 4. 3D：兩種擺法都能畫，物件立牌都有投影（兩面都投）
     const was = t3.stand.up;
+    if (!was) throw new Error('立牌預設應該是直立（12/1 定案；網址 ?bill=cam 才面向鏡頭）');
     try {
       three.on = true; t3.setThreeVisible(true);
       for (const up of [false, true]) {

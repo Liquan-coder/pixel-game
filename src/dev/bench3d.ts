@@ -1,9 +1,10 @@
 /* ================= ?lab：3D 效能實驗 =================
    目的：在真手機上確認 3D 版跑不跑得動，跑不動的話是哪一樣在拖慢。
    · 四個開關（一次關一樣）：陰影、點光源、打光、混色。按鈕亮著 = 開著
-   · 「自動測 90 秒」：自動走路 + 叫一群小怪，依序測 6 種設定（全開、各關一樣、全關），每種先暖身 3 秒（換設定會重編 shader）再量 12 秒，最後跳出一張表
+   · 「自動測 90 秒」：自動走路 + 叫一群小怪，依序測 7 種設定（全開、各關一樣、立牌改面向鏡頭、全關），每種先暖身 3 秒（換設定會重編 shader）再量 10 秒，最後跳出一張表
+   · 全開 = 正式的樣子：傳說對決式鏡頭 + 立牌直立在地上（會投影子）。「立牌改面向鏡頭」那列看直立多花多少
    量的是「兩次畫面更新之間隔多久」（requestAnimationFrame），CPU 和顯示卡的時間都算在裡面，不是只量 CPU 的 perf.gl */
-import { fx3, setThreeVisible } from '../render/three3d';
+import { fx3, setThreeVisible, stand } from '../render/three3d';
 import { iso, perf, three } from '../render/isoState';
 import { keys } from '../game/player';
 import { toast } from '../ui/hud';
@@ -11,8 +12,10 @@ import { toast } from '../ui/hud';
 type Fx = typeof fx3;
 const SW: [keyof Fx, string][] = [['shadow', '陰影'], ['pts', '點光源'], ['lit', '打光'], ['blend', '混色']];
 const ALL_ON: Fx = { shadow: true, pts: true, lit: true, blend: true };
-const CFG: [string, Partial<Fx>][] = [['全開（現在的樣子）', {}], ['關陰影', { shadow: false }], ['關點光源', { pts: false }], ['關打光', { lit: false }], ['關混色', { blend: false }], ['四樣全關', { shadow: false, pts: false, lit: false, blend: false }]];
-const WARM = 3000, MEAS = 12000;
+// 第三格 = 立牌直立嗎（沒寫 = 直立，正式的樣子）
+const CFG: [string, Partial<Fx>, boolean?][] = [['全開（現在的樣子）', {}], ['關陰影', { shadow: false }], ['關點光源', { pts: false }], ['關打光', { lit: false }], ['關混色', { blend: false }],
+  ['立牌改面向鏡頭', {}, false], ['四樣全關', { shadow: false, pts: false, lit: false, blend: false }]];
+const WARM = 3000, MEAS = 10000;
 type Row = { name: string; fps: number; slow: number; p95: number; cpu: number };
 
 export function mountBench(bar: HTMLElement, before: Element | null, spawn: () => void) {
@@ -58,22 +61,22 @@ let running = false;
 async function run(sync: () => void, spawn: () => void) {
   if (running) return; running = true;
   to3D(); spawn();
-  const saved = { ...fx3 }, dirs = ['right', 'down', 'left', 'up'], t0 = performance.now();
+  const saved = { ...fx3 }, savedUp = stand.up, dirs = ['right', 'down', 'left', 'up'], t0 = performance.now();
   let walking = true;
   const walk = () => { if (!walking) return; const k = Math.floor((performance.now() - t0) / 1500) % 4; dirs.forEach((d, i) => keys[d] = i === k); requestAnimationFrame(walk); };   // 走正方形：每 1.5 秒轉一次彎，會走回原地
   walk();
   const rows: Row[] = [];
   try {
     for (let i = 0; i < CFG.length; i++) {
-      const [name, c] = CFG[i];
-      Object.assign(fx3, ALL_ON, c); sync();
+      const [name, c, up = true] = CFG[i];
+      Object.assign(fx3, ALL_ON, c); stand.up = up; sync();
       toast(`測效能 ${i + 1}/${CFG.length}：${name}`, '#c8a8ff');
       await wait(WARM);
       rows.push({ name, ...await measure(MEAS) });
     }
   } finally {
     walking = false; for (const d of dirs) keys[d] = false;
-    Object.assign(fx3, saved); sync(); running = false;
+    Object.assign(fx3, saved); stand.up = savedUp; sync(); running = false;
   }
   console.table(rows);
   show(rows);
