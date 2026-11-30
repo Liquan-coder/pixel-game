@@ -199,7 +199,9 @@ const NOTES: { x: number; y: number; id: string; title: string; text: string }[]
 const BIGS: { kind: 'windmill' | 'tower'; x: number; y: number; site: Site }[] = [];
 let F = 1, START = { x: 0, y: 0 }, TOWN = { tx: 0, ty: 0 };
 const lvAt = (tx: number, ty: number) => Math.max(1, Math.min(12, 1 + Math.round(Math.min(1, Math.hypot(tx - START.x, ty - START.y) / (45 * F)) * 11)));
-const sp = (tx: number, ty: number, kind: string, lv: number, extra: any = {}) => { const s = { tx, ty, x: tx * TS + 8, y: ty * TS + 8, kind, lv, alive: false, timer: 0, ...extra }; spawns.push(s); return s; };
+/** 只有景色和場景（2026-12-01 使用者定的）：怪物、寶箱、NPC、信都先不放，等劇情定案再加。地點的建築、擺設、小動物照放；馬車沒有石像魔拉，停在路邊 */
+export const SCENERY_ONLY = true;
+const sp = (tx: number, ty: number, kind: string, lv: number, extra: any = {}) => { const s = { tx, ty, x: tx * TS + 8, y: ty * TS + 8, kind, lv, alive: false, timer: 0, ...extra }; if (!SCENERY_ONLY) spawns.push(s); return s; };
 
 /** 生成地圖時：晨風鎮 + 各個地點（要在小景點、雜樹之前） */
 export function buildSites(f: number, start: [number, number], town: [number, number]) {
@@ -285,7 +287,7 @@ function stampSite(s: Site) {
       case 'B': putDec(tx, ty, 'bones'); break; case 'K': putDec(tx, ty, 'skulls'); break;
       case 'G': glows.push({ tx, ty, x: tx * TS + 8, y: ty * TS + 8, ph: R() * 10 } as any); break;
       case 'n': if (s.npc) PEND.push({ kind: 'npc', site: s.id, ...s.npc, tx, ty, lv }); break;
-      case 'L': if (s.letter) { NOTES.push({ x: tx * TS + 8, y: ty * TS + 10, id: 'note_' + s.id, ...s.letter }); putDec(tx, ty, 'letter'); } break;
+      case 'L': if (s.letter && !SCENERY_ONLY) { NOTES.push({ x: tx * TS + 8, y: ty * TS + 10, id: 'note_' + s.id, ...s.letter }); putDec(tx, ty, 'letter'); } break;
       case 'Q': if (qx < 0) { qx = x; qy = y; while (ch(x + qw, y) === 'Q') qw++; while (ch(x, y + qh) === 'Q') qh++; } break;
     } }
   if (qx >= 0 && s.big) { const bx = (x0 + qx + qw / 2) * TS, by = (y0 + qy + qh) * TS; BIGS.push({ kind: s.big, x: bx, y: by, site: s }); PROPS.push({ x: bx, y: by - 8, r: s.big === 'windmill' ? 16 : 13 }); }
@@ -451,11 +453,11 @@ const ZZ = (x: number, y: number, t: number) => { const k = (t * .8 + x * .01) %
 
 export async function startSites() {
   const [{ CHESTS }, { NPCS }, { readTablet }, { showBanner }] = await Promise.all([import('../world/chests'), import('../world/towns'), import('../game/quest'), import('../ui/hud')]);
-  for (const p of PEND) {
+  for (const p of SCENERY_ONLY ? [] : PEND) {
     if (p.kind === 'chest') { const c: any = { id: p.id, tx: p.tx, ty: p.ty, x: p.tx * TS + 8, y: p.ty * TS + 10, tier: p.tier, lv: p.lv, mimic: p.mimic, opened: false, t: 0, wild: p.tier < 2 }; CHESTS.push(c); if (p.id === 'caravan_west') CAR.chest = c; }
     else NPCS.push({ town: p.site, look: p.look, name: p.name, dx: 0, dy: 0, lines: p.lines, lv: p.lv, x: p.tx * TS + 8, y: p.ty * TS + 10, line: -1, say: '', near: false, flip: false, stock: null } as any);
   }
-  for (const n of NPCS as any[]) { if (n.town === 'dawn') { n.x = (TOWN.tx + n.dx) * TS + 8; n.y = (TOWN.ty + n.dy) * TS + 10; } else if (!SITES.some(s => s.id === n.town)) { n.x = n.y = -99999; } }   // 晨風鎮的鎮民搬到新的鎮上；別的鎮還沒蓋 → 先移出地圖
+  for (const n of NPCS as any[]) { if (n.town === 'dawn') { n.x = (TOWN.tx + n.dx) * TS + 8; n.y = (TOWN.ty + n.dy) * TS + 10; } else if (!SITES.some(s => s.id === n.town)) { n.x = n.y = -99999; } if (SCENERY_ONLY) n.x = n.y = -99999; }   // 晨風鎮的鎮民搬到新的鎮上；別的鎮還沒蓋 → 先移出地圖
   PROPS.push(CAR_PROP);
   spawnCritters();
   let inSite: Site | null = null;
