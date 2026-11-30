@@ -17,9 +17,12 @@ import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunk
 import { cliffOpt, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { perf, three } from './isoState';
+import { camOpt } from './camOpt';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
-const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 鏡頭：純正交斜 45°、往下看 50°
+const YAW = Math.PI / 4, PITCH = 50 * Math.PI / 180, DIST = 40;          // 斜 45° 鏡頭：純正交、往下看 50°
+const M_PITCH = 54 * Math.PI / 180, M_FOV = 30;                          // 傳說對決式鏡頭：正南方往北、往下看 54°、上下視角 30°（透視比傳說對決弱一點，像素比較不會變形）
+let camDist = DIST;                                                    // 鏡頭離主角多遠（透視時依畫面高度算，讓主角附近的大小跟正交一樣）
 /* 畫質＋像素對齊＋不抖動：美術解析度是 AR=3（1 世界像素 = 3 美術像素），所以最低固定 RS=3（完整 1:1 保留每顆像素、不掉點）；
    關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。3D 內部對齊像素格，外層 CSS translate3d 補回小數位移 */
 let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
@@ -30,7 +33,8 @@ const wantRS = () => {
 };
 const CR = new THREE.Vector3(), CU = new THREE.Vector3(), CB = new THREE.Vector3();   // 鏡頭的右、上、後方向
 function snapV(v: THREE.Vector3) { const r = Math.round(v.dot(CR) / curRP) * curRP, u = Math.round(v.dot(CU) / curRP) * curRP, b = v.dot(CB); return v.copy(CR).multiplyScalar(r).addScaledVector(CU, u).addScaledVector(CB, b); }
-let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCamera;
+let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.OrthographicCamera | THREE.PerspectiveCamera;
+let camO: THREE.OrthographicCamera, camP: THREE.PerspectiveCamera;
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
 let ready = false;
@@ -67,9 +71,9 @@ function init() {
   THREE.ColorManagement.enabled = false;
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xb6cde0, 46, 94);
-  cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
-  cam.position.set(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-  CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
+  camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
+  camP = new THREE.PerspectiveCamera(M_FOV, 16 / 9, 1, 200);
+  aimCam();
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
@@ -769,7 +773,13 @@ export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世�
 const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
 let spanW = 320, spanH = 180, lastTxStr = '';
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
-export const ovX = (x: number, y: number) => ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => ov.b * x + ov.d * y + ov.f;
+const ovM = new THREE.Matrix4();
+/** 地上一點 (x, y) 投影到畫面：透視鏡頭用完整投影（近大遠小），正交鏡頭用 ov 就是準的 */
+function ovP(x: number, y: number, ax: 0 | 1) {
+  const e = ovM.elements, X = x * U, Z = y * U, w = e[3] * X + e[11] * Z + e[15];
+  return ax === 0 ? LW / 2 + (e[0] * X + e[8] * Z + e[12]) / w * spanW / 2 : LH / 2 - (e[1] * X + e[9] * Z + e[13]) / w * spanH / 2;
+}
+export const ovX = (x: number, y: number) => camOpt.moba ? ovP(x, y, 0) : ov.a * x + ov.c * y + ov.e, ovY = (x: number, y: number) => camOpt.moba ? ovP(x, y, 1) : ov.b * x + ov.d * y + ov.f;
 /** 每一幀最先呼叫：固定 1:1 像素縮放（零小數倍率噪點）＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動 */
 export function threeCam(wx: number, wy: number) {
   if (!ready) init();
@@ -779,23 +789,27 @@ export function threeCam(wx: number, wy: number) {
   if (c3.width !== W || c3.height !== H) {
     renderer.setSize(W, H, false);
     spanW = W / curRS; spanH = H / curRS;
-    cam.left = -spanW * U / 2; cam.right = spanW * U / 2; cam.top = spanH * U / 2; cam.bottom = -spanH * U / 2;
-    cam.zoom = 1;
-    cam.updateProjectionMatrix();
+    camO.left = -spanW * U / 2; camO.right = spanW * U / 2; camO.top = spanH * U / 2; camO.bottom = -spanH * U / 2;
+    camO.zoom = 1; camO.updateProjectionMatrix();
+    camP.aspect = spanW / spanH; camP.updateProjectionMatrix();
+    if (camOpt.moba) camDist = (spanH * U / 2) / Math.tan(M_FOV / 2 * Math.PI / 180);   // 主角所在的那個平面剛好是 spanH 高：主角大小跟正交一樣
   }
   const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
   // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（與 3D 畫面精準重合）
   rawT.set(wx * U, .5, wy * U);
-  cam.position.copy(rawT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
-  const o = scr(0, 0), px1 = scr(100, 0), py1 = scr(0, 100);
-  ov.a = (px1[0] - o[0]) / 100; ov.b = (px1[1] - o[1]) / 100; ov.c = (py1[0] - o[0]) / 100; ov.d = (py1[1] - o[1]) / 100; ov.e = o[0]; ov.f = o[1];
+  cam.position.copy(rawT).addScaledVector(CB, camDist); cam.updateMatrixWorld();
+  // 在主角腳下取 ±16 像素擬合（透視時離主角越遠越不準，所以只在附近量；正交時哪裡量都一樣）
+  const o = scr(wx, wy), px1 = scr(wx + 16, wy), py1 = scr(wx, wy + 16);
+  ov.a = (px1[0] - o[0]) / 16; ov.b = (px1[1] - o[1]) / 16; ov.c = (py1[0] - o[0]) / 16; ov.d = (py1[1] - o[1]) / 16;
+  ov.e = o[0] - ov.a * wx - ov.c * wy; ov.f = o[1] - ov.b * wx - ov.d * wy;
+  ovM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);   // 透視時 ovX / ovY 用它算準確位置
   // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
   const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
   const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
   const dR = (rRaw - rSnap) / curRP, dU = (uRaw - uSnap) / curRP;
   camT.copy(CR).multiplyScalar(rSnap).addScaledVector(CU, uSnap).addScaledVector(CB, bRaw);
-  cam.position.copy(camT).addScaledVector(CB, DIST); cam.updateMatrixWorld();
+  cam.position.copy(camT).addScaledVector(CB, camDist); cam.updateMatrixWorld();
   const txStr = 'translate3d(' + ((-1 - dR) * pxCss).toFixed(2) + 'px,' + ((-1 + dU) * pxCss).toFixed(2) + 'px,0)';
   if (txStr !== lastTxStr) { lastTxStr = txStr; c3.style.transform = txStr; }
 }
@@ -841,6 +855,24 @@ function dropTerr(k: number, m: THREE.Mesh) {
 export function setRoughCliffs(on: boolean) {
   cliffOpt.rough = on;
   for (const [k, m] of [...terr]) dropTerr(k, m);
+}
+/** 依 camOpt 選鏡頭、擺好角度，重算「右、上、後」三個方向 */
+function aimCam() {
+  const yaw = camOpt.moba ? 0 : YAW, pitch = camOpt.moba ? M_PITCH : PITCH;
+  cam = camOpt.moba ? camP : camO;
+  cam.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+  CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
+  if (!camOpt.moba) camDist = DIST;
+}
+/** ?lab 切換「鏡頭：斜 45° / 傳說對決」 */
+export function setCamMoba(on: boolean) {
+  camOpt.moba = on;
+  if (!ready) return;
+  aimCam();
+  if (renderer) renderer.setSize(1, 1, false);                         // 下一幀 threeCam 會重設畫布大小和鏡頭投影
+  for (const s of pool) { const n = s.m.geometry.getAttribute('normal') as THREE.BufferAttribute; if (!n) continue;   // 角色貼片的法線朝鏡頭，換鏡頭要重填
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, CB.x, CB.y, CB.z); n.needsUpdate = true; }
+  lastObjVer = -1;                                                      // 物件貼片照鏡頭方向擺，重排
 }
 export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: number[], regionKey: string, dt = 1 / 60) {
   if (!ready) init();
@@ -1064,3 +1096,4 @@ export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; in
 export { three };
 export { hOf as tileHeight3D };                                          // playtest 用：檢查不規則懸崖有沒有翻面的三角形
 export { cliffOpt, roughCheck } from './cliff3d';
+export { camOpt } from './camOpt';

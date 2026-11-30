@@ -48,7 +48,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1556,6 +1556,25 @@ const pageScript = async () => {
       three.on = true; t3.setThreeVisible(true); t3.setRoughCliffs(true); step(5, { god: true });   // 切換後重建不報錯
       log.push(`  懸崖：${r.tiles} 格、${r.tris} 個三角形`);
     } finally { t3.setRoughCliffs(was); three.on = false; t3.setThreeVisible(false); }
+  });
+
+  run('3D 鏡頭：預設傳說對決式，推上就往北走；斜看的推上走左上；主角在畫面中間', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, P = imp0.pl, C = imp0.cvs;
+    const was = t3.camOpt.moba;
+    if (!was) throw new Error('預設不是傳說對決式鏡頭');
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      const up = (moba) => { t3.setCamMoba(moba); step(3, { god: true }); P.keys.up = true; imp0.inp.readInput(); P.keys.up = false; const r = [P.input.mx, P.input.my]; P.input.mx = P.input.my = 0; return r; };
+      const [ax, ay] = up(true);
+      if (!(Math.abs(ax) < 1e-6 && ay < -.9)) throw new Error(`傳說對決式推上應該是正北，結果是 (${ax.toFixed(2)}, ${ay.toFixed(2)})`);
+      const [bx, by] = up(false);
+      if (!(bx < -.5 && by < -.5)) throw new Error(`斜看推上應該是左上，結果是 (${bx.toFixed(2)}, ${by.toFixed(2)})`);
+      // 站著不動等鏡頭追上主角（測試前面一直瞬移），主角要在畫面正中間（腳下比中心低一點點）
+      t3.setCamMoba(true); P.input.mx = P.input.my = 0; step(120, { god: true });
+      const me = G.players[0], x = t3.ovX(me.x, me.y), y = t3.ovY(me.x, me.y);
+      if (!(Math.abs(x - C.LW / 2) < 3 && Math.abs(y - C.LH / 2) < 12)) throw new Error(`主角不在畫面中間：(${x.toFixed(1)}, ${y.toFixed(1)})，畫面 ${C.LW}×${C.LH}`);
+      log.push(`  主角在畫面 (${x.toFixed(1)}, ${y.toFixed(1)})，畫面 ${C.LW}×${C.LH}`);
+    } finally { t3.setCamMoba(was); three.on = false; t3.setThreeVisible(false); }
   });
 
   const T = times.reduce((a, t) => a + t[1], 0);
