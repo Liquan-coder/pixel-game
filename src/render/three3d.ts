@@ -62,7 +62,8 @@ function init() {
   c3.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;image-rendering:pixelated;image-rendering:crisp-edges';
   cv.parentElement.insertBefore(c3, cv);                                 // 3D 在下面，2D 畫布（預警圈、刀光、數字）疊在上面
   // 手機關掉沒用到的 stencil 緩衝並要求低功耗模式，省 Tile-Based GPU 頻寬與發熱
-  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: false, stencil: false, powerPreference: isTouch ? 'low-power' : 'default' });
+  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: !isTouch && !ECO,   // 電腦開 MSAA：懸崖、石頭、房子的邊不會一格一格閃；手機先不開（省電，之後量過再決定）
+    stencil: false, powerPreference: isTouch ? 'low-power' : 'default' });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;   // 硬邊影子：跟像素風比較搭，也比較省
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;        // 陰影改成按需更新：太陽格點移動或新建築上架才重畫，原地打怪 0 陰影算圖
@@ -87,10 +88,17 @@ function init() {
   scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
   ready = true;
 }
-function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // 紙片角色／樹：正對鏡頭 1:1 銳利像素
-/** 斜看 45° 的 3D 表面（地形、屋頂、建築牆面、石碑）：放大保持像素銳利，縮小啟用 Mipmap＋非等向過濾消掉草地與斜邊噪點 */
+/* 像素抗鋸齒取樣：貼圖用線性過濾，但取樣點吸到最近的像素中心，只在像素交界那不到 1 個螢幕像素的地方混色。
+   效果 = 像素一樣銳利，可是放大倍率不是整數、或鏡頭小數移動時，像素邊緣不會一格寬一格窄地閃（透視鏡頭一定會遇到）。
+   遊戲裡所有 3D 貼圖都是像素圖，所以直接改 three.js 共用的取樣程式 */
+THREE.ShaderChunk.map_fragment = THREE.ShaderChunk.map_fragment.replace('vec4 sampledDiffuseColor = texture2D( map, vMapUv );', `
+	vec2 pxSz = vec2( textureSize( map, 0 ) ), pxUv = vMapUv * pxSz, pxC = floor( pxUv + 0.5 );
+	pxUv = pxC + clamp( ( pxUv - pxC ) / max( fwidth( pxUv ), vec2( 1e-4 ) ), -0.5, 0.5 );
+	vec4 sampledDiffuseColor = textureGrad( map, pxUv / pxSz, dFdx( vMapUv ), dFdy( vMapUv ) );`);
+function px<T extends THREE.Texture>(t: T): T { t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t; }   // 紙片角色／樹：正對鏡頭 1:1 銳利像素
+/** 斜著看的 3D 表面（地形、屋頂、建築牆面、石碑）：放大用像素抗鋸齒取樣，縮小啟用 Mipmap＋非等向過濾消掉遠處草地的噪點 */
 function px3d<T extends THREE.Texture>(t: T): T {
-  t.magFilter = THREE.NearestFilter;
+  t.magFilter = THREE.LinearFilter;
   if (renderer && renderer.capabilities.isWebGL2) {
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
@@ -841,13 +849,10 @@ export function threeCam(wx: number, wy: number) {
     const t = tmp.y < -1e-6 ? -cam.position.y / tmp.y : 60, gx = cam.position.x + tmp.x * t, gz = cam.position.z + tmp.z * t;
     view.x0 = Math.min(view.x0, gx); view.x1 = Math.max(view.x1, gx); view.z0 = Math.min(view.z0, gz); view.z1 = Math.max(view.z1, gz);
   }
-  // 2. 再把 3D 鏡頭對齊到最近像素格點（地板與建築零閃爍），被吃掉的小數位移由 CSS translate3d 在原生高解析螢幕上平滑補回
-  const rRaw = rawT.dot(CR), uRaw = rawT.dot(CU), bRaw = rawT.dot(CB);
-  const rSnap = Math.round(rRaw / curRP) * curRP, uSnap = Math.round(uRaw / curRP) * curRP;
-  const dR = (rRaw - rSnap) / curRP, dU = (uRaw - uSnap) / curRP;
-  camT.copy(CR).multiplyScalar(rSnap).addScaledVector(CU, uSnap).addScaledVector(CB, bRaw);
-  cam.position.copy(camT).addScaledVector(CB, camDist); cam.updateMatrixWorld();
-  const txStr = 'translate3d(' + ((-1 - dR) * pxCss).toFixed(2) + 'px,' + ((-1 + dU) * pxCss).toFixed(2) + 'px,0)';
+  // 2. 鏡頭不對齊像素格，直接用平滑的位置：透視鏡頭下，只有主角那個深度對得齊，其他深度一對齊反而每幀跳一下（走路卡卡）。
+  //    改由貼圖的「像素抗鋸齒取樣」（PIX_AA）讓像素在小數位移時也不閃
+  camT.copy(rawT);
+  const txStr = 'translate3d(' + (-pxCss).toFixed(2) + 'px,' + (-pxCss).toFixed(2) + 'px,0)';   // 四邊各多開 1 個 3D 像素，往左上移回去
   if (txStr !== lastTxStr) { lastTxStr = txStr; c3.style.transform = txStr; }
 }
 
