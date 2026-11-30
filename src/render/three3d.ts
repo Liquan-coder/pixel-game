@@ -57,14 +57,19 @@ function setSU() {
   SU.set(0, Math.cos(th), -Math.sin(th)).multiplyScalar(1 / Math.cos(PITCH - th)); LEAN_Q.setFromAxisAngle(XAX, -th);
 }
 /** 只改深度、不改畫面位置：每個頂點沿著「它跟鏡頭的連線」往鏡頭靠 tiles 格再算深度（畫面上的 x、y 不變） */
-function depthBias<M extends THREE.Material>(m: M, tiles: number): M {
+/** cap = 立牌（角色、怪、樹）用：光只能讓它變暗，不能比原圖亮。
+    原本整體調亮到跟 2D 一樣（地面為準），但立牌的法線朝鏡頭、照到的太陽比地面多，淺色的地方（劍身、白衣服）會衝到全白、看起來在發光。
+    暗處、夜晚照樣變暗，營火的光最多把它照回原圖的顏色（跟 2D 一樣：2D 的角色永遠是原圖的顏色，只會被蓋暗） */
+function depthBias<M extends THREE.Material>(m: M, tiles: number, cap = false): M {
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 	{ float dl = max( length( mvPosition.xyz ), 1e-3 );
 	  vec4 bq = projectionMatrix * vec4( mvPosition.xyz * max( 0.05, 1.0 - ${tiles.toFixed(3)} / dl ), 1.0 );
 	  gl_Position.z = bq.z / bq.w * gl_Position.w; }`);
+    if (cap) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = min( outgoingLight, diffuseColor.rgb );
+#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'db' + tiles;
+  m.customProgramCacheKey = () => 'db' + tiles + (cap ? 'c' : '');
   return m;
 }
 const ENT_BIAS = 1.2, OBJ_BIAS = .4;                                     // 角色腳下會畫影子、光圈（在腳底下面），要讓多一點；物件的圖幾乎沒有在腳底下面的部分
@@ -662,7 +667,7 @@ function objBill(tx: number, ty: number, key: string): Bill {
   const c = document.createElement('canvas'); c.width = cw; c.height = chh;
   bakeObjectHD(c.getContext('2d'), tx, ty, ox, oy, true);              // true = 不畫腳下的黑橢圓：影子改由 3D 投出來（往東北落）
   const tex = px(new THREE.CanvasTexture(c));
-  const mat = depthBias(new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS);   // shadowSide：three.js 預設只用背面投影，紙片只有一面會完全沒影子
+  const mat = depthBias(new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true);   // shadowSide：three.js 預設只用背面投影，紙片只有一面會完全沒影子
   b = { tex, mat, w: cw, h: chh, fx: ox + TA / 2, fy: oy + TA }; bills.set(key, b);
   return b;
 }
@@ -670,7 +675,7 @@ function objBill(tx: number, ty: number, key: string): Bill {
 const propMat: MkMat = (c, cutout) => depthBias(new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)), alphaTest: cutout ? .5 : 0, premultipliedAlpha: true,
   side: cutout ? THREE.DoubleSide : THREE.FrontSide, shadowSide: cutout ? THREE.DoubleSide : THREE.FrontSide }), ENT_BIAS);
 function billFadeMat(b: Bill) {
-  if (!b.fadeMat) b.fadeMat = depthBias(new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS);
+  if (!b.fadeMat) b.fadeMat = depthBias(new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true);
   return b.fadeMat;
 }
 const inst = new Map<string, { m: THREE.InstancedMesh; cap: number; prop?: boolean }>();
@@ -718,7 +723,7 @@ function entMat(tex: THREE.Texture, add: boolean): THREE.Material {
     return m;
   }
   let m = matNorm.get(tex);
-  if (!m) matNorm.set(tex, m = depthBias(new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, alphaTest: .02, side: THREE.DoubleSide, premultipliedAlpha: true }), ENT_BIAS));
+  if (!m) matNorm.set(tex, m = depthBias(new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, alphaTest: .02, side: THREE.DoubleSide, premultipliedAlpha: true }), ENT_BIAS, true));
   return m;
 }
 function cssColor(s: string): number[] | null {                         // '#rrggbb' 或 'rgba(r, g, b, a)' → [r, g, b, a]（0~1），結果快取
