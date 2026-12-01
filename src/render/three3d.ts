@@ -25,7 +25,7 @@ const U = 1 / TS;                                                      // 世界
 const PITCH = 54 * Math.PI / 180, FOV = 30;                             // 鏡頭往下看 54°、上下視角 30°（透視比傳說對決弱一點，像素比較不會變形）
 let camDist = 28;                                                      // 鏡頭離主角多遠：依畫面高度算，讓主角那一圈剛好 1 世界像素 = 1 畫面像素
 /* 畫質＋像素對齊＋不抖動：美術解析度是 AR=3（1 世界像素 = 3 美術像素），所以最低固定 RS=3（完整 1:1 保留每顆像素、不掉點）；
-   關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。3D 內部對齊像素格，外層 CSS translate3d 補回小數位移 */
+   關閉省電且螢幕夠細時開 2× 整數超採樣（RS=6），角色像素零歪斜且 3D 建築邊緣銳利。最後由 upMat 銳利放大到螢幕實體像素（見 rt 的說明） */
 let curRS = 3, curRP = U / 3;                                          // curRS = 1 世界像素畫成幾個 3D 像素；curRP = 1 個 3D 像素對應幾個 3D 單位
 const wantRS = () => {
   if (ECO || isTouch) return 3;                                          // 手機一律 1:1：2× 超採樣要算 4 倍的像素，又燙又耗電，小螢幕也看不出差別
@@ -74,6 +74,10 @@ function depthBias<M extends THREE.Material>(m: M, tiles: number, cap = false): 
 }
 const ENT_BIAS = 1.2, OBJ_BIAS = .4;                                     // 角色腳下會畫影子、光圈（在腳底下面），要讓多一點；物件的圖幾乎沒有在腳底下面的部分
 let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera;
+/* 3D 場景先畫在暫存圖 rt（1 世界像素 = curRS 個 3D 像素），再用 upMat 銳利放大到螢幕原生解析度。
+   以前是交給瀏覽器用「最近像素」放大：倍數不是整數（例如 8/3）時每個 3D 像素輪流變 2 格、3 格寬，
+   一走路樹和懸崖的邊就跟著一直變形 */
+let rt: THREE.WebGLRenderTarget, upMat: THREE.ShaderMaterial, upScene: THREE.Scene, upCam: THREE.OrthographicCamera;
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
 let ready = false;
@@ -102,12 +106,31 @@ const tgtCol = new THREE.Color();
 
 function init() {
   const c3 = document.createElement('canvas'); c3.id = 'cv3';
-  c3.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;image-rendering:pixelated;image-rendering:crisp-edges';
+  c3.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';   // 畫布 = 螢幕原生解析度，瀏覽器不用再放大
   cv.parentElement.insertBefore(c3, cv);                                 // 3D 在下面，2D 畫布（預警圈、刀光、數字）疊在上面
   // 手機關掉沒用到的 stencil 緩衝並要求低功耗模式，省 Tile-Based GPU 頻寬與發熱
-  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: !isTouch && !ECO,   // 電腦開 MSAA：懸崖、石頭、房子的邊不會一格一格閃；手機先不開（省電，之後量過再決定）
+  // 畫布本身只畫「銳利放大」那一張全螢幕的圖，不用 MSAA；MSAA 開在 3D 場景的暫存圖（rt）上
+  renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: false,
     stencil: false, powerPreference: isTouch ? 'low-power' : 'default' });
   renderer.setPixelRatio(1);
+  // 電腦開 MSAA（省電模式也開：暫存圖只有 3D 像素那麼大，很便宜）：懸崖、石頭、房子的邊不會一格一格閃；手機先不開（省電，之後量過再決定）
+  rt = new THREE.WebGLRenderTarget(4, 4, { samples: isTouch ? 0 : 4, depthBuffer: true, stencilBuffer: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace });
+  upMat = new THREE.ShaderMaterial({
+    uniforms: { src: { value: rt.texture }, srcPx: { value: new THREE.Vector2(4, 4) }, area: { value: new THREE.Vector2(2, 2) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy * 2.0, 0.0, 1.0 ); }',
+    /* 銳利放大（sharp-bilinear）：跟貼圖的「像素抗鋸齒取樣」同一招。
+       p = 這個螢幕像素在暫存圖上的位置（3D 像素為單位）；吸到最近的像素中心，只在像素交界那 1 個螢幕像素裡混色。
+       所以每個 3D 像素在螢幕上都一樣寬（例如 2.67 格 = 2 格實心 + 兩邊各一點點混色），不會 2 格、3 格輪流 */
+    fragmentShader: `uniform sampler2D src; uniform vec2 srcPx, area; varying vec2 vUv;
+      void main() {
+        vec2 p = 1.0 + vUv * area, c = floor( p + 0.5 );               // 1.0 = 暫存圖四邊多開的那 1 個 3D 像素
+        p = c + clamp( ( p - c ) / max( fwidth( p ), vec2( 1e-4 ) ), -0.5, 0.5 );
+        gl_FragColor = vec4( texture2D( src, p / srcPx ).rgb, 1.0 );
+      }`,
+    depthTest: false, depthWrite: false });
+  upScene = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), upMat); q.frustumCulled = false; upScene.add(q);
+  upCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;   // 硬邊影子：跟像素風比較搭，也比較省
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;        // 陰影改成按需更新：太陽格點移動或新建築上架才重畫，原地打怪 0 陰影算圖
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;                // 不做色彩空間轉換：2D 畫布 → 貼圖可以在顯示卡裡直接複製（轉 sRGB 會讓 Chrome 繞回 CPU，一幀多 26ms）
@@ -895,7 +918,7 @@ function placeEnts() {
    · 預警圈：groundAt 在每個圈自己的位置重新量一次，離主角遠也貼得準 */
 export const ov = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };                // 世界像素 → 畫面（世界像素為單位）的變換
 const tmp = new THREE.Vector3(), rawT = new THREE.Vector3(), camT = new THREE.Vector3();
-let spanW = 320, spanH = 180, lastTxStr = '';
+let spanW = 320, spanH = 180;
 function scr(x: number, y: number) { tmp.set(x * U, 0, y * U).project(cam); return [LW / 2 + tmp.x * spanW / 2, LH / 2 - tmp.y * spanH / 2]; }
 const ovM = new THREE.Matrix4();
 /** 看得到的地面範圍（格子），threeCam 每幀更新 */
@@ -933,19 +956,23 @@ function groundAt(x: number, y: number, fn: () => void) {
   ctx.setTransform(F * a, F * b, F * c, F * d, F * (x0 - a * x - c * y), F * (y0 - b * x - d * y));
   try { fn(); } finally { ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
 }
-/** 每一幀最先呼叫：固定 1:1 像素縮放（零小數倍率噪點）＋3D 內部對齊像素格不閃爍，外層 CSS translate3d 補回小數像素達成絲滑移動 */
+/** 每一幀最先呼叫：定鏡頭、暫存圖（3D 像素）和畫布（螢幕實體像素）的大小 */
 export function threeCam(wx: number, wy: number) {
   if (!ready) init();
   const rs = wantRS();
   if (rs !== curRS) { curRS = rs; curRP = U / rs; lastObjVer = -1; }
-  const c3 = renderer.domElement, W = Math.round(LW * curRS) + 2, H = Math.round(LH * curRS) + 2;   // 四邊各多開 1 個 3D 像素，確保平移 ±0.5 格不露縫
-  if (c3.width !== W || c3.height !== H) {
-    renderer.setSize(W, H, false);
+  const W = Math.round(LW * curRS) + 2, H = Math.round(LH * curRS) + 2;   // 暫存圖四邊各多開 1 個 3D 像素（投影的算法照舊，放大時再切掉）
+  if (rt.width !== W || rt.height !== H) {
+    rt.setSize(W, H); upMat.uniforms.srcPx.value.set(W, H); upMat.uniforms.area.value.set(W - 2, H - 2);
     spanW = W / curRS; spanH = H / curRS;
     cam.aspect = spanW / spanH; cam.updateProjectionMatrix();
     camDist = (spanH * U / 2) / Math.tan(FOV / 2 * Math.PI / 180);       // 主角所在的那個平面剛好是 spanH 高：主角附近 1 世界像素 = curRS 個 3D 像素
   }
-  const pxCss = SCALE / curRS, sw = (W * pxCss).toFixed(2) + 'px', sh = (H * pxCss).toFixed(2) + 'px';
+  // 畫布 = 2D 畫布蓋住的範圍、用螢幕的實體像素：銳利放大在 shader 裡做，瀏覽器 1:1 直接貼上去
+  const c3 = renderer.domElement, dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const OW = Math.round(LW * SCALE * dpr), OH = Math.round(LH * SCALE * dpr);
+  if (c3.width !== OW || c3.height !== OH) renderer.setSize(OW, OH, false);
+  const sw = LW * SCALE + 'px', sh = LH * SCALE + 'px';
   if (c3.style.width !== sw || c3.style.height !== sh) { c3.style.width = sw; c3.style.height = sh; }
   // 1. 先用未量化平滑鏡頭算出 2D 疊圖矩陣 ov（與 3D 畫面精準重合）
   rawT.set(wx * U, .5, wy * U);
@@ -965,8 +992,6 @@ export function threeCam(wx: number, wy: number) {
   // 2. 鏡頭不對齊像素格，直接用平滑的位置：透視鏡頭下，只有主角那個深度對得齊，其他深度一對齊反而每幀跳一下（走路卡卡）。
   //    改由貼圖的「像素抗鋸齒取樣」（PIX_AA）讓像素在小數位移時也不閃
   camT.copy(rawT);
-  const txStr = 'translate3d(' + (-pxCss).toFixed(2) + 'px,' + (-pxCss).toFixed(2) + 'px,0)';   // 四邊各多開 1 個 3D 像素，往左上移回去
-  if (txStr !== lastTxStr) { lastTxStr = txStr; c3.style.transform = txStr; }
 }
 
 /* ---------- 分幀貼圖預熱：只在空閒幀靜靜預熱主角各姿勢（每幀最多 1 張），避免翻滾／白閃時首次上傳微頓 ---------- */
@@ -1239,11 +1264,13 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   }
   applyFx3();
   const t2 = performance.now();
-  renderer.render(scene, cam);
+  renderer.setRenderTarget(rt); renderer.render(scene, cam);           // 1. 3D 場景畫在暫存圖（3D 像素）
+  const calls = renderer.info.render.calls;                              // 下一次 render 會把計數歸零，先記下來
+  renderer.setRenderTarget(null); renderer.render(upScene, upCam);     // 2. 銳利放大到畫布（螢幕實體像素）
   const t3 = performance.now();
   perf.f.up = upBytes / 1e6; upBytes = 0; perf.f.gl = t3 - t2;
   perf.up += (perf.f.up - perf.up) * .05; perf.gl += (perf.f.gl - perf.gl) * .05;   // up = 這一幀新上傳了幾 MB；gl = 3D 繪圖毫秒
-  perf.calls = renderer.info.render.calls;
+  perf.calls = calls;
 }
 /** playtest 用：物件立牌有沒有投影子（castShadow + 兩面都投，不然只有一面的紙片投不出影子） */
 /** playtest 用：效能開關現在的狀態（打光材質幾個、被換成不打光的幾個（其中幾個留著立牌的 depthBias）、被改不透明的幾個、影子開著嗎） */

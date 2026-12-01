@@ -1503,7 +1503,9 @@ const pageScript = async () => {
       if (r3.left > r2.left + .5 || r3.top > r2.top + .5 || r3.right < r2.right - .5 || r3.bottom < r2.bottom - .5) {
         throw new Error(`3D 畫布沒完整覆蓋 2D 畫面：cv3=${r3.left.toFixed(1)},${r3.top.toFixed(1)},${r3.width.toFixed(1)}x${r3.height.toFixed(1)} cv=${r2.left.toFixed(1)},${r2.top.toFixed(1)},${r2.width.toFixed(1)}x${r2.height.toFixed(1)}`);
       }
-      if (!cv3.style.transform.includes('translate3d(')) throw new Error('3D 畫布沒有套用 sub-pixel 平滑位移：' + cv3.style.transform);
+      { const dpr = Math.max(1, Math.min(3, devicePixelRatio || 1));   // 銳利放大：畫布要是螢幕實體像素（瀏覽器不再用最近像素放大，不然像素會 2 格 3 格輪流）
+        if (Math.abs(cv3.width - r3.width * dpr) > 1 || Math.abs(cv3.height - r3.height * dpr) > 1 || cv3.style.imageRendering === 'pixelated')
+          throw new Error(`3D 畫布不是螢幕原生解析度：${cv3.width}x${cv3.height}，畫面 ${r3.width.toFixed(1)}x${r3.height.toFixed(1)} × dpr ${dpr}`); }
       if (!(perf.gl > 0)) throw new Error('perf.gl 沒有更新（一直是 0）');
       if (!(perf.ents > 0) || !(perf.calls > 0)) throw new Error(`3D 沒有畫出東西：ents=${perf.ents} calls=${perf.calls}`);
       { let n = 0; while (!(perf.terr > 0) && n < 120) { render(); n++; }   // 地面一點一點烤：多畫幾幀等它上架（真的壞掉時永遠是 0）
