@@ -1649,6 +1649,9 @@ const pageScript = async () => {
     let hasOL = false;
     for (let i = 0; i < d.length; i += 4) if (d[i] === 14 && d[i + 1] === 11 && d[i + 2] === 20 && d[i + 3] === 255) { hasOL = true; break; }
     if (!hasOL) throw new Error('sculpt 畫出來的圖沒有近黑外框（OL）');
+    // 兩個不同形狀同時呼叫，回傳的法線陣列不會互相蓋掉
+    const sA = SH.ell(5, 5, 4, 4), sB = SH.ell(10, 10, 4, 4), nA = sA(6, 5), nA0 = nA[0], nB = sB(8, 10);
+    if (!nB || nA[0] !== nA0) throw new Error('兩個 SH 形狀共用同一個法線陣列，後者把前者蓋掉了');
     const ht0 = performance.now();
     const house = imp0.ta.houseArt({ w: 5, h: 4, roof: 0, snow: false, smith: true });
     const hms = performance.now() - ht0;
@@ -1679,7 +1682,18 @@ const pageScript = async () => {
       t3.setRoughCliffs(false); for (let i = 0; i < 4; i++) render();
       t3.setRoughCliffs(true); for (let i = 0; i < 4; i++) render();
       if (!(GG.gpuGround.reused > r0)) throw new Error(`GPU 烤地面 RT 物件池沒有複用（reused=${GG.gpuGround.reused}）`);
-      log.push(`  sculpt 像素／外框正確；5×4 房子 2D ${hms.toFixed(1)}ms / 3D 南牆 ${wms.toFixed(1)}ms；RT 池複用 +${GG.gpuGround.reused - r0} 次；3D 星光 2D 疊圖 ${basePx} → ${starPx} px`);
+      // 3. 瞬移經過房子（正面與背後半透明）、樹（背後半透明）、懸崖、石柱：遊戲途中不再臨時編譯任何新 Shader
+      const M = imp0.wmap, x0 = G.me.x, y0 = G.me.y;
+      const p0 = t3.programCount();
+      const visit = (tx, ty) => { G.me.x = tx * 16 + 8; G.me.y = ty * 16 + 8; for (let i = 0; i < 15; i++) render(); };
+      if (M.HOUSES.length) { const h = M.HOUSES[0]; visit(h.tx + 2, h.ty + h.h + 1); visit(h.tx + 2, h.ty - 1); }
+      for (let y = 10; y < M.WH - 10; y++) { let ok = false; for (let x = 10; x < M.MW - 10; x++) if (M.map[y * M.MW + x] === M.CLIFF && M.map[(y + 2) * M.MW + x] === M.GROUND) { visit(x, y + 2); ok = true; break; } if (ok) break; }
+      for (let y = 10; y < M.WH - 10; y++) { let ok = false; for (let x = 10; x < M.MW - 10; x++) if (M.map[y * M.MW + x] === M.PILLAR && M.map[(y + 2) * M.MW + x] === M.GROUND) { visit(x, y + 2); ok = true; break; } if (ok) break; }
+      for (let y = 10; y < M.WH - 10; y++) { let ok = false; for (let x = 10; x < M.MW - 10; x++) if (M.map[y * M.MW + x] === M.TREE && M.map[(y - 1) * M.MW + x] === M.GROUND) { visit(x, y - 1); ok = true; break; } if (ok) break; }
+      const pNew = t3.programCount() - p0;
+      G.me.x = x0; G.me.y = y0;
+      if (pNew > 0) throw new Error(`瞬移經過房子／懸崖／石柱／樹後，遊戲途中還臨時編譯了 ${pNew} 個新 Shader（應為 0）`);
+      log.push(`  sculpt 像素／外框正確；5×4 房子 2D ${hms.toFixed(1)}ms / 3D 南牆 ${wms.toFixed(1)}ms；RT 池複用 +${GG.gpuGround.reused - r0} 次；瞬移新編 Shader ${pNew} 個；3D 星光 2D 疊圖 ${basePx} → ${starPx} px`);
     } finally {
       G.parts = savedParts;
       three.on = false; t3.setThreeVisible(false);

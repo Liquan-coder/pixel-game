@@ -20,27 +20,27 @@ export const SPR: Record<string, any> = {
 /* ---- monster sculptor: shapes -> lit pixel art with 1px outline ---- */
 const LDIR = (() => { const l = [-.5, -.72, .55], m = Math.hypot(...l); return l.map(v => v / m); })();
 export function hash2(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-/* 共用 3 格法線陣列（sculpt 當場就讀走，不會存起來），避免每個像素都 new 一個小陣列 */
-const NRM = [0, 0, 0], POLY_N = [0, 0, 1];
+/* 每個形狀各持有一格 3 元素法線陣列（不每像素 new，也不跨形狀共用，以後寫兩形狀聯集不會互相蓋掉） */
+const POLY_N = Object.freeze([0, 0, 1]);
 const withBB = (fn: any, x0: number, y0: number, x1: number, y1: number) => { fn.bb = [x0 - 1, y0 - 1, x1 + 1, y1 + 1]; return fn; };
 export const SH = {
-  ell: (cx, cy, rx, ry, clip?) => withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy; if (d > 1) return null; NRM[0] = dx; NRM[1] = dy; NRM[2] = Math.sqrt(1 - d); return NRM; }, cx - rx, cy - ry, cx + rx, cy + ry),
-  cap: (x0, y0, x1, y1, r0, r1) => { const vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1, rm = Math.max(r0, r1);
+  ell: (cx, cy, rx, ry, clip?) => { const out = [0, 0, 0]; return withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy; if (d > 1) return null; out[0] = dx; out[1] = dy; out[2] = Math.sqrt(1 - d); return out; }, cx - rx, cy - ry, cx + rx, cy + ry); },
+  cap: (x0, y0, x1, y1, r0, r1) => { const vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1, rm = Math.max(r0, r1), out = [0, 0, 0];
     return withBB((x, y) => { let t = ((x - x0) * vx + (y - y0) * vy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const qx = x0 + vx * t, qy = y0 + vy * t, r = r0 + (r1 - r0) * t, dx = (x - qx) / r, dy = (y - qy) / r, d = dx * dx + dy * dy; if (d > 1) return null; NRM[0] = dx; NRM[1] = dy; NRM[2] = Math.sqrt(1 - d); return NRM; }, Math.min(x0, x1) - rm, Math.min(y0, y1) - rm, Math.max(x0, x1) + rm, Math.max(y0, y1) + rm); },
-  box: (cx, cy, rx, ry, p = 3, clip?) => withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, s = Math.abs(dx) ** p + Math.abs(dy) ** p; if (s > 1) return null;
-    const nx = Math.sign(dx) * Math.abs(dx) ** (p * 1.6), ny = Math.sign(dy) * Math.abs(dy) ** (p * 1.6); NRM[0] = nx; NRM[1] = ny; NRM[2] = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)); return NRM; }, cx - rx, cy - ry, cx + rx, cy + ry),
-  spiky: (cx, cy, rx, ry, n, amp, rot = 0) => { const m = 1 + Math.abs(amp);
+      const qx = x0 + vx * t, qy = y0 + vy * t, r = r0 + (r1 - r0) * t, dx = (x - qx) / r, dy = (y - qy) / r, d = dx * dx + dy * dy; if (d > 1) return null; out[0] = dx; out[1] = dy; out[2] = Math.sqrt(1 - d); return out; }, Math.min(x0, x1) - rm, Math.min(y0, y1) - rm, Math.max(x0, x1) + rm, Math.max(y0, y1) + rm); },
+  box: (cx, cy, rx, ry, p = 3, clip?) => { const out = [0, 0, 0]; return withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, s = Math.abs(dx) ** p + Math.abs(dy) ** p; if (s > 1) return null;
+    const nx = Math.sign(dx) * Math.abs(dx) ** (p * 1.6), ny = Math.sign(dy) * Math.abs(dy) ** (p * 1.6); out[0] = nx; out[1] = ny; out[2] = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)); return out; }, cx - rx, cy - ry, cx + rx, cy + ry); },
+  spiky: (cx, cy, rx, ry, n, amp, rot = 0) => { const m = 1 + Math.abs(amp), out = [0, 0, 0];
     return withBB((x, y) => { const dx = (x - cx) / rx, dy = (y - cy) / ry, d = Math.hypot(dx, dy); const f = (((Math.atan2(dy, dx) + rot) / (2 * Math.PI)) * n % 1 + 1) % 1;
-      const r = 1 - amp + amp * (1 - Math.abs(f * 2 - 1)); if (d > r) return null; const q = d / r; NRM[0] = dx / (d || 1) * q; NRM[1] = dy / (d || 1) * q; NRM[2] = Math.sqrt(Math.max(0, 1 - q * q)); return NRM; }, cx - rx * m, cy - ry * m, cx + rx * m, cy + ry * m); },
+      const r = 1 - amp + amp * (1 - Math.abs(f * 2 - 1)); if (d > r) return null; const q = d / r; out[0] = dx / (d || 1) * q; out[1] = dy / (d || 1) * q; out[2] = Math.sqrt(Math.max(0, 1 - q * q)); return out; }, cx - rx * m, cy - ry * m, cx + rx * m, cy + ry * m); },
   poly: (pts) => { const n = pts.length, xs = new Float64Array(n), ys = new Float64Array(n);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < n; i++) { const px = pts[i][0], py = pts[i][1]; xs[i] = px; ys[i] = py; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
     return withBB((x, y) => { if (x < x0 || x > x1 || y < y0 || y > y1) return null;
       let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const yi = ys[i], yj = ys[j];
         if ((yi > y) !== (yj > y) && x < (xs[j] - xs[i]) * (y - yi) / (yj - yi) + xs[i]) c = !c; } return c ? POLY_N : null; }, x0, y0, x1, y1); },
-  tri: (cx, y0, y1, hw, jag = 2) => withBB((x, y) => { if (y < y0 || y > y1) return null; const u = (y - y0) / (y1 - y0), w = hw * u;
-    const yb = y1 - Math.abs(Math.sin(x * 1.1)) * jag; if (Math.abs(x - cx) > w || y > yb) return null; NRM[0] = (x - cx) / (w || 1) * .85; NRM[1] = -.35 + u * .4; NRM[2] = .5; return NRM; }, cx - hw, y0, cx + hw, y1),   // 三角（樹、尖刺）
+  tri: (cx, y0, y1, hw, jag = 2) => { const out = [0, 0, 0]; return withBB((x, y) => { if (y < y0 || y > y1) return null; const u = (y - y0) / (y1 - y0), w = hw * u;
+    const yb = y1 - Math.abs(Math.sin(x * 1.1)) * jag; if (Math.abs(x - cx) > w || y > yb) return null; out[0] = (x - cx) / (w || 1) * .85; out[1] = -.35 + u * .4; out[2] = .5; return out; }, cx - hw, y0, cx + hw, y1); },   // 三角（樹、尖刺）
 };
 /* 顏色字串 → 單一 32 位元像素（跟畫布原生的位元組順序一致，什麼 CSS 寫法都吃；同顏色只解析一次） */
 const SC_U32 = new Map<string, number>();

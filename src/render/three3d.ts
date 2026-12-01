@@ -92,6 +92,7 @@ let renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCam
 let rt: THREE.WebGLRenderTarget, upMat: THREE.ShaderMaterial, upScene: THREE.Scene, upCam: THREE.OrthographicCamera;
 let sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight;
 const pts: THREE.PointLight[] = [];
+const warmKeep: THREE.Material[] = [];                                   // 預編譯用的材質不 dispose，讓 three.js 保留對應的 WebGLProgram 不被刪掉
 let ready = false;
 
 /* 各地區強烈的 3D 光影與霧氣分區（切換地區時平滑過渡） */
@@ -158,37 +159,49 @@ function init() {
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
   shTex = 48 / shSize; sun.shadow.mapSize.set(shSize, shSize); const sc = sun.shadow.camera; sc.left = sc.bottom = -24; sc.right = sc.top = 24; sc.near = 1; sc.far = 120; sun.shadow.bias = -.0018;
+  sun.position.set(-14, 25, 10); sun.target.position.set(0, 0, 0);
   scene.add(sun); scene.add(sun.target);
   const maxPts = isTouch ? 3 : 6;                                        // 手機點光源減至 3 盞，像素著色器光照迴圈直接少一半
   for (let i = 0; i < maxPts; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定燈數（電腦 6 / 手機 3），shader 不用重編
-  // 預先編譯常用 3D 材質的主通道與陰影著色器（實體、發光、地形／房子、半透明遮擋、石塊、立牌與 3D 小物件），
-  // 避免衝刺第一次路過城鎮、懸崖或樹林時現場編譯 Shader 造成單幀 25~200ms 卡頓
+  // 預先編譯所有會用到的 3D 主通道與陰影深度 Shader：
+  // · 每個假物件的 receiveShadow / castShadow / 頂點色維度（3 vs 4）/ InstancedMesh 必須跟實際物件完全一致，three.js 才不會另外生一份新 Shader
+  // · 假材質要留在 warmKeep 不能 dispose()：three.js 在材質 dispose 且沒有其他使用者時會直接刪掉對應的 WebGLProgram，等於白編
+  const gCol4 = quadGeo.clone(); gCol4.setAttribute('color', new THREE.BufferAttribute(new Float32Array(16), 4));   // 角色／殘影用 4 通道頂點色（USE_COLOR_ALPHA）
+  const gCol3 = quadGeo.clone(); gCol3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 3));   // 懸崖石塊用 3 通道頂點色（USE_COLOR）
   const wTex = new THREE.MeshLambertMaterial({ map: WHITE });
   const wFade = new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, opacity: .36, depthWrite: false });
+  const wChimFade = new THREE.MeshLambertMaterial({ color: 0x723e32, transparent: true, opacity: .36, depthWrite: false });
+  const wWinFade = new THREE.MeshBasicMaterial({ color: 0xffd678, transparent: true, opacity: .36, depthWrite: false });
   const wBill = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);
   const wBillFade = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);
-  const wProp = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, premultipliedAlpha: true }), ENT_BIAS);
+  const wProp = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, alphaTest: 0, premultipliedAlpha: true, side: THREE.FrontSide, shadowSide: THREE.FrontSide }), ENT_BIAS);
   const wPropCut = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, alphaTest: .5, premultipliedAlpha: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), ENT_BIAS);
+  warmKeep.push(wTex, wFade, wChimFade, wWinFade, wBill, wBillFade, wProp, wPropCut);
+  const addW = (m: THREE.Mesh, cast: boolean, recv: boolean) => { m.position.set(0, -999, 0); m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = recv; scene.add(m); return m; };
+  const addWI = (geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean, recv: boolean) => {
+    const im = new THREE.InstancedMesh(geo, mat, 1); im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -999, 0)); return addW(im, cast, recv) as THREE.InstancedMesh;
+  };
   const warmObjs: THREE.Mesh[] = [
-    new THREE.Mesh(quadGeo, entMat(WHITE, false)),
-    new THREE.Mesh(quadGeo, entMat(WHITE, true)),
-    new THREE.Mesh(quadGeo, wTex),
-    new THREE.Mesh(quadGeo, chimneyMat),
-    new THREE.Mesh(quadGeo, rockMat),
-    new THREE.Mesh(quadGeo, winGlowMat),
-    new THREE.Mesh(quadGeo, wFade),
-    new THREE.Mesh(standGeo, wBillFade),
+    addW(new THREE.Mesh(gCol4, entMat(WHITE, false)), false, false),     // 角色／怪／殘影／粒子（不接影、不投影、RGBA 頂點色）
+    addW(new THREE.Mesh(gCol4, entMat(WHITE, true)), false, false),      // 發光（Additive）角色特效
+    addW(new THREE.Mesh(quadGeo, wTex), true, true),                     // 地形、岩壁、房子牆／屋頂／山牆、石造地標（接影＋投影）
+    addW(new THREE.Mesh(quadGeo, chimneyMat), true, true),               // 煙囪、純色地標（接影＋投影）
+    addW(new THREE.Mesh(quadGeo, chimneyMat), false, false),             // 風車葉片等不接影純色物件
+    addW(new THREE.Mesh(gCol3, rockMat), false, true),                   // 懸崖落石（RGB 頂點色、接影）
+    addW(new THREE.Mesh(quadGeo, winGlowMat), false, false),             // 房子發光窗、地標發光塊
+    addW(new THREE.Mesh(quadGeo, wFade), true, true),                    // 房子遮擋半透明（有貼圖的牆／屋頂）
+    addW(new THREE.Mesh(quadGeo, wChimFade), false, true),               // 房子遮擋半透明（煙囪）
+    addW(new THREE.Mesh(quadGeo, wWinFade), false, false),               // 房子遮擋半透明（發光窗）
+    addW(new THREE.Mesh(standGeo, wBillFade), true, false),              // 遮擋半透明的樹（立牌、投影、不接影）
+    addWI(standGeo, wBill, true, false),                                 // 樹立牌合批（InstancedMesh、alphaTest 投影、不接影）
+    addWI(quadGeo, wProp, true, true),                                   // 3D 小物件實心面（石柱／石頭／箱子，InstancedMesh 投影＋接影）
+    addWI(quadGeo, wPropCut, true, true),                                // 3D 小物件挖空面（墓碑正面，InstancedMesh alphaTest 投影＋接影）
   ];
-  const wInstBill = new THREE.InstancedMesh(standGeo, wBill, 1);
-  const wInstProp = new THREE.InstancedMesh(quadGeo, wProp, 1);
-  const wInstPropCut = new THREE.InstancedMesh(quadGeo, wPropCut, 1);
-  for (const im of [wInstBill, wInstProp, wInstPropCut]) { im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -999, 0)); warmObjs.push(im); }
-  for (const m of warmObjs) { m.position.set(0, -999, 0); m.frustumCulled = false; m.castShadow = m.material !== winGlowMat && m.material !== rockMat && m.material !== wFade; m.receiveShadow = true; scene.add(m); }
   renderer.compile(scene, cam); renderer.compile(upScene, upCam);
-  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);   // 連同陰影通道的深度著色器一起在開局編好
-  for (const m of warmObjs) scene.remove(m);
-  for (const im of [wInstBill, wInstProp, wInstPropCut]) im.dispose();
-  for (const mt of [wTex, wFade, wBill, wBillFade, wProp, wPropCut]) mt.dispose();
+  renderer.shadowMap.needsUpdate = true;
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);   // 真的跑一次主通道＋陰影通道，把所有影子用深度 Shader 也一次編完
+  for (const m of warmObjs) { scene.remove(m); if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); }
+  gCol4.dispose(); gCol3.dispose();
   renderer.shadowMap.needsUpdate = true;
   ready = true;
   if (location.search.includes('lab')) (window as any).__t3 = { scene, renderer, sun, inst, cam };   // ?lab 除錯用
@@ -1382,6 +1395,8 @@ export function billShadowInfo() {
   return { meshes, casting, both, props, propTris, propCast, mode: stand.mode, keys };
 }
 export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; init(); } renderer.domElement.style.display = on ? '' : 'none'; }
+/** playtest 用：目前 WebGL 已編譯的 Shader 程式數量（用來確認遊戲途中不再臨時編譯新 Shader） */
+export const programCount = () => renderer?.info.programs?.length ?? 0;
 export { three };
 export { hOf as tileHeight3D };                                          // playtest 用：檢查不規則懸崖有沒有翻面的三角形
 export { cliffOpt, roughCheck } from './cliff3d';
