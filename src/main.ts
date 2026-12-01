@@ -46,6 +46,7 @@ import { CHESTS, genChests } from './world/chests';
 import { placeTablets, resetQuest } from './game/quest';
 import { applySave, clearSave, loadSave, placeFromSave, save, serialize, setSlot, slot } from './game/save';
 import { initTitle } from './ui/title';
+import { hitchFrame } from './dev/hitch';
 
 /* ================= FLOW ================= */
 export function startGame(cont) {
@@ -71,15 +72,20 @@ function frame(ts) {
     ecoAcc = Math.max(0, ecoAcc - 1000 / 60);                            // 用減的：以前用 %=，120Hz 兩格加起來 16.6ms（差一點點 16.67）時餘數留 16.6，下一格又馬上畫 → 8ms、16ms 輪流，跑快時畫面一頓一頓
   } else lastTs = ts;
   const t = ts / 1000; const dt = Math.min(.05, Math.max(0, t - lastT)); lastT = t;
+  const h0 = performance.now();                                         // 卡頓記錄器（dev/hitch.ts）：量每一段花多久
   readInput();
   const frozen = G.started && !!openMenu;                               // 選單開著（角色、背包、營火、商店、地圖、暫停）：整個世界停在這一格，連動畫時鐘、飄浮的光點、鏡頭都不動
   camDt = frozen ? 0 : dt; G.uiTime += dt;
   if (!G.paused) { if (G.hitStop > 0) { G.hitStop -= dt; G.time += dt * .2; } else update(G.slowT > 0 ? (G.slowT -= dt, dt * .3) : dt); } else if (!frozen) G.time += dt;   // 重擊時停頓一下（hit-stop）；標題畫面的背景照常動
   if (!frozen) updateMotes(dt);
+  const h1 = performance.now();
   // 選單開著時（營火、背包、商店、地圖、暫停）遊戲停住，後面的畫面幾乎不會變 → 每秒只重畫 5 次（換裝備還是看得到），手機可以休息
   if (G.started && openMenu) { menuDrawT -= dt; if (menuDrawT <= 0) { render(); menuDrawT = .2; } } else { render(); menuDrawT = 0; }
+  const h2 = performance.now();
   updateHUD();
+  const h3 = performance.now();
   G.miniT -= dt; if (G.miniT <= 0) { if (G.started) { revealHere(); sightReveal(); } renderMini(); if (openMenu === 'map' && mapTab === 'map') renderBigMap(); G.miniT = .2; }   // 地圖開著時也一直更新（主線菱形會閃）
+  hitchFrame(ts, { upd: h1 - h0, rnd: h2 - h1, hud: h3 - h2, mini: performance.now() - h3 });
   for (const k in pressed) pressed[k] = false;
 }
 
