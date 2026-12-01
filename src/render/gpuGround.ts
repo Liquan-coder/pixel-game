@@ -13,7 +13,7 @@ import { CH, mapVer } from '../world/chunks';
 import { DECO as HOOK } from '../world/deco';
 import { GDECO, GDP, ICEU, LILY, MUDU, STAIR_U } from '../world/tileArt';
 
-export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, warmMs: 0, warm: null as Promise<void> | null };   // warm：預熱編好的時候完成（playtest 等它）   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
+export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, warm: null as Promise<void> | null };   // warm：預熱編好的時候完成（playtest 等它）   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
 const CA = CH * TA;                                                      // 一塊幾個美術像素寬（768）
 
 const okCache = new Map<number, boolean>();
@@ -416,11 +416,11 @@ let warmDone = true, warming = false, warmT0 = 0;
 export function gpuWarm(renderer: THREE.WebGLRenderer) {
   if (!gpuGround.on || warming || mat) return;
   warming = true; warmDone = false; setup();
-  const t0 = warmT0 = performance.now();
+  warmT0 = performance.now();
   const fin = () => {
     if (warmDone) return;
     try { gpuBake(renderer, 0, 0, 1, 1).dispose(); gpuGround.baked--; } catch (e) {}
-    warmDone = true; gpuGround.warmMs = Math.round(performance.now() - t0);
+    warmDone = true;
   };
   gpuGround.warm = renderer.compileAsync(scene, cam).then(fin, fin);
 }
