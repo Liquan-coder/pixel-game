@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CLIFF, LAVA, MH, MW, RWALL, TS, WATER, map } from '../world/map';
 import { AR, TA } from '../world/gen';
-import { FACE_H, FACE_W, cliffFaceArt } from '../world/tileArt';
+import { FACE_H, FACE_W, cliffFaceArt, tileAvgColor } from '../world/tileArt';
 
 export const cliffOpt = { rough: new URLSearchParams(location.search).get('cliff') !== 'flat' };   // ?cliff=flat = 舊的方正懸崖
 const PX = 1 / TS;                                                        // 1 世界像素 = 幾個 3D 單位（1 格 = 1）
@@ -168,13 +168,14 @@ const PROTOS: Float32Array[] = SHAPES.map(([sx, sy, sz], k) => {          // 每
 });
 export const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-/** 這一區塊的石頭（沒有就回傳 null）。tex = 這一塊的地面畫布，拿懸崖那一格的平均色當石頭的顏色，換地區自動換色 */
-export function rockGeo(gx: number, gy: number, CH: number, hOf: (i: number) => number, tex: HTMLCanvasElement | OffscreenCanvas): THREE.BufferGeometry | null {
+/** 這一區塊的石頭（沒有就回傳 null）。tex = 這一塊的地面畫布，拿懸崖那一格的平均色當石頭的顏色，換地區自動換色（顯示卡烤的塊沒有畫布 → null，改用 CPU 算那一格） */
+export function rockGeo(gx: number, gy: number, CH: number, hOf: (i: number) => number, tex: HTMLCanvasElement | OffscreenCanvas | null): THREE.BufferGeometry | null {
   if (!cliffOpt.rough) return null;
   hf = hOf;
   const P: number[] = [], N: number[] = [], Col: number[] = [];
   let col: number[] | null = null;
   const tileCol = (tx: number, tz: number) => {                          // 只讀一格（48×48）的像素，一個區塊讀一次
+    if (!tex) return tileAvgColor(tx, tz);
     try {
       const ctx = (tex as HTMLCanvasElement).getContext('2d') as CanvasRenderingContext2D; const s = tex.width / CH;
       const d = ctx.getImageData((tx - gx * CH) * s, (tz - gy * CH) * s, s, s).data;

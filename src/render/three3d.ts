@@ -332,7 +332,7 @@ function terrainChunk(gx: number, gy: number) {
   m = new THREE.Mesh(g, mat);
   m.castShadow = false; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
   if (gpu) m.userData.rt = gpu;                                          // 丟掉這塊地形時整個 render target 一起丟
-  const rg = hasRaised && tex ? rockGeo(gx, gy, CH, hOf, tex) : null;           // 懸崖腳下和頂上的石頭（跟著這塊地形一起顯示 / 丟掉）
+  const rg = hasRaised ? rockGeo(gx, gy, CH, hOf, tex) : null;           // 懸崖腳下和頂上的石頭（跟著這塊地形一起顯示 / 丟掉）
   if (rg) { const rm = new THREE.Mesh(rg, rockMat); rm.receiveShadow = true; m.add(rm); }   // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影
   return m;
 }

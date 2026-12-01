@@ -382,6 +382,15 @@ export function bakeTileHD(buf, CA, tx, ty, ox, oy) {
   }
   if (t === GROUND) decoGround(buf, CA, r, tx, ty, ox, oy);
 }
+/** 一格地面（3D 模式的畫法）的平均顏色（0~1）：顯示卡烤的塊沒有畫布可以讀，懸崖的小石頭（render/cliff3d.ts rockGeo）用這個取色 */
+const AVG_BUF = new Uint32Array(TA * TA);
+export function tileAvgColor(tx: number, ty: number): number[] | null {
+  AVG_BUF.fill(0); tileOpt.top3d = true;
+  try { bakeTileHD(AVG_BUF, TA, tx, ty, 0, 0); } finally { tileOpt.top3d = false; }
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < AVG_BUF.length; i++) { const v = AVG_BUF[i]; if ((v >>> 24) > 200) { r += v & 255; g += (v >>> 8) & 255; b += (v >>> 16) & 255; n++; } }
+  return n ? [r / n / 255, g / n / 255, b / n / 255] : null;
+}
 /* 崖頂的石塊：Worley 雜訊（每個格點一顆石頭）。gap = 離兩顆石頭交界多近（越小越接近石縫），bx/by = 離石頭中心的偏移（拿來打光） */
 const BC = 14, BN = 7, BPX = new Float32Array(BN * BN), BPY = new Float32Array(BN * BN);   // 這一格會用到的石頭中心（7×7 個格點），每格只算一次
 let bgx0 = 0, bgy0 = 0;
@@ -418,7 +427,7 @@ const DP = {
   stone: [UL(['#1a1820','#b0adbb','#8d8a99','#6b6878']), UL(['#0f1712','#8a9a8a','#6a7a6a','#4a5a4a']), UL(['#2a2014','#d8c8a8','#b0a080','#8a7a5a']), UL(['#100a0a','#6a5a5c','#4a3a3c','#2e2224']), UL(['#0e0b14','#6a6478','#4a4558','#34303f']),
     UL(['#2a3448','#e8f0fa','#b0bed0','#8494ac']), UL(['#0e120a','#5e6a52','#46503c','#2e3626']), UL(['#0e0b14','#6a6478','#4a4558','#34303f']), UL(['#2a3240','#e4ecf4','#b4c0cc','#8a96a6'])],
 };
-export { DECO as GDECO, DP as GDP };                                  // 顯示卡烤地面（render/gpuGround.ts）要照抄同一批小裝飾
+export { DECO as GDECO, DP as GDP, STAIR_U, LILY, ICEU, MUDU };                                  // 顯示卡烤地面（render/gpuGround.ts）要照抄同一批小裝飾
 function decoBones(buf, CA, x, y) { stamp(buf, CA, DECO.bone, { w:hexU('#e8e0cc'), k:hexU('#8a8270') }, x, y); }
 function decoGround(buf, CA, r, tx, ty, ox, oy) {
   const R = mulberry32((ty * MW + tx) * 977 + 31), G = SCU[r].g, P = (rows, pal) => { const w = rows[0].length, h = rows.length; stamp(buf, CA, rows, pal, ox + 2 + Math.floor(R() * (44 - w)), oy + 2 + Math.floor(R() * (44 - h))); };
