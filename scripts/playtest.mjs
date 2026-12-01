@@ -1637,7 +1637,7 @@ const pageScript = async () => {
     } finally { G.me.x = x0; G.me.y = y0; three.on = false; t3.setThreeVisible(false); }
   });
 
-  run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來（?lab 自動測 90 秒用的）', () => {
+  run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來', () => {
     const t3 = imp0.t3, { three } = imp0.iso, fx3 = t3.fx3;
     try {
       three.on = true; t3.setThreeVisible(true); step(10, { god: true });

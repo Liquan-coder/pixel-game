@@ -146,7 +146,7 @@ function panel() {
   <button type="button" tabindex="-1" data-a="smith">鐵匠・刻印</button>
   <button type="button" tabindex="-1" data-a="min" class="keep">－</button>`;
   document.body.appendChild(bar);
-  mountBench(bar, bar.querySelector('[data-a="smith"]'), pack);           // 3D 效能實驗：四個開關 + 自動測 90 秒（dev/bench3d.ts）
+  mountBench(bar, bar.querySelector('[data-a="smith"]'));                 // 3D 效能實驗：陰影、點光源、混色三個開關（dev/bench3d.ts）
   { const pe = bar.querySelector<HTMLElement>('.perf'); let n = 0, t = performance.now();   // 效能：每秒幾幀、畫一幀幾毫秒（16.7ms = 60 幀的上限）
     const cnt = () => { n++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
     let wn = 0;
