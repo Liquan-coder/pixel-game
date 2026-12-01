@@ -13,7 +13,7 @@ import { CH, mapVer } from '../world/chunks';
 import { DECO as HOOK } from '../world/deco';
 import { GDECO, GDP, ICEU, LILY, MUDU, STAIR_U } from '../world/tileArt';
 
-export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, warm: null as Promise<void> | null };   // warm：預熱編好的時候完成（playtest 等它）   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
+export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, compileMs: 0 };   // compileMs：第一次烤（含編譯著色器）花了幾 ms，試驗場顯示   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
 const CA = CH * TA;                                                      // 一塊幾個美術像素寬（768）
 
 const okCache = new Map<number, boolean>();
@@ -409,31 +409,15 @@ function setup() {
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 }
 /** 用顯示卡烤一塊地面，回傳畫好的貼圖（render target；丟掉地形時要 dispose 整個 target） */
-/* 預熱：顯示卡第一次烤之前要先把著色器編譯好（手機可能要 0.5~1 秒，以前會在第一次烤的那一幀整個卡住）。
-   3D 一開就在背景編譯（瀏覽器有 KHR_parallel_shader_compile 時不會卡畫面），編好再烤一個 1×1 的小塊，順便把資料表送進顯示卡。
-   有標題畫面時玩家還在選存檔就編好了；直接進遊戲（?lab）時，編好之前地面先空著，不會卡住整個畫面 */
-let warmDone = true, warming = false, warmT0 = 0;
-export function gpuWarm(renderer: THREE.WebGLRenderer) {
-  if (!gpuGround.on || warming || mat) return;
-  warming = true; warmDone = false; setup();
-  warmT0 = performance.now();
-  const fin = () => {
-    if (warmDone) return;
-    try { gpuBake(renderer, 0, 0, 1, 1).dispose(); gpuGround.baked--; } catch (e) {}
-    warmDone = true;
-  };
-  gpuGround.warm = renderer.compileAsync(scene, cam).then(fin, fin);
-}
-/** 著色器編好了沒（還在預熱時，地面先不建）。等超過 2 秒就不等了：直接烤，當場編完 */
-export const gpuReady = () => warmDone || performance.now() - warmT0 > 2000;
-export function gpuBake(renderer: THREE.WebGLRenderer, gx: number, gy: number, aniso = 1, size = CA): THREE.WebGLRenderTarget {
+export function gpuBake(renderer: THREE.WebGLRenderer, gx: number, gy: number, aniso = 1): THREE.WebGLRenderTarget {
+  const first = !mat, t0 = performance.now();
   if (!mat) setup();
   if (dataDirty) {                                                       // 機關改過地圖格子：重新上傳格子和地區
     dataDirty = false;
     for (let i = 0; i < MW * MH; i++) { mapBuf[4 * i] = map[i]; mapBuf[4 * i + 1] = reg[i]; mapBuf[4 * i + 2] = hgt[i]; }
     tMap.needsUpdate = true;
   }
-  const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true,
+  const rt = new THREE.WebGLRenderTarget(CA, CA, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace, anisotropy: aniso });
   mat.uniforms.org.value = [gx * CA, gy * CA];                           // ivec2：three.js 要給一般陣列
   const prev = renderer.getRenderTarget(), sh = renderer.shadowMap.needsUpdate;
@@ -441,6 +425,7 @@ export function gpuBake(renderer: THREE.WebGLRenderer, gx: number, gy: number, a
   renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(prev);
   renderer.shadowMap.needsUpdate = sh;
   gpuGround.baked++;
+  if (first) gpuGround.compileMs = Math.round(performance.now() - t0);
   return rt;
 }
 /** playtest 用：顯示卡烤一塊，跟 CPU 烤的畫布逐像素比對。回傳 { n: 比了幾個像素, bad: 幾個不一樣, first: 第一個不一樣的位置和顏色 } */

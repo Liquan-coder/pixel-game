@@ -15,7 +15,7 @@ import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TREE, TS, WATER,
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
-import { gpuBake, gpuOK, gpuReady, gpuWarm } from './gpuGround';
+import { gpuBake, gpuOK } from './gpuGround';
 import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { iso, perf, three } from './isoState';
@@ -165,7 +165,6 @@ function init() {
   const wm1 = new THREE.Mesh(quadGeo, entMat(WHITE, false)), wm2 = new THREE.Mesh(quadGeo, entMat(WHITE, true));
   wm1.position.set(0, -999, 0); wm2.position.set(0, -999, 0);
   scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
-  gpuWarm(renderer);                                                     // 地面的烤圖著色器在背景先編好（render/gpuGround.ts）
   ready = true;
   if (location.search.includes('lab')) (window as any).__t3 = { scene, renderer, sun, inst, cam };   // ?lab 除錯用
 }
@@ -1135,7 +1134,6 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     const key = gy * 1000 + gx;
     let m = terr.get(key);
     const gpuOk = !m && gpuOK(gx, gy);                                   // 顯示卡能當場烤的塊：不用排隊等 CPU
-    if (gpuOk && !gpuReady()) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }   // 著色器還在預熱：等它，不要當場編譯卡住畫面
     if (!m && !gpuOk) bakeWant.push(want[i]);                            // 已經有 3D 地形的不用再烤
     if (!m && !gpuOk && !groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
     if (!inVis) continue;
@@ -1152,7 +1150,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   if (running && newTerr === 0 && !nearMissing && !visMissing && terr.size < tMax()) {   // 塊數到上限就不預建（手機只留 16 塊：不然建了又被丟、丟了又建）
     for (let i = 0; i < want.length; i++) {
       const gx = want[i][0], gy = want[i][1];
-      if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || (!groundReady(gx, gy) && !(gpuOK(gx, gy) && gpuReady()))) continue;
+      if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || (!groundReady(gx, gy) && !gpuOK(gx, gy))) continue;
       const tb0 = performance.now(), m = terrainChunk(gx, gy);
       if (m) {
         m.visible = false; newTerr++; terrStat.pre++;
