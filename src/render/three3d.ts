@@ -1036,7 +1036,7 @@ const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
 let lastObjVx = -9999, lastObjVz = -9999;
 let lastStand = stand.mode, lastObjTx = -9999, lastObjTy = -9999, lastObjVer = -1, lastTerrVer = -1, housePending = true;
-let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
+let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false, runT = 0;   // runT = 已經連續跑了幾秒
 const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shZ = new THREE.Vector3(), shC = new THREE.Vector3();
 let shTex = 48 / 1024;                                                  // 一格陰影像素在地上多寬（格）
 let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9;
@@ -1094,6 +1094,8 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   else if (d > 1e-4) { const k = 1 - Math.exp(-8 * d); velX += ((me.x - prevMeX) / d - velX) * k; velY += ((me.y - prevMeY) / d - velY) * k; }
   prevMeX = me.x; prevMeY = me.y;
   const spd = Math.hypot(velX, velY), lead = spd > 20 ? Math.min(1.2, spd / 80) : 0;
+  runT = spd > 35 ? runT + d : 0;
+  const running = runT > .25;                                            // 連續跑 0.25 秒以上才算在跑：攻擊收招往前踏一步、翻滾只是一瞬間，不要為了它多烤前方的地（第三段攻擊會多卡 1.4ms）
   const leadX = spd > 20 ? (velX / spd) * lead : 0, leadY = spd > 20 ? (velY / spd) * lead : 0;
   // 地形：依實際螢幕視角範圍只顯示看得到的區塊（手機約 4~9 塊，原本硬畫 25 塊），奔跑時再額外預備正前方外圈
   const gx0 = Math.floor(tx / CH), gy0 = Math.floor(tz / CH);
@@ -1108,7 +1110,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     const slot = wantPool[wi++]; slot[0] = gx; slot[1] = gy; want.push(slot);
   };
   for (let gy = gyMin; gy <= gyMax; gy++) for (let gx = gxMin; gx <= gxMax; gx++) addWant(gx, gy);
-  if (spd > 35) {
+  if (running) {
     const fx = Math.round(gx0 + (velX / spd) * 2), fy = Math.round(gy0 + (velY / spd) * 2);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addWant(fx + dx, fy + dy);
   }
@@ -1140,7 +1142,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   }
   /* 跑步時：前方「還沒進畫面」的塊，趁沒事的幀先建好網格、貼圖先送進顯示卡（一幀最多 1 塊）。
      以前要等它進畫面那一幀才建、才上傳，又剛好碰上重畫影子 → 衝刺時每跨一塊就卡一下 */
-  if (spd > 35 && newTerr === 0 && !nearMissing && !visMissing && terr.size < tMax()) {   // 塊數到上限就不預建（手機只留 16 塊：不然建了又被丟、丟了又建）
+  if (running && newTerr === 0 && !nearMissing && !visMissing && terr.size < tMax()) {   // 塊數到上限就不預建（手機只留 16 塊：不然建了又被丟、丟了又建）
     for (let i = 0; i < want.length; i++) {
       const gx = want[i][0], gy = want[i][1];
       if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || !groundReady(gx, gy)) continue;
@@ -1155,7 +1157,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     }
   }
   // 動態分配烤圖預算：只烤看得到的區塊時給較高預算；都烤好了就慢慢烤前方外圈（跑步時多給一點，免得跑贏它、又變成腳邊缺塊要用 3ms 硬趕）
-  const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : spd > 35 ? 1.2 : .8);
+  const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : running ? 1.2 : .8);
   perf.terr = visTerr;                                                   // 畫面上有幾塊 3D 地形（playtest 檢查地面有沒有畫出來）
   const bk0 = performance.now(); groundBake(bakeWant, bakeBudget); perf.f.bake = performance.now() - bk0;
   if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
