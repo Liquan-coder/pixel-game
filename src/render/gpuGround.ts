@@ -13,7 +13,7 @@ import { CH, mapVer } from '../world/chunks';
 import { DECO as HOOK } from '../world/deco';
 import { GDECO, GDP, ICEU, LILY, MUDU, STAIR_U } from '../world/tileArt';
 
-export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, compileMs: 0 };   // compileMs：第一次烤（含編譯著色器）花了幾 ms，試驗場顯示   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
+export const gpuGround = { on: new URLSearchParams(location.search).get('gpuground') !== '0', baked: 0, reused: 0, compileMs: 0 };   // compileMs：第一次烤（含編譯著色器）花了幾 ms，試驗場顯示；reused：RT 物件池複用次數   // ?gpuground=0 = 全部照舊用 CPU 烤（比較用）
 const CA = CH * TA;                                                      // 一塊幾個美術像素寬（768）
 
 const okCache = new Map<number, boolean>();
@@ -408,7 +408,16 @@ function setup() {
   scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 }
-/** 用顯示卡烤一塊地面，回傳畫好的貼圖（render target；丟掉地形時要 dispose 整個 target） */
+/* RenderTarget 物件池（依 WebGLRenderer 分開存放，不讓 playtest 的 testR 混到主畫面）：
+   每張 768×768 + mipmap ≈ 3MB VRAM，衝刺跨過大量區塊時直接循環複用，不再高頻 dispose() 再 new 造成手機 GPU 記憶體抖動 */
+const rtPools = new WeakMap<THREE.WebGLRenderer, THREE.WebGLRenderTarget[]>();
+const poolOf = (r: THREE.WebGLRenderer) => { let p = rtPools.get(r); if (!p) rtPools.set(r, p = []); return p; };
+/** 地形塊從畫面清掉時歸還 render target 進池子複用（超過上限才真的 dispose） */
+export function gpuRelease(renderer: THREE.WebGLRenderer, rt: THREE.WebGLRenderTarget, maxKeep = 24) {
+  const p = poolOf(renderer);
+  if (p.length < maxKeep) p.push(rt); else rt.dispose();
+}
+/** 用顯示卡烤一塊地面，回傳畫好的貼圖（render target；丟掉地形時呼叫 gpuRelease 歸還池子複用） */
 export function gpuBake(renderer: THREE.WebGLRenderer, gx: number, gy: number, aniso = 1): THREE.WebGLRenderTarget {
   const first = !mat, t0 = performance.now();
   if (!mat) setup();
@@ -417,8 +426,14 @@ export function gpuBake(renderer: THREE.WebGLRenderer, gx: number, gy: number, a
     for (let i = 0; i < MW * MH; i++) { mapBuf[4 * i] = map[i]; mapBuf[4 * i + 1] = reg[i]; mapBuf[4 * i + 2] = hgt[i]; }
     tMap.needsUpdate = true;
   }
-  const rt = new THREE.WebGLRenderTarget(CA, CA, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true,
-    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace, anisotropy: aniso });
+  let rt = poolOf(renderer).pop();
+  if (rt) {
+    gpuGround.reused++;
+    if (rt.texture.anisotropy !== aniso) rt.texture.anisotropy = aniso;
+  } else {
+    rt = new THREE.WebGLRenderTarget(CA, CA, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace, anisotropy: aniso });
+  }
   mat.uniforms.org.value = [gx * CA, gy * CA];                           // ivec2：three.js 要給一般陣列
   const prev = renderer.getRenderTarget(), sh = renderer.shadowMap.needsUpdate;
   renderer.shadowMap.needsUpdate = false;                                // 不要讓這一次 render 把「要重畫影子」用掉
@@ -433,7 +448,7 @@ let testR: THREE.WebGLRenderer | null = null;
 export function gpuCompare(gx: number, gy: number, cpu: HTMLCanvasElement, list?: any[]) {
   if (!testR) testR = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
   const rt = gpuBake(testR, gx, gy), px = new Uint8Array(CA * CA * 4);
-  testR.readRenderTargetPixels(rt, 0, 0, CA, CA, px); rt.dispose();
+  testR.readRenderTargetPixels(rt, 0, 0, CA, CA, px); gpuRelease(testR, rt, 2);
   const ref = cpu.getContext('2d').getImageData(0, 0, CA, CA).data;
   let bad = 0, first = null;
   for (let y = 0; y < CA; y++) for (let x = 0; x < CA; x++) {

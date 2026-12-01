@@ -563,10 +563,84 @@ const ROOFS = [['#3e1412', '#62201c', '#86302a', '#a84638', '#c8664c'], ['#16203
 const PLASTER0 = ['#6e5e4a', '#988670', '#bcab90', '#d6c8aa', '#e8dcc2'], PLASTER_E = ['#7a8290', '#a2aab6', '#c4ccd6', '#dee4ec', '#f0f4f8'], STONE_W = ['#2e2a38', '#48445a', '#686480', '#8a86a0', '#aaa6be'];
 const BEAMS0 = ['#2a1a0e', '#45301a', '#634628', '#80603a'], BEAMS_E = ['#2e3240', '#4a5060', '#6c7486', '#9098aa'];
 let PLASTER = PLASTER0, BEAMS = BEAMS0;                                  // 精靈的房子（屋頂 4、5）換成白牆 + 銀色木框
+/* 房子南面牆（牆面、木框、窗戶、花台／積雪窗台、門、石階、門燈）：2D 整棟（hdHouse）與 3D 南牆（hdHouseWall）共用同一套畫法 */
+const WALL_U32 = new Map<string, number>();
+const wallU32 = (c: string) => { let v = WALL_U32.get(c); if (v === undefined) WALL_U32.set(c, v = hexU(c)); return v; };
+function paintHouseWall(a, wT, hT, roof, snow, smith, rng, checkPid: boolean) {
+  const W = wT * TA, H = hT * TA, R = ROOFS[roof], eave = Math.round(H * .5), wl = 7, wr = W - 7, foot = H - 9, LOG = SRAMP.bark;
+  const dcx = wT >= 5 ? Math.round(W * .6) : Math.round(W / 2), big = wT >= 4;
+  const N = (x, y) => hash2(x * 3 + roof, y * 5);
+  const shade = (P, k) => P[Math.max(0, Math.min(P.length - 1, Math.round(k)))];
+  /* ---- 牆 ---- */
+  for (let y = eave; y < H; y++) for (let x = wl; x < wr; x++) { if (checkPid && a.pid(x, y) !== 0) continue;
+    let c;
+    if (y >= foot) { const row = (y - foot) >> 2, yy = (y - foot) & 3, off = row & 1 ? 5 : 0;           // 石頭地基
+      const bx = (x + off) % 10; c = yy === 3 || bx === 0 ? STONE_W[0] : shade(STONE_W, 2.6 - yy * .5 + (N(Math.floor((x + off) / 10), row) - .5) * 1.4); }
+    else if (snow) { const yy = (y - eave) % 7;                                                          // 原木：每根一條亮邊、一條暗邊、中間有木紋
+      c = yy === 0 ? LOG[3] : yy === 6 ? LOG[0] : yy === 5 ? LOG[1] : shade(LOG, 2.2 + (N(x >> 2, y) - .5) * .9); if (yy > 0 && yy < 5 && N(x, y) > .93) c = LOG[1]; }
+    else c = shade(PLASTER, 3.1 + (N(x, y) - .5) * .7 - (x < wl + 3 ? 1 : 0) - (x > wr - 3 ? .7 : 0));     // 灰泥：有一點斑駁
+    const sh = y - eave - 5; if (y < foot && sh < 5) c = snow ? shade(LOG, sh < 2 ? 0 : 1) : shade(PLASTER, sh < 2 ? 0 : sh < 4 ? 1 : 2);   // 屋簷下的陰影
+    a.set(x, y, c); }
+  if (!snow) {                                                                                          // 木頭框架：兩邊的柱子、地基上的橫樑、斜撐
+    for (const px of [wl, wr - 4]) for (let y = eave + 5; y < foot; y++) { a.set(px, y, BEAMS[0]); a.set(px + 1, y, BEAMS[2]); a.set(px + 2, y, BEAMS[1]); a.set(px + 3, y, BEAMS[0]); }
+    for (let x = wl; x < wr; x++) { a.set(x, foot - 4, BEAMS[0]); a.set(x, foot - 3, BEAMS[2]); a.set(x, foot - 2, BEAMS[1]); a.set(x, foot - 1, BEAMS[0]); }
+    for (let k = 0; k < 14; k++) for (let t = 0; t < 3; t++) { a.set(wl + 4 + k + t, foot - 5 - k, t === 1 ? BEAMS[2] : BEAMS[1]); a.set(wr - 5 - k - t, foot - 5 - k, t === 1 ? BEAMS[2] : BEAMS[1]); }
+  } else for (let y = eave + 6; y < foot; y += 7) for (const ox of [wl + 3, wr - 4]) {                // 原木小屋：轉角露出圓圓的木頭截面
+    a.ell(ox, y + 3, 3.5, 3.2, LOG[0]); a.ell(ox, y + 3, 2.5, 2.3, '#b08a5a'); a.set(ox, y + 3, '#7a5a38'); }
+  /* ---- 窗戶 ---- */
+  const wins = big ? [dcx - 46, dcx + 46].concat(wT >= 5 ? [dcx - 92] : []) : [dcx - 40, dcx + 40];
+  const winY = eave + 16;
+  for (const cx of wins) { if (smith && cx > dcx) continue; const x0 = cx - 8; if (x0 < wl + 10 || x0 + 16 > wr - 10) continue;
+    for (const sx of [x0 - 7, x0 + 18]) { a.rect(sx, winY - 1, 6, 18, BEAMS[0]); a.rect(sx + 1, winY, 4, 16, R[2]);         // 百葉窗
+      for (let y = winY + 2; y < winY + 15; y += 3) a.rect(sx + 1, y, 4, 1, R[1]); a.rect(sx + 1, winY, 1, 16, R[3]); }
+    a.rect(x0 - 1, winY - 2, 18, 19, BEAMS[0]); a.rect(x0 + 1, winY, 14, 15, '#f0b850');
+    a.rect(x0 + 1, winY, 14, 5, '#ffd88a'); a.rect(x0 + 1, winY, 6, 2, '#fff4c4');
+    a.rect(x0 + 7, winY, 2, 15, BEAMS[1]); a.rect(x0 + 1, winY + 7, 14, 2, BEAMS[1]);
+    a.rect(x0 - 3, winY + 16, 22, 3, BEAMS[2]); a.rect(x0 - 3, winY + 18, 22, 1, BEAMS[0]);                   // 窗台
+    if (snow) { a.rect(x0 - 3, winY + 15, 22, 2, '#eef4ff'); a.rect(x0 - 2, winY + 15, 20, 1, '#ffffff'); }
+    else { a.rect(x0 - 2, winY + 19, 20, 4, '#5a3a20'); a.rect(x0 - 2, winY + 19, 20, 1, '#7a5430');            // 花台
+      for (let x = x0 - 1; x < x0 + 17; x++) { const g = rng(); a.set(x, winY + 15, g < .5 ? '#3f7a34' : '#5a9a44'); if (x % 3 === 0) { a.set(x, winY + 14, rng() < .5 ? '#f29bb8' : '#f4e27a'); a.set(x, winY + 13, '#ffffff'); } } } }
+  /* ---- 門 ---- */
+  const dw = 20, dh = Math.min(40, foot - eave - 14), dx = dcx - dw / 2, dy = foot - dh;
+  a.rect(dx - 3, dy - 3, dw + 6, dh + 3, BEAMS[0]); a.rect(dx - 2, dy - 2, dw + 4, 2, BEAMS[2]);
+  for (let y = dy; y < foot; y++) for (let x = dx; x < dx + dw; x++) { const cut = y - dy < 4 && (Math.abs(x - dcx + .5) > dw / 2 - (4 - (y - dy))); if (cut) continue;   // 上緣稍微圓角
+    const px = (x - dx) % 5; a.set(x, y, px === 0 ? '#3a2414' : px === 1 ? '#8a5a34' : shade(['#4a2e18', '#5e3c22', '#704a2a'], 1.4 + (N(x, y) - .5))); }
+  for (const by of [dy + 8, foot - 9]) a.rect(dx, by, dw, 2, '#2e2a38');                                  // 鐵條
+  a.rect(dx + dw - 5, dy + dh / 2, 2, 3, '#f2c14e'); a.set(dx + dw - 5, dy + dh / 2, '#fff2a8');
+  for (let y = foot; y < H; y++) for (let x = dx - 5; x < dx + dw + 5; x++) a.set(x, y, y === foot ? STONE_W[4] : y === H - 1 ? STONE_W[0] : STONE_W[3]);   // 門前的石階
+  if (big) { const ly = dy - 9; a.rect(dcx - 2, ly - 4, 4, 2, BEAMS[0]); a.rect(dcx - 3, ly - 2, 6, 6, '#2e2a38'); a.rect(dcx - 2, ly - 1, 4, 4, '#ffe08a'); a.set(dcx - 1, ly - 1, '#fffbe0'); }   // 門燈
+  if (!checkPid && smith) paintSmithSign(a, dcx, eave, dw);
+}
+function paintSmithSign(a, dcx, eave, dw) {
+  const sx = dcx + dw / 2 + 12, sy = eave + 14;                                              // 鐵匠鋪：門邊掛鐵砧招牌
+  a.rect(sx + 9, sy - 6, 2, 6, BEAMS[0]); a.rect(sx, sy, 28, 20, BEAMS[0]); a.rect(sx + 1, sy + 1, 26, 18, '#7a5434'); a.rect(sx + 1, sy + 1, 26, 1, '#9a7048');
+  a.rect(sx + 6, sy + 6, 16, 4, '#4a4858'); a.rect(sx + 10, sy + 10, 8, 3, '#4a4858'); a.rect(sx + 7, sy + 13, 14, 3, '#4a4858'); a.rect(sx + 6, sy + 6, 16, 1, '#aaa8c0');
+  a.rect(sx + 18, sy + 3, 3, 4, '#8a6038');
+}
+/* 3D 房子只用南面牆（屋頂、山牆、煙囪在 3D 另外建幾何）：直接算牆面像素一次 putImageData，不跑 sculpt 與屋頂，1~2ms 內完成 */
+function hdHouseWall(wT, hT, roof, snow, smith) {
+  PLASTER = roof >= 4 ? PLASTER_E : PLASTER0; BEAMS = roof >= 4 ? BEAMS_E : BEAMS0;
+  const W = wT * TA, H = hT * TA, eave = Math.round(H * .5), wl = 7, ww = W - 14, wh = H - eave;
+  const rng = mulberry32(wT * 31 + hT * 7 + roof * 3 + (snow ? 11 : 0));
+  const c = document.createElement('canvas'); c.width = ww; c.height = wh;
+  const g = c.getContext('2d'), img = g.createImageData(ww, wh), buf = new Uint32Array(img.data.buffer);
+  const set = (x, y, col) => { const ix = Math.round(x) - wl, iy = Math.round(y) - eave; if (ix >= 0 && iy >= 0 && ix < ww && iy < wh) buf[iy * ww + ix] = wallU32(col); };
+  const api = {
+    set,
+    rect(x, y, rw, rh, col) { const u = wallU32(col), x0 = Math.max(0, Math.round(x) - wl), y0 = Math.max(0, Math.round(y) - eave), x1 = Math.min(ww, x0 + rw), y1 = Math.min(wh, y0 + rh);
+      for (let yy = y0; yy < y1; yy++) buf.fill(u, yy * ww + x0, yy * ww + x1); },
+    ell(cx, cy, rx, ry, col) { const u = wallU32(col);
+      for (let y = Math.floor(cy - ry); y <= cy + ry; y++) { const iy = Math.round(y) - eave; if (iy < 0 || iy >= wh) continue; const dy = (y + .5 - cy) / ry, dy2 = dy * dy;
+        for (let x = Math.floor(cx - rx); x <= cx + rx; x++) { const ix = Math.round(x) - wl; if (ix < 0 || ix >= ww) continue; const dx = (x + .5 - cx) / rx; if (dx * dx + dy2 <= 1) buf[iy * ww + ix] = u; } } },
+  };
+  paintHouseWall(api, wT, hT, roof, snow, smith, rng, false);
+  g.putImageData(img, 0, 0);
+  return c;
+}
 function hdHouse(wT, hT, roof, snow, smith) {
   PLASTER = roof >= 4 ? PLASTER_E : PLASTER0; BEAMS = roof >= 4 ? BEAMS_E : BEAMS0;
   const W = wT * TA, H = hT * TA, R = ROOFS[roof], rng = mulberry32(wT * 31 + hT * 7 + roof * 3 + (snow ? 11 : 0));
-  const top = 8, eave = Math.round(H * .5), wl = 7, wr = W - 7, foot = H - 9, LOG = SRAMP.bark;
+  const top = 8, eave = Math.round(H * .5), wl = 7, wr = W - 7, LOG = SRAMP.bark;
   const dcx = wT >= 5 ? Math.round(W * .6) : Math.round(W / 2), big = wT >= 4, gw = 30;              // 門的中心；大房子門上有山牆
   const chx = big ? Math.round(dcx < W / 2 ? W * .78 : W * .2) : Math.round(W * .74);                  // 煙囪避開山牆
   const ex = y => 4 - 3 * (y - top) / (eave + 4 - top);                                                 // 屋頂左右邊緣（往下稍微變寬 = 屋簷）
@@ -579,44 +653,7 @@ function hdHouse(wT, hT, roof, snow, smith) {
   return sculpt(W, H, parts, a => {
     const N = (x, y) => a.hash(x * 3 + roof, y * 5);
     const shade = (P, k) => P[Math.max(0, Math.min(P.length - 1, Math.round(k)))];
-    /* ---- 牆 ---- */
-    for (let y = eave; y < H; y++) for (let x = wl; x < wr; x++) { if (a.pid(x, y) !== 0) continue;
-      let c;
-      if (y >= foot) { const row = (y - foot) >> 2, yy = (y - foot) & 3, off = row & 1 ? 5 : 0;           // 石頭地基
-        const bx = (x + off) % 10; c = yy === 3 || bx === 0 ? STONE_W[0] : shade(STONE_W, 2.6 - yy * .5 + (N(Math.floor((x + off) / 10), row) - .5) * 1.4); }
-      else if (snow) { const yy = (y - eave) % 7;                                                          // 原木：每根一條亮邊、一條暗邊、中間有木紋
-        c = yy === 0 ? LOG[3] : yy === 6 ? LOG[0] : yy === 5 ? LOG[1] : shade(LOG, 2.2 + (N(x >> 2, y) - .5) * .9); if (yy > 0 && yy < 5 && N(x, y) > .93) c = LOG[1]; }
-      else c = shade(PLASTER, 3.1 + (N(x, y) - .5) * .7 - (x < wl + 3 ? 1 : 0) - (x > wr - 3 ? .7 : 0));     // 灰泥：有一點斑駁
-      const sh = y - eave - 5; if (y < foot && sh < 5) c = snow ? shade(LOG, sh < 2 ? 0 : 1) : shade(PLASTER, sh < 2 ? 0 : sh < 4 ? 1 : 2);   // 屋簷下的陰影
-      a.set(x, y, c); }
-    if (!snow) {                                                                                          // 木頭框架：兩邊的柱子、地基上的橫樑、斜撐
-      for (const px of [wl, wr - 4]) for (let y = eave + 5; y < foot; y++) { a.set(px, y, BEAMS[0]); a.set(px + 1, y, BEAMS[2]); a.set(px + 2, y, BEAMS[1]); a.set(px + 3, y, BEAMS[0]); }
-      for (let x = wl; x < wr; x++) { a.set(x, foot - 4, BEAMS[0]); a.set(x, foot - 3, BEAMS[2]); a.set(x, foot - 2, BEAMS[1]); a.set(x, foot - 1, BEAMS[0]); }
-      for (let k = 0; k < 14; k++) for (let t = 0; t < 3; t++) { a.set(wl + 4 + k + t, foot - 5 - k, t === 1 ? BEAMS[2] : BEAMS[1]); a.set(wr - 5 - k - t, foot - 5 - k, t === 1 ? BEAMS[2] : BEAMS[1]); }
-    } else for (let y = eave + 6; y < foot; y += 7) for (const ox of [wl + 3, wr - 4]) {                // 原木小屋：轉角露出圓圓的木頭截面
-      a.ell(ox, y + 3, 3.5, 3.2, LOG[0]); a.ell(ox, y + 3, 2.5, 2.3, '#b08a5a'); a.set(ox, y + 3, '#7a5a38'); }
-    /* ---- 窗戶 ---- */
-    const wins = big ? [dcx - 46, dcx + 46].concat(wT >= 5 ? [dcx - 92] : []) : [dcx - 40, dcx + 40];
-    const winY = eave + 16;
-    for (const cx of wins) { if (smith && cx > dcx) continue; const x0 = cx - 8; if (x0 < wl + 10 || x0 + 16 > wr - 10) continue;
-      for (const sx of [x0 - 7, x0 + 18]) { a.rect(sx, winY - 1, 6, 18, BEAMS[0]); a.rect(sx + 1, winY, 4, 16, R[2]);         // 百葉窗
-        for (let y = winY + 2; y < winY + 15; y += 3) a.rect(sx + 1, y, 4, 1, R[1]); a.rect(sx + 1, winY, 1, 16, R[3]); }
-      a.rect(x0 - 1, winY - 2, 18, 19, BEAMS[0]); a.rect(x0 + 1, winY, 14, 15, '#f0b850');
-      a.rect(x0 + 1, winY, 14, 5, '#ffd88a'); a.rect(x0 + 1, winY, 6, 2, '#fff4c4');
-      a.rect(x0 + 7, winY, 2, 15, BEAMS[1]); a.rect(x0 + 1, winY + 7, 14, 2, BEAMS[1]);
-      a.rect(x0 - 3, winY + 16, 22, 3, BEAMS[2]); a.rect(x0 - 3, winY + 18, 22, 1, BEAMS[0]);                   // 窗台
-      if (snow) { a.rect(x0 - 3, winY + 15, 22, 2, '#eef4ff'); a.rect(x0 - 2, winY + 15, 20, 1, '#ffffff'); }
-      else { a.rect(x0 - 2, winY + 19, 20, 4, '#5a3a20'); a.rect(x0 - 2, winY + 19, 20, 1, '#7a5430');            // 花台
-        for (let x = x0 - 1; x < x0 + 17; x++) { const g = rng(); a.set(x, winY + 15, g < .5 ? '#3f7a34' : '#5a9a44'); if (x % 3 === 0) { a.set(x, winY + 14, rng() < .5 ? '#f29bb8' : '#f4e27a'); a.set(x, winY + 13, '#ffffff'); } } } }
-    /* ---- 門 ---- */
-    const dw = 20, dh = Math.min(40, foot - eave - 14), dx = dcx - dw / 2, dy = foot - dh;
-    a.rect(dx - 3, dy - 3, dw + 6, dh + 3, BEAMS[0]); a.rect(dx - 2, dy - 2, dw + 4, 2, BEAMS[2]);
-    for (let y = dy; y < foot; y++) for (let x = dx; x < dx + dw; x++) { const cut = y - dy < 4 && (Math.abs(x - dcx + .5) > dw / 2 - (4 - (y - dy))); if (cut) continue;   // 上緣稍微圓角
-      const px = (x - dx) % 5; a.set(x, y, px === 0 ? '#3a2414' : px === 1 ? '#8a5a34' : shade(['#4a2e18', '#5e3c22', '#704a2a'], 1.4 + (N(x, y) - .5))); }
-    for (const by of [dy + 8, foot - 9]) a.rect(dx, by, dw, 2, '#2e2a38');                                  // 鐵條
-    a.rect(dx + dw - 5, dy + dh / 2, 2, 3, '#f2c14e'); a.set(dx + dw - 5, dy + dh / 2, '#fff2a8');
-    for (let y = foot; y < H; y++) for (let x = dx - 5; x < dx + dw + 5; x++) a.set(x, y, y === foot ? STONE_W[4] : y === H - 1 ? STONE_W[0] : STONE_W[3]);   // 門前的石階
-    if (big) { const ly = dy - 9; a.rect(dcx - 2, ly - 4, 4, 2, BEAMS[0]); a.rect(dcx - 3, ly - 2, 6, 6, '#2e2a38'); a.rect(dcx - 2, ly - 1, 4, 4, '#ffe08a'); a.set(dcx - 1, ly - 1, '#fffbe0'); }   // 門燈
+    paintHouseWall(a, wT, hT, roof, snow, smith, rng, true);
     /* ---- 屋頂 ---- */
     const RH = 7, SW = 10;
     for (let y = top; y <= eave + 5; y++) for (let x = 0; x < W; x++) { if (a.pid(x, y) !== 1) continue;
@@ -658,15 +695,14 @@ function hdHouse(wT, hT, roof, snow, smith) {
         const d = 2 + (Math.sin(x * .5) > .6 ? 1 : 0); for (let k = 0; k < d; k++) a.set(x, eave + k, k === 0 ? '#ffffff' : '#dce8f6'); }
       for (let x = 6; x < W - 6; x += 5 + Math.floor(rng() * 5)) { if (Math.abs(x - dcx) < 14) continue; const L = 3 + Math.floor(rng() * 8);   // 冰柱
         for (let k = 0; k < L; k++) { a.set(x, eave + 6 + k, k < L - 2 ? '#dcecff' : '#a8c8f0'); if (k < L / 2) a.set(x + 1, eave + 6 + k, '#a8c8f0'); } } }
-    if (smith) { const sx = dcx + dw / 2 + 12, sy = eave + 14;                                              // 鐵匠鋪：門邊掛鐵砧招牌
-      a.rect(sx + 9, sy - 6, 2, 6, BEAMS[0]); a.rect(sx, sy, 28, 20, BEAMS[0]); a.rect(sx + 1, sy + 1, 26, 18, '#7a5434'); a.rect(sx + 1, sy + 1, 26, 1, '#9a7048');
-      a.rect(sx + 6, sy + 6, 16, 4, '#4a4858'); a.rect(sx + 10, sy + 10, 8, 3, '#4a4858'); a.rect(sx + 7, sy + 13, 14, 3, '#4a4858'); a.rect(sx + 6, sy + 6, 16, 1, '#aaa8c0');
-      a.rect(sx + 18, sy + 3, 3, 4, '#8a6038'); }
+    if (smith) paintSmithSign(a, dcx, eave, 20);
   });
 }
-const HOUSE_ART = new Map();
+const HOUSE_ART = new Map(), HOUSE_WALL = new Map();
 export const HOUSE_ROOFS = ROOFS;
 export function houseArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_ART.has(k)) HOUSE_ART.set(k, hdHouse(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_ART.get(k); }
+/** 3D 房子專用：只畫南面牆（(w·48 − 14) × (h·48 / 2)），不畫看不到的屋頂與山牆 */
+export function houseWallArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_WALL.has(k)) HOUSE_WALL.set(k, hdHouseWall(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_WALL.get(k); }
 const SCN = {
   trees: [[hdTreeRound(1, SRAMP.leaf, SRAMP.bark), hdTreeRound(2, SRAMP.leaf, SRAMP.bark), hdTreeRound(3, SRAMP.leaf, SRAMP.bark)],
     [hdPine(4), hdPine(5), hdPine(6)], [hdDead(7, SRAMP.dead), hdDead(8, SRAMP.dead)], [hdSpike(9), hdSpike(10)], [hdDead(11, SRAMP.obs), hdTreeRound(12, SRAMP.leafD, SRAMP.bark)],

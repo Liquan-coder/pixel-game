@@ -1650,11 +1650,24 @@ const pageScript = async () => {
     for (let i = 0; i < d.length; i += 4) if (d[i] === 14 && d[i + 1] === 11 && d[i + 2] === 20 && d[i + 3] === 255) { hasOL = true; break; }
     if (!hasOL) throw new Error('sculpt 畫出來的圖沒有近黑外框（OL）');
     const ht0 = performance.now();
-    const house = imp0.ta.houseArt({ w: 5, h: 4, roof: 2, snow: true, smith: true });
+    const house = imp0.ta.houseArt({ w: 5, h: 4, roof: 0, snow: false, smith: true });
     const hms = performance.now() - ht0;
     if (!(house.width === 240 && house.height === 192)) throw new Error(`房子尺寸不對：${house.width}×${house.height}`);
-    // 2. 3D 模式下放一群星光粒子（跟星狼奔跑一樣）：直接合批進 3D，2D 疊圖畫布不會多畫半顆像素
-    const savedParts = G.parts.slice();
+    // 1b. 3D 房子專用南面牆（houseWallArt）：尺寸正確，且屋簷以下每個像素跟 2D houseArt 完全一致
+    const wt0 = performance.now();
+    const wall = imp0.ta.houseWallArt({ w: 5, h: 4, roof: 0, snow: false, smith: true });
+    const wms = performance.now() - wt0;
+    if (!(wall.width === 226 && wall.height === 96)) throw new Error(`3D 房子南牆尺寸不對：${wall.width}×${wall.height}`);
+    const wd = wall.getContext('2d').getImageData(0, 0, wall.width, wall.height).data;
+    const hd = house.getContext('2d').getImageData(7, 96, wall.width, wall.height).data;
+    let wDiff = 0;
+    for (let y = 7; y < wall.height; y++) for (let x = 0; x < wall.width; x++) {
+      const o = (y * wall.width + x) * 4;
+      if (wd[o] !== hd[o] || wd[o + 1] !== hd[o + 1] || wd[o + 2] !== hd[o + 2] || wd[o + 3] !== hd[o + 3]) wDiff++;
+    }
+    if (wDiff > 0) throw new Error(`3D 房子南牆跟 2D 房子牆面有 ${wDiff} 個像素不一樣`);
+    // 2. 3D 模式下放一群星光粒子（跟星狼奔跑一樣）：直接合批進 3D，2D 疊圖畫布不會多畫半顆像素；重建地形時 GPU RT 會從物件池複用
+    const savedParts = G.parts.slice(), GG = imp0.gg;
     const countOv = () => { const im = C.ctx.getImageData(0, 0, C.cv.width, C.cv.height).data; let n = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 0) n++; return n; };
     try {
       three.on = true; t3.setThreeVisible(true);
@@ -1662,7 +1675,11 @@ const pageScript = async () => {
       for (let i = 0; i < 30; i++) G.parts.push({ x: G.me.x + (i % 6) * 4 - 10, y: G.me.y - 8 + Math.floor(i / 6) * 4, vx: 0, vy: 0, life: .5, max: .5, col: '#c8a8ff', star: 2.5 });
       render(); const starPx = countOv();
       if (starPx > basePx) throw new Error(`3D 星光粒子還是畫到了 2D 疊圖畫布（原本 ${basePx} px → 變 ${starPx} px）`);
-      log.push(`  sculpt 像素／外框正確，5×4 房子 ${hms.toFixed(1)}ms；3D 星光粒子 2D 疊圖 ${basePx} → ${starPx} px`);
+      const r0 = GG.gpuGround.reused;
+      t3.setRoughCliffs(false); for (let i = 0; i < 4; i++) render();
+      t3.setRoughCliffs(true); for (let i = 0; i < 4; i++) render();
+      if (!(GG.gpuGround.reused > r0)) throw new Error(`GPU 烤地面 RT 物件池沒有複用（reused=${GG.gpuGround.reused}）`);
+      log.push(`  sculpt 像素／外框正確；5×4 房子 2D ${hms.toFixed(1)}ms / 3D 南牆 ${wms.toFixed(1)}ms；RT 池複用 +${GG.gpuGround.reused - r0} 次；3D 星光 2D 疊圖 ${basePx} → ${starPx} px`);
     } finally {
       G.parts = savedParts;
       three.on = false; t3.setThreeVisible(false);

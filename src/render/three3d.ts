@@ -13,9 +13,9 @@ import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch, setSnap } from '../core/canvas
 import { G } from '../core/state';
 import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TREE, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
-import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
+import { HOUSE_ROOFS, bakeObjectHD, houseWallArt, objectKey } from '../world/tileArt';
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
-import { gpuBake, gpuOK } from './gpuGround';
+import { gpuBake, gpuOK, gpuRelease } from './gpuGround';
 import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { iso, perf, three } from './isoState';
@@ -524,7 +524,7 @@ function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 function buildHouse3D(idx: number): THREE.Group {
   const h = HOUSES[idx], grp = new THREE.Group();
-  const art = houseArt(h), frontMat = houseFrontMat(art);
+  const art = houseWallArt(h), frontMat = houseFrontMat(art);            // 3D 只用南面牆（不跑 2D 整棟屋頂／山牆的 sculpt）
   const sideMat = sideWallMat(h.roof, h.snow), gMat = gableMat(h.roof, h.snow), rMat = roofMat(h.roof, h.snow);
   const pad = .08, W = h.w - pad * 2, D = h.h - pad * 2;
   const cx = h.tx + h.w / 2, cz = h.ty + h.h / 2;
@@ -534,11 +534,10 @@ function buildHouse3D(idx: number): THREE.Group {
   const wallH = 1.5 + ((idx * 7) % 3) * .24;                             // 房子高矮錯落（小屋 ~1.5、高屋 ~1.98）
   const hipped = idx % 3 === 1 && !h.smith;                              // 混搭四坡頂與傳統雙坡頂
   const ridgeH = wallH + Math.min(1.55, Math.max(.9, lD * .46)), ovh = .18;
-  // 房子的貼圖下半是牆面（eave..H），屋頂與山牆改用專屬乾淨瓦片與閣樓山牆貼圖
-  const Hpx = art.height, Wpx = art.width, eavePx = Math.round(Hpx * .5), eaveV = 1 - eavePx / Hpx;
-  const wlU = 7 / Wpx, wrU = (Wpx - 7) / Wpx;
+  // 房子的正面貼圖已經裁好成南面牆（(w·TA − 14) × (h·TA / 2)），直接整張貼滿
+  const Wpx = h.w * TA, Hpx = h.h * TA, eavePx = Math.round(Hpx * .5);
   // 1. 正面牆（1 draw call）
-  const fGeo = makeBoxFace(lW, wallH, wlU, 0, wrU, eaveV); fGeo.translate(0, wallH / 2, lD / 2);
+  const fGeo = makeBoxFace(lW, wallH, 0, 0, 1, 1); fGeo.translate(0, wallH / 2, lD / 2);
   const fWall = new THREE.Mesh(fGeo, frontMat); fWall.castShadow = fWall.receiveShadow = true; grp.add(fWall);
   // 2. 其餘三面牆合併成 1 個 Mesh（原本 3 個 → 1 個）
   const bGeo = new THREE.PlaneGeometry(lW, wallH); bGeo.rotateY(Math.PI); bGeo.translate(0, wallH / 2, -lD / 2);
@@ -1098,7 +1097,9 @@ const bakeWant: [number, number][] = [];
 const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
 function dropTerr(k: number, m: THREE.Mesh) {
   const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshLambertMaterial;   // [1] 是共用的岩壁材質，不丟
-  m.geometry.dispose(); mat.map?.dispose(); m.userData.rt?.dispose(); mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);
+  m.geometry.dispose();
+  if (m.userData.rt) gpuRelease(renderer, m.userData.rt, tMax()); else mat.map?.dispose();   // 顯示卡烤的 RT 歸還池子複用，不能把裡面的貼圖 dispose 掉
+  mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);
   for (const c of m.children) (c as THREE.Mesh).geometry?.dispose();    // 石頭（材質是共用的，不丟）
 }
 /** ?lab 切換「懸崖：方正 / 不規則」：所有 3D 地形丟掉重建 */
