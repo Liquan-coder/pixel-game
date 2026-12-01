@@ -36,6 +36,7 @@ export const G = {
   kickY: 0,
   hitStop: 0,
   region: '',
+  spritesWarm: false,           // art/sprite.ts 的 warmSprites：圖都先畫好了沒（3D 的貼圖預熱等它）
   sub: '',
   potMax: 3,
   muted: false,

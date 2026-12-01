@@ -47,6 +47,7 @@ import { placeTablets, resetQuest } from './game/quest';
 import { applySave, clearSave, loadSave, placeFromSave, save, serialize, setSlot, slot } from './game/save';
 import { initTitle } from './ui/title';
 import { hitchFrame } from './dev/hitch';
+import { warmSprites } from './art/sprite';
 
 /* ================= FLOW ================= */
 export function startGame(cont) {
@@ -85,6 +86,7 @@ function frame(ts) {
   updateHUD();
   const h3 = performance.now();
   G.miniT -= dt; if (G.miniT <= 0) { if (G.started) { revealHere(); sightReveal(); } renderMini(); if (openMenu === 'map' && mapTab === 'map') renderBigMap(); G.miniT = .2; }   // 地圖開著時也一直更新（主線菱形會閃）
+  if (!G.started || performance.now() - h0 < 12) G.spritesWarm = warmSprites(G.started ? 1.5 : 4);   // 空閒時先把圖畫好（標題畫面多畫一點；這一幀已經很久就不畫）
   hitchFrame(ts, { upd: h1 - h0, rnd: h2 - h1, hud: h3 - h2, mini: performance.now() - h3 });
   for (const k in pressed) pressed[k] = false;
 }

@@ -17,7 +17,7 @@ import { HOUSE_ROOFS, bakeObjectHD, houseWallArt, objectKey } from '../world/til
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
 import { gpuBake, gpuOK, gpuRelease } from './gpuGround';
 import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
-import { HERO } from '../art/hero';
+import { HERO, POSEC } from '../art/hero';
 import { iso, perf, three } from './isoState';
 import { RectPath, fxOpt, ground } from './groundAt';
 import { isPropKey, propOf, type MkMat } from './props3d';
@@ -1139,9 +1139,11 @@ function buildWarmQueue(): HTMLCanvasElement[] {
   const addSp = (sp: any) => { if (!sp) return; add(sp.n); add(sp.f); add(sp.wn); add(sp.wf); add(sp.pn); add(sp.pf); };
   for (const fr of (HERO.walk || [])) addSp(fr);
   for (const fr of (HERO.roll || [])) addSp(fr);
+  for (const k in POSEC) addSp(POSEC[k]);                               // 攻擊、施法等姿勢（art/hero.ts 的 heroPose）：以前沒預熱，第一次攻擊才上傳
   return q;
 }
 function warmupTick() {
+  if (!G.spritesWarm) return;                                           // 等圖都在空閒時畫好再建清單：不然建清單那一幀會把所有圖一次畫出來
   if (!warmQueue) warmQueue = buildWarmQueue();
   while (warmIdx < warmQueue.length) {
     const img = warmQueue[warmIdx++];

@@ -53,7 +53,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d'), gg: await imp('render/gpuGround') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d'), gg: await imp('render/gpuGround'), spr: await imp('art/sprite'), hero: await imp('art/hero'), mon: await imp('art/monsters') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1698,6 +1698,15 @@ const pageScript = async () => {
       G.parts = savedParts;
       three.on = false; t3.setThreeVisible(false);
     }
+  run('預先畫圖：主角每個姿勢、怪物的一般 / 翻面 / 受傷閃白都在空閒時先畫好，第一次攻擊、翻滾、打中怪那一幀不用當場畫（卡頓記錄器量到的 15~30ms）', () => {
+    const { spr, hero, iso, mon } = imp0, { HERO, POSEC } = hero, SPR = mon.SPR;
+    if (!spr.warmSprites(1e9)) throw new Error('預算無限還畫不完');
+    const sps = [...HERO.roll, ...HERO.walk, ...Object.values(POSEC), SPR.slime, SPR.skel];
+    if (Object.keys(POSEC).length < 5) throw new Error('攻擊姿勢太少，heroPose 沒有先做好：' + Object.keys(POSEC).length);
+    for (const sp of sps) for (const k of ['n', 'f', 'wn', 'wf']) { const d = Object.getOwnPropertyDescriptor(sp, k); if (!d || d.get) throw new Error(sp.w + 'x' + sp.h + ' 的 ' + k + ' 還沒畫'); }
+    const g = Object.getOwnPropertyDescriptor(HERO.roll[0], 'gn'); if (!g || !g.get) throw new Error('金邊也被預先畫了（只有精英怪用，應該用到才畫，省記憶體）');
+    iso.perf.art = 0; for (const sp of sps) { sp.n; sp.f; sp.wn; sp.wf; } if (iso.perf.art > 0) throw new Error('預熱完再讀還是在畫圖：' + iso.perf.art.toFixed(1) + 'ms');
+    if (!G.spritesWarm && !spr.warmSprites(0)) throw new Error('G.spritesWarm 沒有變成 true（3D 貼圖預熱會一直等）');
   });
 
   const render0 = render;

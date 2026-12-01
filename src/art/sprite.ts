@@ -1,5 +1,5 @@
 import { HK, ctx, snapF } from '../core/canvas';
-import { perf } from '../render/isoState';
+import { artWho, perf } from '../render/isoState';
 
 /* ================= SPRITES ================= */
 export const OL = '#0e0b14';
@@ -27,7 +27,7 @@ export function makeSprite(rows, pal, s = 1): Sprite {
         const v = sc || rgba(col), px = (flip ? w - 1 - x : x) * s;
         for (let yy = y * s; yy < y * s + s; yy++) for (let xx = px; xx < px + s; xx++) { const o = (yy * W + xx) * 4; d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2]; d[o + 3] = v[3]; } } }
     g.putImageData(img, 0, 0);
-    perf.art += performance.now() - t0;
+    const dt = performance.now() - t0; perf.art += dt; artWho(W, H, dt);
     return c;
   };
   const sp: any = { w: W, h: H };
@@ -36,7 +36,25 @@ export function makeSprite(rows, pal, s = 1): Sprite {
     set(v) { Object.defineProperty(sp, k, { value: v, writable: true, enumerable: true, configurable: true }); } });
   lazy('n', false); lazy('f', true); lazy('wn', false, '#ffffff'); lazy('wf', true, '#ffffff'); lazy('gn', false, '#f2c14e'); lazy('gf', true, '#f2c14e');
   lazy('pn', false, '#9a7cff'); lazy('pf', true, '#9a7cff'); lazy('rn', false, '#ff3a3a'); lazy('rf', true, '#ff3a3a');
+  ALL_SPRITES.push(sp);
   return sp as Sprite;
+}
+/* 空閒時先畫好：主角每個姿勢、怪物的一般 / 翻面 / 受傷閃白 / 紫剪影。
+   以前要等第一次用到才畫，第一次攻擊、翻滾、打中怪的那一幀會多花 15~30ms（卡頓記錄器量到的）。
+   金邊、紅邊（只有精英怪、特殊狀況用）照舊用到才畫，省記憶體 */
+const ALL_SPRITES: any[] = [];
+const WARM_KEYS = ['n', 'f', 'wn', 'wf', 'pn', 'pf'];
+let warmI = 0, warmK = 0;
+/** 每幀呼叫：最多花 budget 毫秒畫還沒畫的圖。全部畫完回傳 true（之後新做的圖也會接著畫） */
+export function warmSprites(budget: number): boolean {
+  const t0 = performance.now();
+  while (warmI < ALL_SPRITES.length) {
+    const sp = ALL_SPRITES[warmI], k = WARM_KEYS[warmK];
+    if (++warmK >= WARM_KEYS.length) { warmK = 0; warmI++; }
+    const d = Object.getOwnPropertyDescriptor(sp, k);
+    if (d && d.get) { sp[k]; if (performance.now() - t0 > budget) return false; }   // 還是 getter = 還沒畫，讀一次就畫好
+  }
+  return true;
 }
 export function drawSprite(sp, x, y, flip, white, gold: boolean | 'red') {   // gold：外框（true = 金色，'red' = 紅色，精英怪用）
   if (sp.hd) {                                                          // 高解析怪物：用細像素畫，再縮放到世界大小

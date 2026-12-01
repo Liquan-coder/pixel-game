@@ -20,7 +20,7 @@ let box: HTMLDivElement | null = null;
 
 /* 時間戳是在一幀「開始」時打的，所以「這一幀跟上一幀隔多久」量到的是「上一幀」有多慢：
    每一幀先把自己的數字存在 last（重複用同一個物件，不產生垃圾），下一幀發現間隔太長，才把 last 記下來 */
-const last = { names: '', art: 0, upd: 0, rnd: 0, hud: 0, mini: 0, gl3d: 0, cap: 0, upMB: 0, bake: 0, terr: 0, shadow: 0, prog: 0, tex: 0, geo: 0 };
+const last = { who: '', names: '', art: 0, upd: 0, rnd: 0, hud: 0, mini: 0, gl3d: 0, cap: 0, upMB: 0, bake: 0, terr: 0, shadow: 0, prog: 0, tex: 0, geo: 0 };
 
 /** main.ts 的 frame() 最後呼叫：ts = 這一幀的時間戳，t = 這一幀各段花幾毫秒 */
 export function hitchFrame(ts: number, t: { upd: number; rnd: number; hud: number; mini: number }) {
@@ -28,7 +28,7 @@ export function hitchFrame(ts: number, t: { upd: number; rnd: number; hud: numbe
   const away = hiddenAt >= 0 && ts - hiddenAt < 1500;                     // 剛切回來的 1.5 秒內不算
   if (gap >= LIMIT && G.started && !away && !document.hidden) log(gap);                              // 上一幀（存在 last 裡）太慢了
   const gl = glInfo(), f = perf.f;
-  last.art = perf.art; perf.art = 0;
+  last.art = perf.art; perf.art = 0; last.who = perf.artWho.length ? perf.artWho.join(' ｜ ') : ''; if (perf.artWho.length) perf.artWho.length = 0;
   last.upd = t.upd; last.rnd = t.rnd; last.hud = t.hud; last.mini = t.mini;
   last.gl3d = f.gl; last.cap = f.cap; last.upMB = f.up; last.bake = f.bake || 0; last.terr = f.tb || 0; last.shadow = f.sh ? 1 : 0;
   if (gl) {
@@ -49,7 +49,7 @@ function log(gap: number) {
     upd: +L.upd.toFixed(1), rnd: +L.rnd.toFixed(1), hud: +L.hud.toFixed(1), mini: +L.mini.toFixed(1),
     gl3d: +L.gl3d.toFixed(1), cap: +L.cap.toFixed(1), upMB: +L.upMB.toFixed(2), bake: +L.bake.toFixed(1), terr: +L.terr.toFixed(1), shadow: L.shadow,
     art: +L.art.toFixed(1),                                            // 那一幀第一次畫圖（怪物、新姿勢）花幾毫秒
-    shaders: L.names,
+    shaders: L.names, artWho: L.who,
     newShader: L.prog, newTex: L.tex, newGeo: L.geo,                    // 那一幀新編譯的 shader、新建的貼圖、新建的幾何
     region: G.region, near, boss: !!G.B && !G.B.dead,
     act: me ? [me.dodge > 0 && '翻滾', me.atkCd > 0 && '攻擊', me.skillCd > 0 && '技能冷卻中', me.hurt > 0 && '受傷', me.moving && '移動'].filter(Boolean).join(',') : '',

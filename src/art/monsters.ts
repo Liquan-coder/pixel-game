@@ -1,5 +1,5 @@
 import { HK } from '../core/canvas';
-import { perf } from '../render/isoState';
+import { artWho, perf } from '../render/isoState';
 import { OL, makeSprite } from './sprite';
 import { ROWS } from './hero';
 import { bossCanvas } from './bossArt';
@@ -62,7 +62,7 @@ function colU32(col: string): number {
 // parts: {sh, ramp (dark->light), tex, bias, rim, grp}; post(api) paints details
 // pad：在上、左、右多留空間（攻擊時舉起來的手會超出原本的圖）。左右一樣寬 → 圖的中心不變；只加上面 → 腳底位置不變
 /** 卡頓記錄器：量「第一次畫怪物的圖」花多久（perf.art） */
-export function sculpt(...a: Parameters<typeof sculpt0>) { const t = performance.now(); try { return sculpt0(...a); } finally { perf.art += performance.now() - t; } }
+export function sculpt(...a: Parameters<typeof sculpt0>) { const t = performance.now(); try { return sculpt0(...a); } finally { const dt = performance.now() - t; perf.art += dt; artWho(a[0], a[1], dt); } }
 function sculpt0(w0, h0, parts, post?, pad: { l?: number, r?: number, t?: number } = {}) {
   const PL = pad.l || 0, PT = pad.t || 0, w = w0 + PL + (pad.r || 0), h = h0 + PT;
   const N = w * h, pid = new Int16Array(N).fill(-1), kk = new Float32Array(N), col = new Array(N).fill(null);
