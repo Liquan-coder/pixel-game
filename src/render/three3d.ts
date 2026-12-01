@@ -9,7 +9,7 @@
    - 光影：依 9 個地區做強烈冷暖分區與霧氣，營火與火把在暗區會跳動發光
    單位：1 格 = 1 單位（= 16 世界像素）。世界 (x, y) → 3D (x/16, 高度, y/16)，y 往南 = +Z */
 import * as THREE from 'three';
-import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch } from '../core/canvas';
+import { ECO, F, LH, LW, SCALE, cv, ctx, isTouch, setSnap } from '../core/canvas';
 import { G } from '../core/state';
 import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TREE, TS, WATER, hgt, map, reg } from '../world/map';
 import { AR, TA } from '../world/gen';
@@ -60,16 +60,27 @@ function setSU() {
 /** cap = 立牌（角色、怪、樹）用：光只能讓它變暗，不能比原圖亮。
     原本整體調亮到跟 2D 一樣（地面為準），但立牌的法線朝鏡頭、照到的太陽比地面多，淺色的地方（劍身、白衣服）會衝到全白、看起來在發光。
     暗處、夜晚照樣變暗，營火的光最多把它照回原圖的顏色（跟 2D 一樣：2D 的角色永遠是原圖的顏色，只會被蓋暗） */
-function depthBias<M extends THREE.Material>(m: M, tiles: number, cap = false): M {
+/** order = 同一排的立牌（樹）：兩棵在同一個平面上，誰在前面只差浮點誤差，交界會一格一格亂跳（z-fighting）。
+    照世界 x 多讓一點點深度：東邊的在前面（跟 2D 一樣後畫的蓋上去）。用「離鏡頭幾格」算，繞回去的地方在 64 格外，看不到 */
+const ordX = { value: 0 };
+function depthBias<M extends THREE.Material>(m: M, tiles: number, cap = false, order = false): M {
   m.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-	{ float dl = max( length( mvPosition.xyz ), 1e-3 );
-	  vec4 bq = projectionMatrix * vec4( mvPosition.xyz * max( 0.05, 1.0 - ${tiles.toFixed(3)} / dl ), 1.0 );
+    if (order) sh.uniforms.ordX = ordX;
+    const ord = !order ? '' : `
+	#ifdef USE_INSTANCING
+	  float ox = ( modelMatrix * instanceMatrix[3] ).x;
+	#else
+	  float ox = modelMatrix[3].x;
+	#endif
+	  tb += ( mod( ox - ordX + 64.0, 128.0 ) - 64.0 ) * 0.002;`;          // 每往東 1 格多讓 0.002 格：畫面裡的樹差不到 ±0.05 格，不影響跟角色的前後
+    sh.vertexShader = (order ? 'uniform float ordX;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+	{ float dl = max( length( mvPosition.xyz ), 1e-3 ), tb = ${tiles.toFixed(3)};${ord}
+	  vec4 bq = projectionMatrix * vec4( mvPosition.xyz * max( 0.05, 1.0 - tb / dl ), 1.0 );
 	  gl_Position.z = bq.z / bq.w * gl_Position.w; }`);
     if (cap) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = min( outgoingLight, diffuseColor.rgb );
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'db' + tiles + (cap ? 'c' : '');
+  m.customProgramCacheKey = () => 'db' + tiles + (cap ? 'c' : '') + (order ? 'o' : '');
   return m;
 }
 const ENT_BIAS = 1.2, OBJ_BIAS = .4;                                     // 角色腳下會畫影子、光圈（在腳底下面），要讓多一點；物件的圖幾乎沒有在腳底下面的部分
@@ -690,7 +701,7 @@ function objBill(tx: number, ty: number, key: string): Bill {
   const c = document.createElement('canvas'); c.width = cw; c.height = chh;
   bakeObjectHD(c.getContext('2d'), tx, ty, ox, oy, true);              // true = 不畫腳下的黑橢圓：影子改由 3D 投出來（往東北落）
   const tex = px(new THREE.CanvasTexture(c));
-  const mat = depthBias(new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true);   // shadowSide：three.js 預設只用背面投影，紙片只有一面會完全沒影子
+  const mat = depthBias(new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);   // shadowSide：three.js 預設只用背面投影，紙片只有一面會完全沒影子
   b = { tex, mat, w: cw, h: chh, fx: ox + TA / 2, fy: oy + TA }; bills.set(key, b);
   return b;
 }
@@ -698,7 +709,7 @@ function objBill(tx: number, ty: number, key: string): Bill {
 const propMat: MkMat = (c, cutout) => depthBias(new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(c)), alphaTest: cutout ? .5 : 0, premultipliedAlpha: true,
   side: cutout ? THREE.DoubleSide : THREE.FrontSide, shadowSide: cutout ? THREE.DoubleSide : THREE.FrontSide }), ENT_BIAS);
 function billFadeMat(b: Bill) {
-  if (!b.fadeMat) b.fadeMat = depthBias(new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true);
+  if (!b.fadeMat) b.fadeMat = depthBias(new THREE.MeshLambertMaterial({ map: b.tex, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);
   return b.fadeMat;
 }
 const inst = new Map<string, { m: THREE.InstancedMesh; cap: number; prop?: boolean }>();
@@ -832,11 +843,12 @@ export function captureEnts(items: any[]): boolean {
   cAny.fill = shimPathFill; cAny.stroke = shimPathStroke; cAny.fillText = shimFillText;
   cAny.save = shimSave; cAny.restore = shimRestore; cAny.translate = shimTranslate;
   cAny.rotate = shimRotate; cAny.scale = shimScale; cAny.transform = shimTransform; cAny.setTransform = shimSetTransform;
+  setSnap(false);
   try {
     for (const it of items) {
       cur.x = it.x; cur.y = it.y; cur.ox = ovX(it.x, it.y); cur.oy = ovY(it.x, it.y); cur.q = 0;
       cur.foot.set(it.x * U, 0, it.y * U);                                 // 腳底就在地面上（不往鏡頭推，見 stand 的說明）；用精準世界位置，不四捨五入
-      ctxP.setTransform.call(ctx, F, 0, 0, F, Math.round(F * (cur.ox - it.x)), Math.round(F * (cur.oy - it.y)));
+      ctxP.setTransform.call(ctx, F, 0, 0, F, F * (cur.ox - it.x), F * (cur.oy - it.y));   // 不四捨五入：轉動的部位（武器）跟身體用同一個位置
       tMod = false; tStack.length = 0;
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       const o = it.o, f0 = o?.face, fl0 = o?.flip;
@@ -853,6 +865,7 @@ export function captureEnts(items: any[]): boolean {
     delete cAny.fill; delete cAny.stroke; delete cAny.fillText;
     delete cAny.save; delete cAny.restore; delete cAny.translate;
     delete cAny.rotate; delete cAny.scale; delete cAny.transform; delete cAny.setTransform;
+    setSnap(true);
     ctxP.restore.call(ctx);
   }
   perf.f.cap = performance.now() - t0; perf.cap += (perf.f.cap - perf.cap) * .05; perf.ents = entCount;
@@ -992,6 +1005,7 @@ export function threeCam(wx: number, wy: number) {
   // 2. 鏡頭不對齊像素格，直接用平滑的位置：透視鏡頭下，只有主角那個深度對得齊，其他深度一對齊反而每幀跳一下（走路卡卡）。
   //    改由貼圖的「像素抗鋸齒取樣」（PIX_AA）讓像素在小數位移時也不閃
   camT.copy(rawT);
+  ordX.value = Math.round(rawT.x);                                       // 整數格：鏡頭小數移動時前後順序不會變
 }
 
 /* ---------- 分幀貼圖預熱：只在空閒幀靜靜預熱主角各姿勢（每幀最多 1 張），避免翻滾／白閃時首次上傳微頓 ---------- */

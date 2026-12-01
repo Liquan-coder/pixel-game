@@ -5,7 +5,11 @@ import { placeJoyIdle } from '../ui/input';
 export const cv = $<HTMLCanvasElement>('cv'), ctx = cv.getContext('2d');
 export const lightC = document.createElement('canvas'), lctx = lightC.getContext('2d');
 export let LW = 320, LH = 180, SCALE = 2, F = 2, HK = 1 / 3;
-export const snapF = v => Math.round(v * F) / F;
+/* 對齊畫布像素。3D 模式抓角色（captureEnts）時關掉：3D 鏡頭是平滑移動的，角色吸到世界格子上反而會跟地面、鏡頭差 0~半格，
+   跑快（騎狼）時每幀差的不一樣，看起來在晃。小數位置交給 3D 貼圖的像素抗鋸齒取樣 */
+let snapOn = true;
+export const setSnap = (on: boolean) => { snapOn = on; };
+export const snapF = v => snapOn ? Math.round(v * F) / F : v;
 export const isTouch = ('ontouchstart' in window) || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
 if (isTouch) document.body.classList.add('touch');
 // 畫面大約要看得到多少「遊戲像素」高。數字越大 = 鏡頭越遠、角色和特效看起來越小

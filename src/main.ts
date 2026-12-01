@@ -68,7 +68,7 @@ function frame(ts) {
     if (!lastTs) lastTs = ts;
     ecoAcc += Math.min(50, ts - lastTs); lastTs = ts;
     if (ecoAcc < 15.2) return;
-    ecoAcc %= (1000 / 60);
+    ecoAcc = Math.max(0, ecoAcc - 1000 / 60);                            // 用減的：以前用 %=，120Hz 兩格加起來 16.6ms（差一點點 16.67）時餘數留 16.6，下一格又馬上畫 → 8ms、16ms 輪流，跑快時畫面一頓一頓
   } else lastTs = ts;
   const t = ts / 1000; const dt = Math.min(.05, Math.max(0, t - lastT)); lastT = t;
   readInput();
