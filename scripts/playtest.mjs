@@ -52,7 +52,7 @@ const pageScript = async () => {
   const shop = await imp('ui/shop');
   const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
-  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d') };
+  const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d'), gg: await imp('render/gpuGround') };
   const step = (n, opts = {}) => {
     for (let i = 0; i < n; i++) {
       if (opts.god && G.me) { G.me.hp = G.me.maxHp; G.me.st = G.me.maxSt; }
@@ -1602,6 +1602,28 @@ const pageScript = async () => {
       log.push(`  前方預建 ${pre} 塊、進畫面才建 ${late} 塊`);
       if (!(pre >= 3)) throw new Error(`跑步時沒有預建前方的地形（預建 ${pre}、臨時建 ${late}）`);
       if (late > pre) throw new Error(`大部分地形還是進了畫面才臨時建（預建 ${pre}、臨時建 ${late}）`);
+    } finally { G.me.x = x0; G.me.y = y0; three.on = false; t3.setThreeVisible(false); }
+  });
+
+  run('3D 顯示卡烤地面：一般地面的塊交給顯示卡烤，跟 CPU 烤的逐像素一模一樣（render/gpuGround.ts）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, ch = imp0.ch, M = await0.map, GG = imp0.gg;
+    const byReg = new Map();                                            // 每個地區挑第一塊能交給顯示卡的
+    for (let gy = 0; gy < Math.ceil(M.MH / 16); gy++) for (let gx = 0; gx < Math.ceil(M.MW / 16); gx++)
+      if (GG.gpuOK(gx, gy)) { const r = M.reg[Math.min(M.MH - 1, gy * 16 + 8) * M.MW + Math.min(M.MW - 1, gx * 16 + 8)]; if (!byReg.has(r)) byReg.set(r, [gx, gy]); }
+    if (byReg.size < 3) throw new Error(`能交給顯示卡烤的地區太少：${byReg.size} 個`);
+    for (const [r, [gx, gy]] of byReg) {
+      ch.groundBake([[gx, gy]], 1e9);
+      const c = GG.gpuCompare(gx, gy, ch.groundReady(gx, gy));
+      if (c.bad) throw new Error(`地區 ${r} 的塊 (${gx}, ${gy})：${c.bad} 個像素跟 CPU 烤的不一樣，第一個 ${JSON.stringify(c.first)}`);
+    }
+    log.push(`  比了 ${byReg.size} 個地區，每塊 589,824 個像素都一樣`);
+    const x0 = G.me.x, y0 = G.me.y, b0 = GG.gpuGround.baked;
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      const [gx, gy] = byReg.values().next().value; G.me.x = (gx * 16 + 8) * 16; G.me.y = (gy * 16 + 8) * 16;   // 站到一塊一般地面中間
+      for (let i = 0; i < 20; i++) render();
+      if (!(GG.gpuGround.baked > b0)) throw new Error('站在一般地面上，3D 地形沒有用顯示卡烤');
+      if (!(imp0.iso.perf.terr > 0)) throw new Error('顯示卡烤的地面沒有畫出來');
     } finally { G.me.x = x0; G.me.y = y0; three.on = false; t3.setThreeVisible(false); }
   });
 

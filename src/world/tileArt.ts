@@ -418,6 +418,7 @@ const DP = {
   stone: [UL(['#1a1820','#b0adbb','#8d8a99','#6b6878']), UL(['#0f1712','#8a9a8a','#6a7a6a','#4a5a4a']), UL(['#2a2014','#d8c8a8','#b0a080','#8a7a5a']), UL(['#100a0a','#6a5a5c','#4a3a3c','#2e2224']), UL(['#0e0b14','#6a6478','#4a4558','#34303f']),
     UL(['#2a3448','#e8f0fa','#b0bed0','#8494ac']), UL(['#0e120a','#5e6a52','#46503c','#2e3626']), UL(['#0e0b14','#6a6478','#4a4558','#34303f']), UL(['#2a3240','#e4ecf4','#b4c0cc','#8a96a6'])],
 };
+export { DECO as GDECO, DP as GDP };                                  // 顯示卡烤地面（render/gpuGround.ts）要照抄同一批小裝飾
 function decoBones(buf, CA, x, y) { stamp(buf, CA, DECO.bone, { w:hexU('#e8e0cc'), k:hexU('#8a8270') }, x, y); }
 function decoGround(buf, CA, r, tx, ty, ox, oy) {
   const R = mulberry32((ty * MW + tx) * 977 + 31), G = SCU[r].g, P = (rows, pal) => { const w = rows[0].length, h = rows.length; stamp(buf, CA, rows, pal, ox + 2 + Math.floor(R() * (44 - w)), oy + 2 + Math.floor(R() * (44 - h))); };

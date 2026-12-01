@@ -9,9 +9,10 @@
 type Light = (L: unknown[], x: number, y: number, r: number, kind: number) => void;
 export const DECO: {
   bake: null | ((g: CanvasRenderingContext2D, tx0: number, ty0: number) => void);
+  has: null | ((cx: number, cy: number) => boolean);                   // 這一塊 bake 會不會畫東西（不會 → 顯示卡可以直接烤這塊地面）
   draw: null | ((ctx: CanvasRenderingContext2D, vis: (x: number, y: number, m?: number) => boolean, L: unknown[], addLight: Light) => void);
   screen: null | ((ctx: CanvasRenderingContext2D, cx: number, cy: number) => void);
   sorted: null | ((vis: (x: number, y: number, m?: number) => boolean, list: { y: number; f: () => void }[], L: unknown[], addLight: Light) => void);
   update: null | ((dt: number) => void);
   interact: null | ((pl: any) => { btn: string; text?: string; run: () => void } | null);
-} = { bake: null, draw: null, screen: null, sorted: null, update: null, interact: null };
+} = { bake: null, has: null, draw: null, screen: null, sorted: null, update: null, interact: null };

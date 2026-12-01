@@ -15,6 +15,7 @@ import { BIGT, CLIFF, HOUSE, HOUSES, LAVA, MH, MW, ROAD, RWALL, TREE, TS, WATER,
 import { AR, TA } from '../world/gen';
 import { HOUSE_ROOFS, bakeObjectHD, houseArt, objectKey } from '../world/tileArt';
 import { CH, dirtyChunks, groundBake, groundReady, mapVer } from '../world/chunks';
+import { gpuBake, gpuOK } from './gpuGround';
 import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { iso, perf, three } from './isoState';
@@ -242,7 +243,9 @@ const terr = new Map<number, THREE.Mesh>();
 const terrH = new Float32Array(CH * CH), terrUsed = new Uint8Array(CH * CH);
 function terrainChunk(gx: number, gy: number) {
   const key = gy * 1000 + gx; let m = terr.get(key); if (m) return m;
-  const tex = groundReady(gx, gy); if (!tex) return null;               // 地面還沒烤好：先不畫（groundBake 會一點一點烤）
+  const tex = groundReady(gx, gy);
+  const gpu = !tex && gpuOK(gx, gy) ? gpuBake(renderer, gx, gy, Math.min(4, renderer.capabilities.getMaxAnisotropy())) : null;   // 一般地面：顯示卡當場烤（render/gpuGround.ts）
+  if (!tex && !gpu) return null;                                         // 地面還沒烤好：先不畫（groundBake 會一點一點烤）
   const P: number[] = [], N: number[] = [], UV: number[] = [], I: number[] = [], WI: number[] = [];   // WI = 懸崖的岩壁（貼岩壁圖）
   const regN = new Map<number, number>();                                // 這塊裡的懸崖大多是哪個地區（岩壁圖的顏色）
   const quad = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number, u0: number, v0: number, u1: number, v1: number) => {
@@ -318,7 +321,7 @@ function terrainChunk(gx: number, gy: number) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I.concat(WI));
-  const topMat = new THREE.MeshLambertMaterial({ map: px3d(new THREE.CanvasTexture(tex)) });
+  const topMat = new THREE.MeshLambertMaterial({ map: gpu ? gpu.texture : px3d(new THREE.CanvasTexture(tex)) });
   let mat: THREE.Material | THREE.Material[] = topMat;
   if (WI.length) {                                                       // 兩個材質：頂面 / 地面一個，岩壁一個
     let rBest = 0, nBest = -1; for (const [r, n] of regN) if (n > nBest) { nBest = n; rBest = r; }
@@ -328,7 +331,8 @@ function terrainChunk(gx: number, gy: number) {
   }
   m = new THREE.Mesh(g, mat);
   m.castShadow = false; m.receiveShadow = true; m.userData.raised = hasRaised; scene.add(m); terr.set(key, m);
-  const rg = hasRaised ? rockGeo(gx, gy, CH, hOf, tex) : null;           // 懸崖腳下和頂上的石頭（跟著這塊地形一起顯示 / 丟掉）
+  if (gpu) m.userData.rt = gpu;                                          // 丟掉這塊地形時整個 render target 一起丟
+  const rg = hasRaised && tex ? rockGeo(gx, gy, CH, hOf, tex) : null;           // 懸崖腳下和頂上的石頭（跟著這塊地形一起顯示 / 丟掉）
   if (rg) { const rm = new THREE.Mesh(rg, rockMat); rm.receiveShadow = true; m.add(rm); }   // 要不要投影由 drawThree 決定（只有腳邊 3×3 塊），改了才重畫陰影
   return m;
 }
@@ -1047,7 +1051,7 @@ const bakeWant: [number, number][] = [];
 const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
 function dropTerr(k: number, m: THREE.Mesh) {
   const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshLambertMaterial;   // [1] 是共用的岩壁材質，不丟
-  m.geometry.dispose(); mat.map?.dispose(); mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);
+  m.geometry.dispose(); mat.map?.dispose(); m.userData.rt?.dispose(); mat.dispose(); litOf.get(mat)?.dispose(); basicOf.get(mat)?.dispose(); scene.remove(m); terr.delete(k);
   for (const c of m.children) (c as THREE.Mesh).geometry?.dispose();    // 石頭（材質是共用的，不丟）
 }
 /** ?lab 切換「懸崖：方正 / 不規則」：所有 3D 地形丟掉重建 */
@@ -1129,8 +1133,9 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     const inVis = gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax;
     const key = gy * 1000 + gx;
     let m = terr.get(key);
-    if (!m) bakeWant.push(want[i]);                                      // 已經有 3D 地形的不用再烤
-    if (!m && !groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
+    const gpuOk = !m && gpuOK(gx, gy);                                   // 顯示卡能當場烤的塊：不用排隊等 CPU
+    if (!m && !gpuOk) bakeWant.push(want[i]);                            // 已經有 3D 地形的不用再烤
+    if (!m && !gpuOk && !groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
     if (!inVis) continue;
     const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
     if (!m) { if (newTerr >= maxNew) continue; const tb0 = performance.now(); m = terrainChunk(gx, gy); perf.f.tb += performance.now() - tb0; if (m) { newTerr++; terrStat.late++; } }
@@ -1145,12 +1150,12 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   if (running && newTerr === 0 && !nearMissing && !visMissing && terr.size < tMax()) {   // 塊數到上限就不預建（手機只留 16 塊：不然建了又被丟、丟了又建）
     for (let i = 0; i < want.length; i++) {
       const gx = want[i][0], gy = want[i][1];
-      if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || !groundReady(gx, gy)) continue;
+      if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || (!groundReady(gx, gy) && !gpuOK(gx, gy))) continue;
       const tb0 = performance.now(), m = terrainChunk(gx, gy);
       if (m) {
         m.visible = false; newTerr++; terrStat.pre++;
         const top = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshLambertMaterial;
-        if (top.map) renderer.initTexture(top.map);                    // 現在就上傳（＋產生 mipmap），不要拖到第一次畫它的那一幀
+        if (top.map && !(top.map as any).isRenderTargetTexture) renderer.initTexture(top.map);                    // 現在就上傳（＋產生 mipmap），不要拖到第一次畫它的那一幀
       }
       perf.f.tb += performance.now() - tb0;
       break;

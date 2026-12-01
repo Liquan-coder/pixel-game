@@ -387,4 +387,4 @@ function screen(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
     ctx.fillStyle = gr; ctx.fillRect(ex - r, ey - r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over'; }
 }
 
-export function installDeco() { DECO.bake = bake; DECO.draw = draw; DECO.screen = screen; }
+export function installDeco() { DECO.has = (cx, cy) => !PLAIN || !!BUCKET.get(cx + ',' + cy)?.length; DECO.bake = bake; DECO.draw = draw; DECO.screen = screen; }
