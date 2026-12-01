@@ -1455,7 +1455,7 @@ export function billShadowInfo() {
   return { meshes, casting, both, props, propTris, propCast, mode: stand.mode, keys };
 }
 /** 卡頓記錄器用：到現在為止編譯過幾個 shader、有幾張貼圖、幾個幾何（每幀相減就知道這一幀新建了什麼） */
-export function glInfo() { if (!ready) return null; const i = renderer.info; return { prog: i.programs ? i.programs.length : 0, tex: i.memory.textures, geo: i.memory.geometries }; }
+export function glInfo() { if (!ready) return null; const i = renderer.info; return { prog: i.programs ? i.programs.length : 0, tex: i.memory.textures, geo: i.memory.geometries, progs: i.programs as any[] }; }
 export function setThreeVisible(on: boolean) { if (!ready) { if (!on) return; init(); } renderer.domElement.style.display = on ? '' : 'none'; }
 /** playtest 用：目前 WebGL 已編譯的 Shader 程式數量（用來確認遊戲途中不再臨時編譯新 Shader） */
 export const programCount = () => renderer?.info.programs?.length ?? 0;

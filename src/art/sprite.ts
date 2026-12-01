@@ -1,4 +1,5 @@
 import { HK, ctx, snapF } from '../core/canvas';
+import { perf } from '../render/isoState';
 
 /* ================= SPRITES ================= */
 export const OL = '#0e0b14';
@@ -18,6 +19,7 @@ export type Sprite = { w: number; h: number; n: HTMLCanvasElement; f: HTMLCanvas
 export function makeSprite(rows, pal, s = 1): Sprite {
   const h = rows.length, w = Math.max(...rows.map(r => r.length)), W = w * s, H = h * s;
   const mk = (flip: boolean, solid?: string) => {
+    const t0 = performance.now();                                       // 卡頓記錄器：第一次畫這張圖花多久（perf.art）
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, sc = solid ? rgba(solid) : null;
     for (let y = 0; y < h; y++) { const row = rows[y];
@@ -25,6 +27,7 @@ export function makeSprite(rows, pal, s = 1): Sprite {
         const v = sc || rgba(col), px = (flip ? w - 1 - x : x) * s;
         for (let yy = y * s; yy < y * s + s; yy++) for (let xx = px; xx < px + s; xx++) { const o = (yy * W + xx) * 4; d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2]; d[o + 3] = v[3]; } } }
     g.putImageData(img, 0, 0);
+    perf.art += performance.now() - t0;
     return c;
   };
   const sp: any = { w: W, h: H };
