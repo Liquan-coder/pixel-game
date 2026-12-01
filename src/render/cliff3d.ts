@@ -184,7 +184,7 @@ export function rockGeo(gx: number, gy: number, CH: number, hOf: (i: number) => 
     } catch { return null; }
   };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), nm = new THREE.Vector3();
-  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
   const rock = (x: number, y: number, z: number, r: number, flat: number, seed: number) => {
     if (!col) col = [.5, .48, .44];
     const proto = PROTOS[Math.floor(hsh(seed, 3, 5) * PROTOS.length)];
@@ -193,8 +193,8 @@ export function rockGeo(gx: number, gy: number, CH: number, hOf: (i: number) => 
     const tone = .82 + hsh(seed, 7, 5) * .3;
     for (let i = 0; i < proto.length; i += 9) {
       va.fromArray(proto, i).applyMatrix4(m4); vb.fromArray(proto, i + 3).applyMatrix4(m4); vc.fromArray(proto, i + 6).applyMatrix4(m4);
-      nm.subVectors(vc, vb).cross(vb.clone().sub(va)).normalize();       // 三個點的順序 → 面朝外的法線
-      if (nm.dot(va.clone().sub(v)) < 0) nm.negate();
+      nm.subVectors(vc, vb).cross(t1.subVectors(vb, va)).normalize();       // 三個點的順序 → 面朝外的法線（複用向量，避免每個三角形 clone）
+      if (nm.dot(t2.subVectors(va, v)) < 0) nm.negate();
       const up = nm.y > .55 ? 1.12 : 1;                                   // 朝上的面亮一點（3~4 階明暗靠打光 + 這個）
       P.push(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z);
       for (let k = 0; k < 3; k++) { N.push(nm.x, nm.y, nm.z); Col.push(col[0] * tone * up, col[1] * tone * up, col[2] * tone * up); }

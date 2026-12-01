@@ -20,34 +20,70 @@ export const SPR: Record<string, any> = {
 /* ---- monster sculptor: shapes -> lit pixel art with 1px outline ---- */
 const LDIR = (() => { const l = [-.5, -.72, .55], m = Math.hypot(...l); return l.map(v => v / m); })();
 export function hash2(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+/* 共用 3 格法線陣列（sculpt 當場就讀走，不會存起來），避免每個像素都 new 一個小陣列 */
+const NRM = [0, 0, 0], POLY_N = [0, 0, 1];
+const withBB = (fn: any, x0: number, y0: number, x1: number, y1: number) => { fn.bb = [x0 - 1, y0 - 1, x1 + 1, y1 + 1]; return fn; };
 export const SH = {
-  ell: (cx, cy, rx, ry, clip?) => (x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy; return d > 1 ? null : [dx, dy, Math.sqrt(1 - d)]; },
-  cap: (x0, y0, x1, y1, r0, r1) => (x, y) => { const vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1; let t = ((x - x0) * vx + (y - y0) * vy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const qx = x0 + vx * t, qy = y0 + vy * t, r = r0 + (r1 - r0) * t, dx = (x - qx) / r, dy = (y - qy) / r, d = dx * dx + dy * dy; return d > 1 ? null : [dx, dy, Math.sqrt(1 - d)]; },
-  box: (cx, cy, rx, ry, p = 3, clip?) => (x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, s = Math.abs(dx) ** p + Math.abs(dy) ** p; if (s > 1) return null;
-    const nx = Math.sign(dx) * Math.abs(dx) ** (p * 1.6), ny = Math.sign(dy) * Math.abs(dy) ** (p * 1.6); return [nx, ny, Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny))]; },
-  spiky: (cx, cy, rx, ry, n, amp, rot = 0) => (x, y) => { const dx = (x - cx) / rx, dy = (y - cy) / ry, d = Math.hypot(dx, dy); const f = (((Math.atan2(dy, dx) + rot) / (2 * Math.PI)) * n % 1 + 1) % 1;
-    const r = 1 - amp + amp * (1 - Math.abs(f * 2 - 1)); if (d > r) return null; const q = d / r; return [dx / (d || 1) * q, dy / (d || 1) * q, Math.sqrt(Math.max(0, 1 - q * q))]; },
-  poly: (pts) => (x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c ? [0, 0, 1] : null; },
-  tri: (cx, y0, y1, hw, jag = 2) => (x, y) => { if (y < y0 || y > y1) return null; const u = (y - y0) / (y1 - y0), w = hw * u;
-  const yb = y1 - Math.abs(Math.sin(x * 1.1)) * jag; if (Math.abs(x - cx) > w || y > yb) return null; const nx = (x - cx) / (w || 1); return [nx * .85, -.35 + u * .4, .5]; },   // 三角（樹、尖刺）
+  ell: (cx, cy, rx, ry, clip?) => withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy; if (d > 1) return null; NRM[0] = dx; NRM[1] = dy; NRM[2] = Math.sqrt(1 - d); return NRM; }, cx - rx, cy - ry, cx + rx, cy + ry),
+  cap: (x0, y0, x1, y1, r0, r1) => { const vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1, rm = Math.max(r0, r1);
+    return withBB((x, y) => { let t = ((x - x0) * vx + (y - y0) * vy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = x0 + vx * t, qy = y0 + vy * t, r = r0 + (r1 - r0) * t, dx = (x - qx) / r, dy = (y - qy) / r, d = dx * dx + dy * dy; if (d > 1) return null; NRM[0] = dx; NRM[1] = dy; NRM[2] = Math.sqrt(1 - d); return NRM; }, Math.min(x0, x1) - rm, Math.min(y0, y1) - rm, Math.max(x0, x1) + rm, Math.max(y0, y1) + rm); },
+  box: (cx, cy, rx, ry, p = 3, clip?) => withBB((x, y) => { if (clip && !clip(x, y)) return null; const dx = (x - cx) / rx, dy = (y - cy) / ry, s = Math.abs(dx) ** p + Math.abs(dy) ** p; if (s > 1) return null;
+    const nx = Math.sign(dx) * Math.abs(dx) ** (p * 1.6), ny = Math.sign(dy) * Math.abs(dy) ** (p * 1.6); NRM[0] = nx; NRM[1] = ny; NRM[2] = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)); return NRM; }, cx - rx, cy - ry, cx + rx, cy + ry),
+  spiky: (cx, cy, rx, ry, n, amp, rot = 0) => { const m = 1 + Math.abs(amp);
+    return withBB((x, y) => { const dx = (x - cx) / rx, dy = (y - cy) / ry, d = Math.hypot(dx, dy); const f = (((Math.atan2(dy, dx) + rot) / (2 * Math.PI)) * n % 1 + 1) % 1;
+      const r = 1 - amp + amp * (1 - Math.abs(f * 2 - 1)); if (d > r) return null; const q = d / r; NRM[0] = dx / (d || 1) * q; NRM[1] = dy / (d || 1) * q; NRM[2] = Math.sqrt(Math.max(0, 1 - q * q)); return NRM; }, cx - rx * m, cy - ry * m, cx + rx * m, cy + ry * m); },
+  poly: (pts) => { const n = pts.length, xs = new Float64Array(n), ys = new Float64Array(n);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < n; i++) { const px = pts[i][0], py = pts[i][1]; xs[i] = px; ys[i] = py; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+    return withBB((x, y) => { if (x < x0 || x > x1 || y < y0 || y > y1) return null;
+      let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const yi = ys[i], yj = ys[j];
+        if ((yi > y) !== (yj > y) && x < (xs[j] - xs[i]) * (y - yi) / (yj - yi) + xs[i]) c = !c; } return c ? POLY_N : null; }, x0, y0, x1, y1); },
+  tri: (cx, y0, y1, hw, jag = 2) => withBB((x, y) => { if (y < y0 || y > y1) return null; const u = (y - y0) / (y1 - y0), w = hw * u;
+    const yb = y1 - Math.abs(Math.sin(x * 1.1)) * jag; if (Math.abs(x - cx) > w || y > yb) return null; NRM[0] = (x - cx) / (w || 1) * .85; NRM[1] = -.35 + u * .4; NRM[2] = .5; return NRM; }, cx - hw, y0, cx + hw, y1),   // 三角（樹、尖刺）
 };
+/* 顏色字串 → 單一 32 位元像素（跟畫布原生的位元組順序一致，什麼 CSS 寫法都吃；同顏色只解析一次） */
+const SC_U32 = new Map<string, number>();
+const IS_LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+let scG: CanvasRenderingContext2D | null = null;
+function colU32(col: string): number {
+  let v = SC_U32.get(col); if (v !== undefined) return v;
+  if (IS_LE && col.length === 7 && col.charCodeAt(0) === 35) {
+    const n = parseInt(col.slice(1), 16);
+    v = (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >>> 16)) >>> 0;
+  } else {
+    if (!scG) { const c = document.createElement('canvas'); c.width = c.height = 1; scG = c.getContext('2d', { willReadFrequently: true }); }
+    scG.clearRect(0, 0, 1, 1); scG.fillStyle = col; scG.fillRect(0, 0, 1, 1);
+    v = new Uint32Array(scG.getImageData(0, 0, 1, 1).data.buffer)[0];
+  }
+  SC_U32.set(col, v); return v;
+}
 // parts: {sh, ramp (dark->light), tex, bias, rim, grp}; post(api) paints details
 // pad：在上、左、右多留空間（攻擊時舉起來的手會超出原本的圖）。左右一樣寬 → 圖的中心不變；只加上面 → 腳底位置不變
 export function sculpt(w0, h0, parts, post?, pad: { l?: number, r?: number, t?: number } = {}) {
   const PL = pad.l || 0, PT = pad.t || 0, w = w0 + PL + (pad.r || 0), h = h0 + PT;
   const N = w * h, pid = new Int16Array(N).fill(-1), kk = new Float32Array(N), col = new Array(N).fill(null);
-  parts.forEach((p, i) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = p.sh(x - PL + .5, y - PT + .5); if (!n) continue;          // 形狀都用「原本的座標」算
-    let I = n[0] * LDIR[0] + n[1] * LDIR[1] + n[2] * LDIR[2] + (p.bias || 0);
-    if (p.tex) I += (hash2(x - PL + i * 7, y - PT) - .5) * p.tex;      // 紋理也用原本的座標，換動作時石頭紋路不會跳
-    pid[y * w + x] = i; kk[y * w + x] = (I + .1) / 1.05 * (p.ramp.length - 1); } });
+  parts.forEach((p, i) => {
+    const bb = p.sh.bb;
+    const x0 = bb ? Math.max(0, Math.floor(bb[0] + PL)) : 0, x1 = bb ? Math.min(w - 1, Math.ceil(bb[2] + PL)) : w - 1;
+    const y0 = bb ? Math.max(0, Math.floor(bb[1] + PT)) : 0, y1 = bb ? Math.min(h - 1, Math.ceil(bb[3] + PT)) : h - 1;
+    const scale = (p.ramp.length - 1) / 1.05, bias = p.bias || 0, tex = p.tex;
+    for (let y = y0; y <= y1; y++) { const row = y * w, sy = y - PT + .5;
+      for (let x = x0; x <= x1; x++) {
+        const n = p.sh(x - PL + .5, sy); if (!n) continue;                // 形狀都用「原本的座標」算
+        let I = n[0] * LDIR[0] + n[1] * LDIR[1] + n[2] * LDIR[2] + bias;
+        if (tex) I += (hash2(x - PL + i * 7, y - PT) - .5) * tex;         // 紋理也用原本的座標，換動作時石頭紋路不會跳
+        pid[row + x] = i; kk[row + x] = (I + .1) * scale; } } });
   const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? -1 : pid[y * w + x];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = pid[i]; if (a < 0) continue; const p = parts[a]; let k = kk[i];
     if (p.rim !== false) { if (at(x - 1, y) !== a && at(x, y - 1) !== a) k += 1; else if (at(x + 1, y) !== a && at(x, y + 1) !== a) k -= .6; }
-    let line = false; const g = p.grp ?? a;
-    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const b = at(x + dx, y + dy); if (b >= 0 && b < a && (parts[b].grp ?? b) !== g && !p.noline) line = true; }
+    let line = false;
+    if (!p.noline) {
+      const g = p.grp ?? a;
+      const b1 = x + 1 < w ? pid[i + 1] : -1, b2 = x > 0 ? pid[i - 1] : -1, b3 = y + 1 < h ? pid[i + w] : -1, b4 = y > 0 ? pid[i - w] : -1;
+      if ((b1 >= 0 && b1 < a && (parts[b1].grp ?? b1) !== g) || (b2 >= 0 && b2 < a && (parts[b2].grp ?? b2) !== g)
+        || (b3 >= 0 && b3 < a && (parts[b3].grp ?? b3) !== g) || (b4 >= 0 && b4 < a && (parts[b4].grp ?? b4) !== g)) line = true;
+    }
     k = Math.max(0, Math.min(p.ramp.length - 1, Math.round(k)));
     col[i] = line ? (p.line || p.ramp[0]) : p.ramp[k]; }
   const api = { w: w0, h: h0, set: (x, y, c) => { x = Math.round(x + PL); y = Math.round(y + PT); if (x >= 0 && y >= 0 && x < w && y < h) col[y * w + x] = c; },
@@ -58,10 +94,13 @@ export function sculpt(w0, h0, parts, post?, pad: { l?: number, r?: number, t?: 
   if (post) post(api);
   // outline (4-neighbour)
   const out = col.slice();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (col[y * w + x]) continue;
-    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && col[Y * w + X]) { out[y * w + x] = OL; break; } } }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (col[i]) continue;
+    if ((x + 1 < w && col[i + 1]) || (x > 0 && col[i - 1]) || (y + 1 < h && col[i + w]) || (y > 0 && col[i - w])) out[i] = OL; }
+  // 整張算好像素再一次貼上（putImageData），不再逐格呼叫數萬次 fillRect（以前建一棟房子在電腦上就要 70~115ms、手機上幾百 ms）
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  for (let i = 0; i < N; i++) if (out[i]) { g.fillStyle = out[i]; g.fillRect(i % w, (i / w) | 0, 1, 1); }
+  const img = g.createImageData(w, h), buf = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < N; i++) { const s = out[i]; if (s) buf[i] = colU32(s); }
+  g.putImageData(img, 0, 0);
   return c;
 }
 

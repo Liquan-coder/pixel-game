@@ -35,7 +35,7 @@ import { drawSandstorm } from './sand';
 import { drawLost, drawLostBeam } from './lostMark';
 import { gZ } from '../world/elev';
 import { perf, three } from './isoState';
-import { add3DRect, captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
+import { add3DRect, add3DStar, captureEnts, drawThree, ov, ovX, ovY, scrAng3, threeCam } from './three3d';
 import { ground } from './groundAt';
 /** 特效的錨點（量斜度用）：有 x, y 用它；跟著角色的（f.o）用角色；閃電用起點；都沒有就用主角 */
 const fxX = (f: any) => f.x ?? f.o?.x ?? f.pts?.[0]?.[0] ?? G.me.x, fxY = (f: any) => f.y ?? f.o?.y ?? f.pts?.[0]?.[1] ?? G.me.y;
@@ -269,9 +269,8 @@ function renderInner() {
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.fillRect(-len / 2, -w / 2, len, w); ctx.restore(); }
   });
   ctx.globalAlpha = 1;
-  let part2d = false;
   if (T3) {
-    // 3D 模式：水波閃光、浮塵與方塊粒子直接合批進 3D，平常走路探索時 2D 疊圖完全零繪製、零 clearRect、零 Safari 雙畫布合成
+    // 3D 模式：水波閃光、浮塵、方塊粒子與星光粒子直接合批進 3D，騎狼衝刺與平常走路時 2D 疊圖完全零繪製、零 clearRect、零 Safari 雙畫布合成
     for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
       const t = map[y * MW + x];
       if (t === WATER) { const ph = (x * 7 + y * 13) % 20, k = Math.floor(G.time * 3 + ph) % 20; if (k < 3) { const q = HK, bx = x * TS + (ph % 11) + k, by = y * TS + 5 + (ph % 7); add3DRect(bx, by, 7 * q, q, '#b8dcff', .85, -2, .25); add3DRect(bx + 2 * q, by, 2 * q, q, '#ffffff', .9, -2, .28); } }
@@ -279,7 +278,7 @@ function renderInner() {
     }
     for (const p of G.parts) {
       const a = Math.min(1, p.life / p.max * 1.5);
-      if (p.star) { part2d = true; ctx.globalAlpha = a; ctx.fillStyle = p.col; drawStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col); }
+      if (p.star) add3DStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col, a);
       else { const z = (p.s || 1) * 2 * HK; add3DRect(p.x, p.y, z, z, p.col, a, 2, 1.3); }
     }
     for (const m of G.motes) {
@@ -304,7 +303,7 @@ function renderInner() {
   const RG = regionLook(regAt(G.me.x, G.me.y));                       // 主線 Boss 倒下的地區，天色亮一點（game/quest.ts）
   light.amb += (RG.amb - light.amb) * .03; for (let k = 0; k < 3; k++) light.t[k] += (RG.tint[k] - light.t[k]) * .03;
   if (T3) {                                                             // three.js：補齊全畫面回饋（目盲、黑暗迷宮、魂晶光柱、傷害數字、回血綠邊、受擊紅邊、死亡變暗、碎光）
-    if (G.projs.length || fx2d || part2d || G.nums.length || G.lost || G.me.healGlow > 0 || G.me.hurt > 0 || G.me.dead || (G.me.sx && G.me.sx.blind > 0)) t3OvDirty = true;
+    if (G.projs.length || fx2d || G.nums.length || G.lost || G.me.healGlow > 0 || G.me.hurt > 0 || G.me.dead || (G.me.sx && G.me.sx.blind > 0)) t3OvDirty = true;
     const tmcx = G.me.x - ovX(G.me.x, G.me.y), tmcy = G.me.y - ovY(G.me.x, G.me.y);
     drawBlind(tmcx, tmcy, LW, LH);
     { const dr = G.started && !G.me.dead ? puzzleDark(G.me) : 0; if (dr) { t3OvDirty = true; const x = ovX(G.me.x, G.me.y), y = ovY(G.me.x, G.me.y) - 10, g = ctx.createRadialGradient(x, y, dr * .5, x, y, dr * 2.2);

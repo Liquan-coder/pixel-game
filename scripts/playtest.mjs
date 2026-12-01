@@ -40,6 +40,7 @@ const pageScript = async () => {
   const BOSS = await imp('game/boss');
   const { update } = await imp('game/worldUpdate'), imp0wu = await imp('game/worldUpdate');
   const { render } = await imp('render/render');
+  const { SH, sculpt } = await imp('art/monsters');
   const { renderMini, renderBigMap } = await imp('render/map');
   const { updateHUD, setMenu } = await imp('ui/hud');
   const { ARENA, CAMPS, TS } = await imp('world/map');
@@ -1635,6 +1636,37 @@ const pageScript = async () => {
       if (!(GG.gpuGround.baked > b0)) throw new Error('站在一般地面上，3D 地形沒有用顯示卡烤');
       if (!(imp0.iso.perf.terr > 0)) throw new Error('顯示卡烤的地面沒有畫出來');
     } finally { G.me.x = x0; G.me.y = y0; three.on = false; t3.setThreeVisible(false); }
+  });
+
+  run('3D 衝刺不卡頓：sculpt 整張貼圖像素正確且不卡、星光粒子直接合批進 3D 不畫到 2D 疊圖', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, C = imp0.cvs;
+    // 1. sculpt 換成 putImageData 後：填色、外框（OL）、透明背景的像素都要對，且大張房子（240×192）不卡
+    const sc = sculpt(12, 12, [{ sh: SH.ell(6, 6, 3, 3), ramp: ['#224466', '#4488cc'] }]);
+    const d = sc.getContext('2d').getImageData(0, 0, 12, 12).data;
+    const pxAt = (x, y) => { const o = (y * 12 + x) * 4; return [d[o], d[o + 1], d[o + 2], d[o + 3]]; };
+    if (pxAt(0, 0)[3] !== 0) throw new Error(`sculpt 透明背景不是透明：${pxAt(0, 0)}`);
+    if (pxAt(6, 6)[3] !== 255) throw new Error(`sculpt 中間沒有填色：${pxAt(6, 6)}`);
+    let hasOL = false;
+    for (let i = 0; i < d.length; i += 4) if (d[i] === 14 && d[i + 1] === 11 && d[i + 2] === 20 && d[i + 3] === 255) { hasOL = true; break; }
+    if (!hasOL) throw new Error('sculpt 畫出來的圖沒有近黑外框（OL）');
+    const ht0 = performance.now();
+    const house = imp0.ta.houseArt({ w: 5, h: 4, roof: 2, snow: true, smith: true });
+    const hms = performance.now() - ht0;
+    if (!(house.width === 240 && house.height === 192)) throw new Error(`房子尺寸不對：${house.width}×${house.height}`);
+    // 2. 3D 模式下放一群星光粒子（跟星狼奔跑一樣）：直接合批進 3D，2D 疊圖畫布不會多畫半顆像素
+    const savedParts = G.parts.slice();
+    const countOv = () => { const im = C.ctx.getImageData(0, 0, C.cv.width, C.cv.height).data; let n = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 0) n++; return n; };
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      G.parts.length = 0; render(); const basePx = countOv();
+      for (let i = 0; i < 30; i++) G.parts.push({ x: G.me.x + (i % 6) * 4 - 10, y: G.me.y - 8 + Math.floor(i / 6) * 4, vx: 0, vy: 0, life: .5, max: .5, col: '#c8a8ff', star: 2.5 });
+      render(); const starPx = countOv();
+      if (starPx > basePx) throw new Error(`3D 星光粒子還是畫到了 2D 疊圖畫布（原本 ${basePx} px → 變 ${starPx} px）`);
+      log.push(`  sculpt 像素／外框正確，5×4 房子 ${hms.toFixed(1)}ms；3D 星光粒子 2D 疊圖 ${basePx} → ${starPx} px`);
+    } finally {
+      G.parts = savedParts;
+      three.on = false; t3.setThreeVisible(false);
+    }
   });
 
   run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來', () => {

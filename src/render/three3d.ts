@@ -161,10 +161,35 @@ function init() {
   scene.add(sun); scene.add(sun.target);
   const maxPts = isTouch ? 3 : 6;                                        // 手機點光源減至 3 盞，像素著色器光照迴圈直接少一半
   for (let i = 0; i < maxPts; i++) { const p = new THREE.PointLight(0xffa050, 0, 8, 1.4); scene.add(p); pts.push(p); }   // 固定燈數（電腦 6 / 手機 3），shader 不用重編
-  // 預先編譯一般與發光（AdditiveBlending）實體材質的 shader，避免第一次放發光技能或受擊白閃時臨時編譯造成單幀卡頓
-  const wm1 = new THREE.Mesh(quadGeo, entMat(WHITE, false)), wm2 = new THREE.Mesh(quadGeo, entMat(WHITE, true));
-  wm1.position.set(0, -999, 0); wm2.position.set(0, -999, 0);
-  scene.add(wm1, wm2); renderer.compile(scene, cam); scene.remove(wm1, wm2);
+  // 預先編譯常用 3D 材質的主通道與陰影著色器（實體、發光、地形／房子、半透明遮擋、石塊、立牌與 3D 小物件），
+  // 避免衝刺第一次路過城鎮、懸崖或樹林時現場編譯 Shader 造成單幀 25~200ms 卡頓
+  const wTex = new THREE.MeshLambertMaterial({ map: WHITE });
+  const wFade = new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, opacity: .36, depthWrite: false });
+  const wBill = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, alphaTest: .5, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);
+  const wBillFade = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, transparent: true, opacity: .36, alphaTest: .05, depthWrite: false, premultipliedAlpha: true, shadowSide: THREE.DoubleSide }), OBJ_BIAS, true, true);
+  const wProp = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, premultipliedAlpha: true }), ENT_BIAS);
+  const wPropCut = depthBias(new THREE.MeshLambertMaterial({ map: WHITE, alphaTest: .5, premultipliedAlpha: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), ENT_BIAS);
+  const warmObjs: THREE.Mesh[] = [
+    new THREE.Mesh(quadGeo, entMat(WHITE, false)),
+    new THREE.Mesh(quadGeo, entMat(WHITE, true)),
+    new THREE.Mesh(quadGeo, wTex),
+    new THREE.Mesh(quadGeo, chimneyMat),
+    new THREE.Mesh(quadGeo, rockMat),
+    new THREE.Mesh(quadGeo, winGlowMat),
+    new THREE.Mesh(quadGeo, wFade),
+    new THREE.Mesh(standGeo, wBillFade),
+  ];
+  const wInstBill = new THREE.InstancedMesh(standGeo, wBill, 1);
+  const wInstProp = new THREE.InstancedMesh(quadGeo, wProp, 1);
+  const wInstPropCut = new THREE.InstancedMesh(quadGeo, wPropCut, 1);
+  for (const im of [wInstBill, wInstProp, wInstPropCut]) { im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -999, 0)); warmObjs.push(im); }
+  for (const m of warmObjs) { m.position.set(0, -999, 0); m.frustumCulled = false; m.castShadow = m.material !== winGlowMat && m.material !== rockMat && m.material !== wFade; m.receiveShadow = true; scene.add(m); }
+  renderer.compile(scene, cam); renderer.compile(upScene, upCam);
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);   // 連同陰影通道的深度著色器一起在開局編好
+  for (const m of warmObjs) scene.remove(m);
+  for (const im of [wInstBill, wInstProp, wInstPropCut]) im.dispose();
+  for (const mt of [wTex, wFade, wBill, wBillFade, wProp, wPropCut]) mt.dispose();
+  renderer.shadowMap.needsUpdate = true;
   ready = true;
   if (location.search.includes('lab')) (window as any).__t3 = { scene, renderer, sun, inst, cam };   // ?lab 除錯用
 }
@@ -894,6 +919,28 @@ export function add3DRect(wx: number, wy: number, w: number, h: number, col: str
   const a = c[3] * alpha, r = c[0] * a, g = c[1] * a, b = c[2] * a;
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
   B.n++;
+}
+/** 3D 畫面裡的四芒星粒子（星狼星屑、技能星光）：跟 fx.ts 的 drawStar 同形狀，直接合批進 3D，騎狼衝刺不再每幀喚醒 2D 疊圖畫布 */
+export function add3DStar(wx: number, wy: number, s: number, col: string, alpha = 1, yOff = 2, cbOff = 1.3) {
+  const a = Math.round(s); if (a < 0 || !ready || alpha <= .01) return;
+  const c = cssColor(col); if (!c) return;
+  const B = getBatch(WHITE, false), q = U / AR, cb = cbOff - 1.25;
+  const ox = wx * U + CB.x * cb, oy = yOff * U + CB.y * cb, oz = wy * U + CB.z * cb;
+  const push = (dx: number, dy: number, w: number, h: number, cr: number, cg: number, cb2: number, ca: number, z = 0) => {
+    const fx = ox + CR.x * dx + SU.x * dy + CB.x * z, fy = oy + CR.y * dx + SU.y * dy + CB.y * z, fz = oz + CR.z * dx + SU.z * dy + CB.z * z;
+    const rx = CR.x * w, ry = CR.y * w, rz = CR.z * w, ux = -SU.x * h, uy = -SU.y * h, uz = -SU.z * h;
+    B.pos.push(fx, fy, fz, fx + rx, fy + ry, fz + rz, fx + rx + ux, fy + ry + uy, fz + rz + uz, fx + ux, fy + uy, fz + uz);
+    B.uv.push(0, 1, 1, 1, 1, 0, 0, 0);
+    B.col.push(cr, cg, cb2, ca, cr, cg, cb2, ca, cr, cg, cb2, ca, cr, cg, cb2, ca);
+    B.n++;
+  };
+  const al = c[3] * alpha, r = c[0] * al, g = c[1] * al, b = c[2] * al, L = (2 * a + 1) * q;
+  push(-a * q, 0, L, q, r, g, b, al);
+  if (a >= 1) {
+    push(0, a * q, q, L, r, g, b, al);
+    if (a >= 3) push(-q, q, 3 * q, 3 * q, r, g, b, al);
+    push(0, 0, q, q, alpha, alpha, alpha, alpha, .003);                // 白色中心（稍微往前一點蓋在十字上）
+  }
 }
 /* 每個 pool 格子複用同一組頂點緩衝（不夠大才 2 倍擴充），法線固定面向鏡頭，不用每幀 new BufferAttribute 或重算法線 */
 type EntSlot = { m: THREE.Mesh; cap: number; pos: THREE.BufferAttribute; uv: THREE.BufferAttribute; col: THREE.BufferAttribute };
