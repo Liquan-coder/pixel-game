@@ -1040,6 +1040,8 @@ let prevMeX = 0, prevMeY = 0, velX = 0, velY = 0, hasPrevMe = false;
 const shX = new THREE.Vector3(), shY = new THREE.Vector3(), shZ = new THREE.Vector3(), shC = new THREE.Vector3();
 let shTex = 48 / 1024;                                                  // 一格陰影像素在地上多寬（格）
 let lastSunX = 1e9, lastSunZ = 1e9, lastSunOx = 1e9, lastSunOy = 1e9, lastSunOz = 1e9;
+export const terrStat = { pre: 0, late: 0 };                          // playtest 用：前方預先建好的地形塊 / 進了畫面才臨時建的塊
+let shadowLater = false, shadowLaterN = 0;                              // 影子該重畫，但被延到下一幀（見 drawThree 後段）
 const bakeWant: [number, number][] = [];
 /* 3D 地形最多留幾塊（每塊一張 768×768 貼圖＋mipmap ≈ 3MB 顯示卡記憶體，貼圖還抓著原本的畫布）：手機畫面只要 4~9 塊 */
 const tMax = () => isTouch ? 16 : 40, tKeep = () => isTouch ? 12 : 24;   // 用函式：載入順序上 isTouch 可能還沒準備好
@@ -1129,17 +1131,33 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     if (!m && !groundReady(gx, gy)) { if (ax <= 1 && ay <= 1) nearMissing = true; else if (inVis) visMissing = true; continue; }
     if (!inVis) continue;
     const maxNew = nearMissing ? 2 : 1;                                  // 腳下還有缺塊時加速上架，平常每幀最多上傳 1 塊
-    if (!m) { if (newTerr >= maxNew) continue; m = terrainChunk(gx, gy); if (m) newTerr++; }
+    if (!m) { if (newTerr >= maxNew) continue; const tb0 = performance.now(); m = terrainChunk(gx, gy); perf.f.tb += performance.now() - tb0; if (m) { newTerr++; terrStat.late++; } }
     if (m) {
       m.visible = true; visTerr++;
       const cs = !!m.userData.raised;                                    // 畫面上有懸崖 / 牆的塊才投影（純平地免進陰影通道）。以前只算腳邊 3×3 塊，畫面角落的懸崖影子會在跨塊時突然出現、消失
       if (m.castShadow !== cs) { m.castShadow = cs; shadowDirty = true; }   // 投影的塊變了才重畫陰影（新上架的平地不用）
     }
   }
-  // 動態分配烤圖預算：只烤看得到的區塊時給較高預算，外圈預備壓在 0.8ms 內避免拖慢平均幀時
-  const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : .8);
+  /* 跑步時：前方「還沒進畫面」的塊，趁沒事的幀先建好網格、貼圖先送進顯示卡（一幀最多 1 塊）。
+     以前要等它進畫面那一幀才建、才上傳，又剛好碰上重畫影子 → 衝刺時每跨一塊就卡一下 */
+  if (spd > 35 && newTerr === 0 && !nearMissing && !visMissing && terr.size < tMax()) {   // 塊數到上限就不預建（手機只留 16 塊：不然建了又被丟、丟了又建）
+    for (let i = 0; i < want.length; i++) {
+      const gx = want[i][0], gy = want[i][1];
+      if ((gx >= gxMin && gx <= gxMax && gy >= gyMin && gy <= gyMax) || terr.has(gy * 1000 + gx) || !groundReady(gx, gy)) continue;
+      const tb0 = performance.now(), m = terrainChunk(gx, gy);
+      if (m) {
+        m.visible = false; newTerr++; terrStat.pre++;
+        const top = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshLambertMaterial;
+        if (top.map) renderer.initTexture(top.map);                    // 現在就上傳（＋產生 mipmap），不要拖到第一次畫它的那一幀
+      }
+      perf.f.tb += performance.now() - tb0;
+      break;
+    }
+  }
+  // 動態分配烤圖預算：只烤看得到的區塊時給較高預算；都烤好了就慢慢烤前方外圈（跑步時多給一點，免得跑贏它、又變成腳邊缺塊要用 3ms 硬趕）
+  const bakeBudget = nearMissing ? (newTerr > 0 ? 1.2 : 3.0) : visMissing ? (newTerr > 0 ? .6 : 2.0) : (newTerr > 0 ? 0 : spd > 35 ? 1.2 : .8);
   perf.terr = visTerr;                                                   // 畫面上有幾塊 3D 地形（playtest 檢查地面有沒有畫出來）
-  groundBake(bakeWant, bakeBudget);
+  const bk0 = performance.now(); groundBake(bakeWant, bakeBudget); perf.f.bake = performance.now() - bk0;
   if (terr.size > tMax()) for (const [k, m] of terr) { if (m.visible) continue; dropTerr(k, m); if (terr.size <= tKeep()) break; }
   const ptx = Math.floor(me.x / TS), pty = Math.floor(me.y / TS), mxT = me.x / TS, myT = me.y / TS;
   if (stand.mode !== lastStand) { lastStand = stand.mode; setSU(); lastObjVer = -1; renderer.shadowMap.needsUpdate = true; }   // ?lab 切換立牌的擺法：物件重排、影子重畫
@@ -1184,9 +1202,14 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       if (lm.spin && !G.paused) lm.spin.rotation.z -= d * .65;
     } else if (e) e.g.visible = false;
   }
-  if (shadowDirty) {
-    lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
-    renderer.shadowMap.needsUpdate = true;
+  // 這一幀已經上架了新地形 / 房子 / 地標（很吃時間）：影子延到下一幀再畫，兩件重活不要疊在同一幀（最多延 3 幀）
+  if (shadowDirty || shadowLater) {
+    if ((newTerr > 0 || builtHouse || newLm > 0) && shadowLaterN < 3) { shadowLater = true; shadowLaterN++; }
+    else {
+      shadowLater = false; shadowLaterN = 0; perf.f.sh = 1;
+      lastSunX = stx; lastSunZ = stz; lastSunOx = curL.sx; lastSunOy = curL.sy; lastSunOz = curL.sz;
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
   // 偵測擋到主角的樹／大樹（在主角南邊 = 比較靠近鏡頭，而且圖蓋到主角的身體），抽出來做半透明顯示，不破壞森林合批
   occSet.clear();

@@ -1590,6 +1590,21 @@ const pageScript = async () => {
     } finally { three.on = false; t3.setThreeVisible(false); }
   });
 
+  run('3D 衝刺預建地形：跑步時前方的地形塊先建好、貼圖先上傳，進畫面那一幀不用臨時建（衝刺時景物才不會掉幀）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, MWp = await0.map.MW * 16;
+    const x0 = G.me.x, y0 = G.me.y;
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      G.me.x = Math.min(G.me.x, MWp - 2400); for (let i = 0; i < 60; i++) render();   // 先站著，讓腳邊的地形都上架
+      t3.terrStat.pre = t3.terrStat.late = 0;
+      for (let i = 0; i < 260; i++) { G.me.x += 5; render(); }          // 往東跑約 80 格（5 塊多）
+      const { pre, late } = t3.terrStat;
+      log.push(`  前方預建 ${pre} 塊、進畫面才建 ${late} 塊`);
+      if (!(pre >= 3)) throw new Error(`跑步時沒有預建前方的地形（預建 ${pre}、臨時建 ${late}）`);
+      if (late > pre) throw new Error(`大部分地形還是進了畫面才臨時建（預建 ${pre}、臨時建 ${late}）`);
+    } finally { G.me.x = x0; G.me.y = y0; three.on = false; t3.setThreeVisible(false); }
+  });
+
   run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來（?lab 自動測 90 秒用的）', () => {
     const t3 = imp0.t3, { three } = imp0.iso, fx3 = t3.fx3;
     try {

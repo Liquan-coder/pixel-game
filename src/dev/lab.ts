@@ -150,7 +150,7 @@ function panel() {
     const cnt = () => { n++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
     let wn = 0;
     setInterval(() => { const now = performance.now(), fps = n * 1000 / (now - t); n = 0; t = now; const ms = perf.render;
-      pe.textContent = Math.round(fps) + ' 幀 · 畫面 ' + ms.toFixed(1) + 'ms' + (perf.calls ? ' · 繪圖 ' + perf.calls + ' 次 · 擷取 ' + perf.cap.toFixed(1) + ' / 新圖 ' + perf.up.toFixed(2) + 'MB / 3D ' + perf.gl.toFixed(1) + 'ms（' + perf.ents + ' 個）' : ''); const w = perf.worst; if (perf.calls) pe.textContent += ' ｜ 最卡 ' + w.ms.toFixed(0) + 'ms（擷取 ' + w.cap.toFixed(0) + ' / 新圖 ' + w.up.toFixed(1) + 'MB / 3D ' + w.gl.toFixed(0) + '，' + w.ents + ' 個、光 ' + w.lights + '）'; if (++wn % 4 === 0) perf.worst = { ms: 0, cap: 0, up: 0, gl: 0, ents: 0, lights: 0 };
+      pe.textContent = Math.round(fps) + ' 幀 · 畫面 ' + ms.toFixed(1) + 'ms' + (perf.calls ? ' · 繪圖 ' + perf.calls + ' 次 · 擷取 ' + perf.cap.toFixed(1) + ' / 新圖 ' + perf.up.toFixed(2) + 'MB / 3D ' + perf.gl.toFixed(1) + 'ms（' + perf.ents + ' 個）' : ''); const w = perf.worst; if (perf.calls) pe.textContent += ' ｜ 最卡 ' + w.ms.toFixed(0) + 'ms（擷取 ' + w.cap.toFixed(0) + ' / 新圖 ' + w.up.toFixed(1) + 'MB / 3D ' + w.gl.toFixed(0) + ' / 烤地面 ' + w.bake.toFixed(0) + ' / 新地形 ' + w.tb.toFixed(0) + (w.sh ? ' / 重畫影子' : '') + '，' + w.ents + ' 個、光 ' + w.lights + '）'; if (++wn % 4 === 0) perf.worst = { ms: 0, cap: 0, up: 0, gl: 0, ents: 0, lights: 0, bake: 0, tb: 0, sh: 0 };
       pe.style.color = ms > 12 ? '#ff8a8a' : ms > 8 ? '#ffd27a' : '#9affb0'; }, 500); }
   const stop = (ev: Event) => ev.stopPropagation();                    // 點按鈕不要變成搖桿 / 攻擊
   for (const t of ['pointerdown', 'touchstart', 'mousedown']) bar.addEventListener(t, stop);

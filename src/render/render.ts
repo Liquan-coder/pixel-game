@@ -63,8 +63,8 @@ function drawVig(k: 'hurt' | 'heal', alpha: number, add = false) {
 }
 let t3OvDirty = true;                                                // 3D 模式 2D 疊圖畫布上一幀是否畫過東西（完全乾淨時跳過 clearRect，減少 Safari 雙畫布重合成）
 export function render() {
-  const t0 = performance.now(); perf.f.cap = perf.f.up = perf.f.gl = 0; renderInner(); const ms = performance.now() - t0; perf.render += (ms - perf.render) * .05;   // 平均畫一幀多久（?lab 顯示）
-  if (ms > perf.worst.ms) perf.worst = { ms, cap: perf.f.cap, up: perf.f.up, gl: perf.f.gl, ents: perf.ents, lights: perf.lights };   // 最卡的一幀（?lab 每 2 秒歸零）
+  const t0 = performance.now(); perf.f.cap = perf.f.up = perf.f.gl = perf.f.bake = perf.f.tb = perf.f.sh = 0; renderInner(); const ms = performance.now() - t0; perf.render += (ms - perf.render) * .05;   // 平均畫一幀多久（?lab 顯示）
+  if (ms > perf.worst.ms) perf.worst = { ms, cap: perf.f.cap, up: perf.f.up, gl: perf.f.gl, ents: perf.ents, lights: perf.lights, bake: perf.f.bake, tb: perf.f.tb, sh: perf.f.sh };   // 最卡的一幀（?lab 每 2 秒歸零）
 }
 function renderInner() {
   G.frameNo++;
