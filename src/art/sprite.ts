@@ -2,17 +2,38 @@ import { HK, ctx, snapF } from '../core/canvas';
 
 /* ================= SPRITES ================= */
 export const OL = '#0e0b14';
-export function makeSprite(rows, pal, s = 1) {
-  const h = rows.length, w = Math.max(...rows.map(r => r.length));
-  const mk = (flip, solid?) => {
-    const c = document.createElement('canvas'); c.width = w * s; c.height = h * s;
-    const g = c.getContext('2d');
+/* 調色盤的顏色字串 → [r, g, b, a]（用 1×1 畫布讓瀏覽器自己解析，什麼 CSS 顏色寫法都吃）。同一個顏色只解析一次 */
+const RGBA = new Map<string, Uint8ClampedArray>();
+let rgbaG: CanvasRenderingContext2D | null = null;
+function rgba(col: string) {
+  let v = RGBA.get(col); if (v) return v;
+  if (!rgbaG) { const c = document.createElement('canvas'); c.width = c.height = 1; rgbaG = c.getContext('2d', { willReadFrequently: true }); }
+  rgbaG.clearRect(0, 0, 1, 1); rgbaG.fillStyle = col; rgbaG.fillRect(0, 0, 1, 1);
+  v = rgbaG.getImageData(0, 0, 1, 1).data; RGBA.set(col, v); return v;
+}
+export type Sprite = { w: number; h: number; n: HTMLCanvasElement; f: HTMLCanvasElement; wn: HTMLCanvasElement; wf: HTMLCanvasElement; gn: HTMLCanvasElement; gf: HTMLCanvasElement; pn: HTMLCanvasElement; pf: HTMLCanvasElement; rn: HTMLCanvasElement; rf: HTMLCanvasElement };
+/* 一張圖 10 個版本（正常 / 翻面 × 一般、受傷白、金邊、紫剪影、紅邊）。
+   · 用到才畫：大部分的圖只會用到一般和翻面；以前 10 張全部當場畫好，角色第一次擺出新姿勢、第一次騎狼時卡 15~100ms
+   · 整張算好像素再一次貼上（putImageData），不是一格一格 fillRect */
+export function makeSprite(rows, pal, s = 1): Sprite {
+  const h = rows.length, w = Math.max(...rows.map(r => r.length)), W = w * s, H = h * s;
+  const mk = (flip: boolean, solid?: string) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, sc = solid ? rgba(solid) : null;
     for (let y = 0; y < h; y++) { const row = rows[y];
       for (let x = 0; x < row.length; x++) { const col = pal[row[x]]; if (!col) continue;
-        g.fillStyle = solid || col; g.fillRect((flip ? w - 1 - x : x) * s, y * s, s, s); } }
+        const v = sc || rgba(col), px = (flip ? w - 1 - x : x) * s;
+        for (let yy = y * s; yy < y * s + s; yy++) for (let xx = px; xx < px + s; xx++) { const o = (yy * W + xx) * 4; d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2]; d[o + 3] = v[3]; } } }
+    g.putImageData(img, 0, 0);
     return c;
   };
-  return { w: w * s, h: h * s, n: mk(false), f: mk(true), wn: mk(false, '#ffffff'), wf: mk(true, '#ffffff'), gn: mk(false, '#f2c14e'), gf: mk(true, '#f2c14e'), pn: mk(false, '#9a7cff'), pf: mk(true, '#9a7cff'), rn: mk(false, '#ff3a3a'), rf: mk(true, '#ff3a3a') };
+  const sp: any = { w: W, h: H };
+  const lazy = (k: string, flip: boolean, solid?: string) => Object.defineProperty(sp, k, { configurable: true, enumerable: true,
+    get() { const c = mk(flip, solid); Object.defineProperty(sp, k, { value: c, writable: true, enumerable: true, configurable: true }); return c; },
+    set(v) { Object.defineProperty(sp, k, { value: v, writable: true, enumerable: true, configurable: true }); } });
+  lazy('n', false); lazy('f', true); lazy('wn', false, '#ffffff'); lazy('wf', true, '#ffffff'); lazy('gn', false, '#f2c14e'); lazy('gf', true, '#f2c14e');
+  lazy('pn', false, '#9a7cff'); lazy('pf', true, '#9a7cff'); lazy('rn', false, '#ff3a3a'); lazy('rf', true, '#ff3a3a');
+  return sp as Sprite;
 }
 export function drawSprite(sp, x, y, flip, white, gold: boolean | 'red') {   // gold：外框（true = 金色，'red' = 紅色，精英怪用）
   if (sp.hd) {                                                          // 高解析怪物：用細像素畫，再縮放到世界大小
