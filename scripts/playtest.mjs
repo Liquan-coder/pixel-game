@@ -423,6 +423,29 @@ const pageScript = async () => {
     setMenu(null);
   });
 
+  run('角色面板：手機橫放（面板 780×360）三個畫面都不用捲；右上角「選單 / 角色」不疊在一起；試驗場的工具列不蓋住選單', () => {
+    const ST = await0.stars, I = ITEMS, keep = { t: G.me.trinkets, inv: G.me.inv, w: G.me.weapon, a: G.me.armor }; setMenu(null);
+    const pb = document.getElementById('pauseBtn').getBoundingClientRect(), bb = document.getElementById('bagBtn').getBoundingClientRect();
+    if (pb.right > bb.left + 1 && pb.bottom > bb.top + 1 && bb.bottom > pb.top + 1 || pb.height > 52) throw new Error('右上角「選單」「角色」疊在一起或被擠成直的：選單 ' + JSON.stringify([pb.left, pb.right, pb.height]) + ' 角色 ' + JSON.stringify([bb.left, bb.right]));
+    G.me.trinkets = [ST.makeStar('shadow', 'ring', 3), ST.makeStar('shadow', 'pendant', 3), ST.makeStar('shadow', 'crest', 3), ST.makeStar('shadow', 'relic', 2)];
+    G.me.inv = [ST.makeStar('star', 'ring', 1), ST.makeStar('bone', 'ring', 2), ST.makeStarUnique('shadowbell'), ST.makeStarRain('twinwolf'), I.makeWeapon('axe'), I.makeArmor('chain')]; recalc(G.me);
+    const lab = document.createElement('div'); lab.id = 'labBar'; document.body.appendChild(lab);
+    const P = document.getElementById('invMenu'); menus.toggleInv(); P.style.width = '780px'; P.style.height = '360px'; menus.renderInv();
+    if (getComputedStyle(lab).visibility !== 'hidden') throw new Error('打開選單時，試驗場的工具列還蓋在上面');
+    const fits = view => {
+      const pr = P.getBoundingClientRect();
+      for (const el of P.querySelectorAll('.cwrap>section, .cscroll, .cdoll'))
+        if (el.offsetParent && el.id !== 'bagGrid' && el.scrollHeight > el.clientHeight + 1) throw new Error(view + '：' + (el.id || el.className) + ' 要捲才看得完（' + el.scrollHeight + ' / ' + el.clientHeight + '）');
+      for (const el of P.querySelectorAll('.cwrap>section')) if (el.offsetParent && el.getBoundingClientRect().right > pr.right + 1) throw new Error(view + '：' + el.className + ' 超出面板右邊');
+      for (const el of P.querySelectorAll('#attrList .attr')) if (el.offsetParent && el.getBoundingClientRect().height > 26) throw new Error(view + '：能力值一行被擠成兩行');
+    };
+    fits('角色頁');
+    document.querySelector('#invMenu [data-eq="t0"]').click(); document.querySelector('#bagGrid .slot[data-i="0"]').click(); fits('換裝（選了別套的戒指）');
+    document.querySelector('#invTabs [data-tab="bag"]').click(); G.selItem = G.me.inv.find(t => t.st && t.st.uq).id; menus.renderInv(); fits('背包（選了月影之鈴）');
+    P.style.width = ''; P.style.height = ''; lab.remove(); setMenu(null);
+    Object.assign(G.me, { trinkets: keep.t, inv: keep.inv, weapon: keep.w, armor: keep.a }); recalc(G.me);
+  });
+
   run('裝備新制：刻印（鐵匠敲上去、拆不下來）、飾品欄、防具強化、效果、舊存檔換算', () => {
     const I = ITEMS, F = await0.forge, P = PLAYER; setMenu(null);
     // 刻印：背包裡不能自己裝；鐵匠花星砂敲上去（按兩次）→ 武器有效果、改名；之後拆不下來、也不能換

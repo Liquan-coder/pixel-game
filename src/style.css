@@ -272,18 +272,17 @@ body:not(.touch) #controls{display:none}
 /* 套裝：三階各一個圖騰，從下往上亮（跟頭上的異常累積同一套畫法），滿了發光 */
 .setbox{display:grid;gap:4px}
 .setbox .snone{font-size:12px;color:var(--muted);line-height:1.4}
-.srow{display:grid;grid-template-columns:32px 1fr;gap:8px;align-items:center;padding:3px 6px;background:#0004;border:1px solid #4d416655}
-.srow>i{display:grid;place-items:center}
-.srow b{display:block;font-weight:400;font-size:13px;line-height:1.25;color:var(--muted)}
-.srow b small{font-size:10px;color:var(--muted);margin-left:6px}
-.srow>div>small{display:block;font-size:11px;color:#8a7fa0;line-height:1.3}
-.srow em{display:block;font-style:normal;font-size:11px;color:#e8c07a;line-height:1.3}
-.srow em.up{color:var(--r1)}.srow em.down{color:var(--hp)}
-.cscroll.pv .srow>div>small{display:none}.cscroll.pv .srow{padding:1px 6px}.cscroll.pv .srow>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.cscroll.pv .sgauge{height:20px;width:auto}
+.setbox .srow{display:grid;grid-template-columns:32px 1fr;gap:8px;align-items:center;padding:3px 6px;background:#0004;border:1px solid #4d416655}
+.setbox .srow>i{display:grid;place-items:center}
+.setbox .srow b{display:block;font-weight:400;font-size:13px;line-height:1.25;color:var(--muted)}
+.setbox .srow b small{font-size:10px;color:var(--muted);margin-left:6px}
+.setbox .srow>div>small{display:block;font-size:11px;color:#8a7fa0;line-height:1.3}
+.setbox .srow em{display:block;font-style:normal;font-size:11px;color:#e8c07a;line-height:1.3}
+.setbox .srow em.up{color:var(--r1)}.setbox .srow em.down{color:var(--hp)}
+.cscroll.pv .setbox .srow>div>small{display:none}.cscroll.pv .setbox .srow{padding:1px 6px}.cscroll.pv .setbox .srow>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.cscroll.pv .sgauge{height:20px;width:auto}
 .sban{font-size:12px}.sban.down{color:var(--hp)}.sban.up{color:var(--r1)}
-.srow.lose{opacity:.45}.srow.lose b{text-decoration:line-through}
-@media (max-height:520px){.srow>div>small{display:none}}   /* 很矮的螢幕（手機橫放）：每階的說明收起來，右欄才不用捲 */
-.srow.gain{border-color:var(--r1);background:#1c2a1f}
+.setbox .srow.lose{opacity:.45}.setbox .srow.lose b{text-decoration:line-through}
+.setbox .srow.gain{border-color:var(--r1);background:#1c2a1f}
 .sgauge{image-rendering:pixelated}.sgauge.full{filter:drop-shadow(0 0 3px var(--glow)) drop-shadow(0 0 7px var(--glow))}
 .attr .bar2{height:6px;background:#0008;border:1px solid #4d416688;position:relative}
 .attr .bar2 i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#7a64c4,#b49cff)}
@@ -611,6 +610,7 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 #invMenu .v-swap .dollbox{height:176px}#invMenu .v-swap #doll{height:160px}
 #invMenu .v-swap .eqslot small{display:none}
 #invMenu .v-swap .eqslot .ei{width:50px;height:50px}#invMenu .v-swap .eqslot .ei img.ic{width:38px;height:38px}
+body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）：選單打開時藏起來，不要蓋住面板 */
 /* 六格下面的補給（藥水；之後藍瓶、魔力） */
 #supply{width:100%;display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:10px;border-top:1px dashed #4d416688}
 #invMenu .v-swap #supply{display:none}
@@ -653,7 +653,7 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 #invMenu .cinfo{display:flex;flex-direction:column}
 #invMenu .cinfo .cscroll{flex:1 1 auto;min-height:0;overflow-y:auto}
 .seltag{font-size:12px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
-#invMenu .cinfo .card.det{margin-bottom:6px}#invMenu .card.det .iname{display:flex;font-size:16px}   /* 右欄直接放詳細資訊卡：以前上面有標題卡所以藏起來的名字，現在要顯示 */
+#invMenu .cinfo .card.det{margin-bottom:6px}#invMenu .card.det .srule{display:none}   /* 套裝規則那句：下面的套裝區已經寫了，不重複 */#invMenu .card.det .iname{display:flex;font-size:16px}   /* 右欄直接放詳細資訊卡：以前上面有標題卡所以藏起來的名字，現在要顯示 */
 .chint{font-size:13px;color:var(--muted);line-height:1.7;padding:10px 4px}
 .setbox.snew{border-color:var(--sc);background:color-mix(in srgb,var(--sc) 8%,#0006)}
 .cbtns{flex:none;display:flex;gap:8px;margin-top:8px}
@@ -662,15 +662,31 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 .cbtns button:disabled{opacity:.5}
 .cbtns .salv{font-size:13px;color:#ffb0b8;border-color:#8a3446;background:#2a1820}.cbtns .salv.arm{background:#6a1d2e;color:#fff}
 .cbtns .gain{white-space:nowrap}.cbtns .gain svg{vertical-align:-2px}
-/* 矮螢幕（手機橫放）：格子、角色縮小 */
-@media (max-height:500px){
+/* 手機橫放：面板貼到螢幕邊（只讓開瀏海的安全區），兩邊不要各空一大塊 */
+@media (max-height:500px){#invMenu.panel{--mx:max(6px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 2px));--my:max(6px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 4px));padding:6px 8px 8px}}
+/* 面板矮（手機橫放）：看的是面板本身多高（不是整個螢幕），playtest 把面板設小就能測。三個畫面都不用捲 */
+#invMenu{container:inv / size}
+@container inv (max-height:440px){
+  #invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
+  #invMenu .cwrap{gap:8px}
+  /* 左欄：角色拿掉（反正不會變），只留六格＋藥水 */
+  #invMenu .dollbox{display:none}
+  #invMenu .cdoll{gap:8px;padding:8px 6px}
   #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
-  #invMenu .dollbox{height:120px}#invMenu #doll{height:110px}#invMenu .v-swap .dollbox{height:96px}#invMenu .v-swap #doll{height:88px}#invMenu #eqSlots{gap:6px 8px}#invMenu .cdoll{gap:8px;padding:6px}#invMenu .eqslot small{font-size:10px}
-  #invMenu .cwrap.v-char{grid-template-columns:230px minmax(0,1fr)}
-  #invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}
-  #invMenu .cwrap.v-swap{grid-template-columns:150px minmax(0,1fr) minmax(0,250px)}#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,250px)}
-  .ctabs button{padding:2px 10px;font-size:14px}.cbtns button{padding:6px 4px;font-size:13px}.cbtns{margin-top:5px}
-  #invMenu .v-swap #eqSlots{gap:8px 5px}
-  #invMenu .loadbar .ld{display:none}#invMenu .srow{padding:1px 6px}#invMenu .srow .sgauge{height:20px;width:auto}#invMenu .setbox{gap:2px}
-  #invMenu .v-char .keystats b{font-size:15px}#invMenu .attr{font-size:11px}
+  #invMenu #eqSlots{gap:6px 8px}#invMenu .eqslot small{font-size:10px;max-width:60px}
+  #invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}#invMenu .v-swap #eqSlots{gap:8px 5px}
+  #invMenu .cwrap.v-char{grid-template-columns:200px minmax(0,1fr)}
+  #invMenu .cwrap.v-swap{grid-template-columns:148px minmax(0,1fr) minmax(0,260px)}
+  #invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
+  #invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
+  /* 右欄：數字小一點、每階說明和負重說明收起來、能力值只留數字（不畫條） */
+  #invMenu .keystats{gap:4px;margin-bottom:5px}#invMenu .keystats div{padding:2px 4px}#invMenu .keystats small{font-size:10px}#invMenu .keystats b{font-size:16px;line-height:1.15}
+  #invMenu .loadbar{padding:3px 8px;margin:0 0 5px}#invMenu .loadbar .ld{display:none}#invMenu .loadbar .lh b{font-size:14px}
+  #invMenu .cbox{padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
+  #invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow>div>small{display:none}#invMenu .setbox .srow b{font-size:12px}
+  #invMenu #attrList{gap:1px 14px}#invMenu .attr{grid-template-columns:auto 1fr auto;font-size:12px}#invMenu .attr .bar2{display:none}
+  /* 詳細資訊卡、按鈕 */
+  #invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
+  #invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}
+}
 }
