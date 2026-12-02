@@ -6,7 +6,7 @@ import { mapVer, dirtyChunks, CH, groundReady, groundBake } from '../../world/ch
 import { MW, MH, TS, HOUSES, map, TREE, BIGT, HOUSE } from '../../world/map';
 import { gpuOK } from '../gpuGround';
 import { perf } from '../isoState';
-import { objectKey } from '../../world/tileArt';
+import { objOffX, objOffY, objectKey } from '../../world/tileArt';
 import { AR } from '../../world/gen';
 import { isPropKey, propOf } from '../props3d';
 import { FOV, U, stand } from './consts';
@@ -243,7 +243,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
     for (let x = Math.max(0, ptx - 3); x <= Math.min(MW - 1, ptx + 3); x++) {
       const t = map[y * MW + x];
       if (t !== TREE && t !== BIGT) continue;
-      const fx = x * TS + 8, fy = y * TS + 16; if (fy <= me.y + 2) continue;   // 腳底在主角北邊：在主角後面，擋不到
+      const fx = x * TS + 8 + objOffX(x, y), fy = y * TS + 16 + objOffY(x, y); if (fy <= me.y + 2) continue;   // 腳底在主角北邊：在主角後面，擋不到
       const k = objectKey(x, y); if (!k) continue;
       const b = objBill(x, y, k), sx = ovX(fx, fy), sy = ovY(fx, fy);
       if (hsx > sx - b.fx / AR + 2 && hsx < sx + (b.w - b.fx) / AR - 2 && hsy > sy - b.fy / AR + 2 && hsy < sy) {
@@ -268,7 +268,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
         let om = occPool[occIdx];
         if (!om) { om = new THREE.Mesh(billGeo(), billFadeMat(b)); om.frustumCulled = false; om.renderOrder = 1; om.castShadow = true; scene.add(om); occPool.push(om); }
         else { om.material = billFadeMat(b); om.geometry = billGeo(); }
-        const q = billPose(b, x * TS + 8, y * TS + 16);
+        const q = billPose(b, x * TS + 8 + objOffX(x, y), y * TS + 16 + objOffY(x, y));   // 森林的樹不站在格子正中央（tileArt.ts objOffX）
         om.position.copy(p3); om.quaternion.copy(q); om.scale.copy(sc3); om.visible = true;
         occIdx++;
         continue;
@@ -287,7 +287,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       if (!pr && e.m.geometry !== billGeo()) e.m.geometry = billGeo();
       for (let j = 0; j < n; j++) {
         if (pr) { e.m.setMatrixAt(j, mtx.makeTranslation(g[2 * j] + .5, 0, g[2 * j + 1] + .5)); continue; }   // 小物件：放在這一格的正中央，不轉、不縮放
-        const q = billPose(b, g[2 * j] * TS + 8, g[2 * j + 1] * TS + 16);
+        const gx = g[2 * j], gy = g[2 * j + 1], q = billPose(b, gx * TS + 8 + objOffX(gx, gy), gy * TS + 16 + objOffY(gx, gy));
         e.m.setMatrixAt(j, mtx.compose(p3, q, sc3));
       }
       e.m.count = n; e.m.instanceMatrix.needsUpdate = true;

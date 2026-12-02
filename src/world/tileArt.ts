@@ -2,7 +2,7 @@ import { mulberry32 } from '../core/util';
 import { SH, hash2, sculpt } from '../art/monsters';
 import { SLATE, chiselRock } from '../art/stoneArt';
 import { STAIRS, ARENA, BIGT, BRIDGE, CLIFF, CRATE, DOOR, FOG, GRAVE, GROUND, HOUSE, HOUSES, LAVA, MH, MW, PILLAR, RFLOOR, ROAD, ROCK, RWALL, TREE, WALKABLE, WATER, hgt, map, reg } from './map';
-import { CARPU, CRUSTU, ICEW, LAVU, MUDW, NZ0, NZ1, NZ2, RUIN, RUINU, SCU, TA, UL, WATU, WOODU, hexU, isLavaish, isRoadish, isWallT, isWaterish, tileAt } from './gen';
+import { AR, CARPU, CRUSTU, ICEW, LAVU, MUDW, NZ0, NZ1, NZ2, RUIN, RUINU, SCU, TA, UL, WATU, WOODU, hexU, isLavaish, isRoadish, isWallT, isWaterish, tileAt } from './gen';
 
 /* 岩壁的「高度層」：0（山腳那一圈）～ 3（山頂）；不是岩壁 = -1 */
 const lvAt = (x: number, y: number) => (x < 0 || y < 0 || x >= MW || y >= MH || map[y * MW + x] !== CLIFF) ? -1 : Math.max(0, hgt[y * MW + x] - 1);
@@ -725,21 +725,26 @@ export const HOUSE_ROOFS = ROOFS;
 export function houseArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_ART.has(k)) HOUSE_ART.set(k, hdHouse(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_ART.get(k); }
 /** 3D 房子專用：只畫南面牆（(w·48 − 14) × (h·48 / 2)），不畫看不到的屋頂與山牆 */
 export function houseWallArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_WALL.has(k)) HOUSE_WALL.set(k, hdHouseWall(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_WALL.get(k); }
-/* 森林（平原 0、迷霧森林 1）：混著種，才有森林的感覺（12/3 使用者：樹都一樣有點突兀）
-   · e = 森林邊上、零星的樹：小一點、亮一點；d = 森林深處（上下左右都是樹）：大一點、多用深綠 → 森林中間比較暗、有份量
-   · bloom = 平原森林邊上偶爾一棵花樹
+/* 森林（平原 0、迷霧森林 1）（12/3 使用者：樹都一樣、排成一排一排很怪；參考圖是一整片同一種樹、前後錯開）
+   · 一片林子用同一種樹：用很慢變化的雜訊把森林分成一塊一塊，每塊是「松樹林」或「闊葉林」，少數混別種
+   · e = 森林邊上：小一點；d = 森林深處（上下左右都是樹）：大一點、多用深綠 → 中間比較暗、有份量
+   · 樹不站在格子正中央：前後左右偏一點（objOffX / objOffY，3D 擺立牌的時候用），就不會排成整齊的橫排
    · 大小用 sz 畫（形狀放大、像素一樣大），不是把圖拉伸 */
 const BLOSSOM = ['#6a2448', '#8e3462', '#b44c80', '#d878a4', '#f2a4c8', '#ffd8ea'];
-const FOREST: Record<number, { e: HTMLCanvasElement[]; d: HTMLCanvasElement[]; bloom?: HTMLCanvasElement }> = {
-  0: { e: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, .85), hdTreeRound(2, SRAMP.leaf, SRAMP.bark, .95), hdTreeRound(3, SRAMP.leaf, SRAMP.bark), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .9), hdPine2(4, .85)],
-       d: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(3, SRAMP.leaf, SRAMP.bark, 1.15), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, 1.05), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.2), hdPine2(5, 1.1), hdPine2(6, 1.25)],
-       bloom: hdTreeRound(5, BLOSSOM, SRAMP.bark, .85) },
-  1: { e: [hdPine2(4, .85), hdPine2(7, .95), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .9)],
-       d: [hdPine2(5, 1.1), hdPine2(6, 1.25), hdPine2(8), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.15)] },
-};
+type Pool = { e: HTMLCanvasElement[]; d: HTMLCanvasElement[] };
+const BROAD: Pool = { e: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, .9), hdTreeRound(2, SRAMP.leaf, SRAMP.bark, .95), hdTreeRound(3, SRAMP.leaf, SRAMP.bark), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .95)],
+  d: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(3, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, 1.05), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.15)] };
+const PINES: Pool = { e: [hdPine2(4, .9), hdPine2(7, .95), hdPine2(9)], d: [hdPine2(5, 1.1), hdPine2(6, 1.15), hdPine2(8, 1.05)] };
+/* pine = 雜訊小於多少就是松樹林（平原一半一半、迷霧森林幾乎都是松樹）；bloom = 闊葉林邊上偶爾一棵花樹 */
+const FOREST: Record<number, { pine: number; bloom?: HTMLCanvasElement }> = { 0: { pine: .45, bloom: hdTreeRound(5, BLOSSOM, SRAMP.bark, .9) }, 1: { pine: .85 } };
+function patch(x: number, y: number) {                                  // 很慢變化的雜訊（約 9 格一個起伏）：決定這一塊是哪種林子
+  const fx = x / 9, fy = y / 9, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+  const a = hash2(ix * 7 + 101, iy * 13 + 7), b = hash2(ix * 7 + 108, iy * 13 + 7), c = hash2(ix * 7 + 101, iy * 13 + 20), d = hash2(ix * 7 + 108, iy * 13 + 20);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
 const SCN = {
-  trees: [FOREST[0].e,
-    FOREST[1].e, [hdDead(7, SRAMP.dead), hdDead(8, SRAMP.dead)], [hdSpike(9), hdSpike(10)], [hdDead(11, SRAMP.obs), hdTreeRound(12, SRAMP.leafD, SRAMP.bark)],
+  trees: [BROAD.e,
+    PINES.e, [hdDead(7, SRAMP.dead), hdDead(8, SRAMP.dead)], [hdSpike(9), hdSpike(10)], [hdDead(11, SRAMP.obs), hdTreeRound(12, SRAMP.leafD, SRAMP.bark)],
     [hdPineSnow(13), hdPineSnow(14), hdPineSnow(15)], [hdDead(16, SRAMP.deadS), hdTreeRound(17, SRAMP.leafS, SRAMP.deadS), hdDead(18, SRAMP.deadS)],
     [], [hdTreeRound(41, SRAMP.leafE, SRAMP.birch), hdTreeRound(42, SRAMP.leafE, SRAMP.birch), hdTreeRound(43, SRAMP.leafE2, SRAMP.birch)]],   // 7 = 地城（沒有樹）、8 = 精靈王國的白樺
   rocks: SRAMP.rock.map((Rm, r) => { const moss = r === 1 ? ['#2e5a36', '#4a8a4e'] : r === 5 ? ['#dce8f4', '#ffffff'] : r === 6 ? ['#2e3a1e', '#4a6a2e'] : r === 8 ? ['#2e6a5a', '#4a9a7a'] : null; const Rk = r === 0 ? SLATE : Rm; return [chiselRock(20 + r, Rk, moss, r === 3), chiselRock(30 + r, Rk, moss, false)]; }),   // 有切面的石頭（art/stoneArt.ts）；平原用冷色的板岩灰
@@ -758,22 +763,25 @@ export function propArt(key: string): HTMLCanvasElement | null {
   return null;
 }
 const isTreeT = (x: number, y: number) => { const t = tileAt(x, y); return t === TREE || t === BIGT; };
-/** 這一格的樹用哪一張圖、往左右偏多少（bakeObjectHD 和 objectKey 一定要挑一樣的） */
+/** 這一格的樹用哪一張圖（bakeObjectHD 和 objectKey 一定要挑一樣的）。jx = 圖往左右偏多少（只有舊的地區用，森林改用 objOffX / objOffY） */
 function treePick(tx: number, ty: number, r: number, h: number): { c: HTMLCanvasElement; k: string; jx: number } {
   const F = FOREST[r];
   if (!F) { const set = SCN.trees[r], v = Math.floor(h * set.length); return { c: set[v], k: '' + v, jx: Math.round((h - .5) * 8) }; }
   const deep = isTreeT(tx, ty - 1) && isTreeT(tx, ty + 1) && isTreeT(tx - 1, ty) && isTreeT(tx + 1, ty);
-  const jx = (Math.floor(hash2(ty + 17, tx + 5) * 3) - 1) * 6;        // 左右偏 -6 / 0 / 6 美術像素（只分三種，3D 的貼圖數量才不會變多）
-  if (!deep && F.bloom && hash2(tx * 3 + 1, ty * 7 + 2) < .025) return { c: F.bloom, k: 'b', jx };
-  const set = deep ? F.d : F.e, v = Math.floor(h * set.length);
-  return { c: set[v], k: (deep ? 'd' : 'e') + v, jx };
+  let pine = patch(tx, ty) < F.pine; if (hash2(tx * 5 + 3, ty * 11 + 1) < .12) pine = !pine;   // 少數混別種
+  if (!pine && !deep && F.bloom && hash2(tx * 3 + 1, ty * 7 + 2) < .03) return { c: F.bloom, k: 'b', jx: 0 };
+  const P = pine ? PINES : BROAD, set = deep ? P.d : P.e, v = Math.floor(h * set.length);
+  return { c: set[v], k: (pine ? 'p' : 'r') + (deep ? 'd' : 'e') + v, jx: 0 };
 }
+/** 森林裡的樹離格子中央偏多少（世界像素）。只是畫面，碰撞還是整格；往南最多 4、往北最多 6（往南太多，2D 畫法會被下一塊地面切到） */
+export function objOffX(tx: number, ty: number): number { const i = ty * MW + tx; return map[i] === TREE && FOREST[reg[i]] ? (hash2(ty + 17, tx + 5) - .5) * 10 : 0; }
+export function objOffY(tx: number, ty: number): number { const i = ty * MW + tx; return map[i] === TREE && FOREST[reg[i]] ? (hash2(tx + 29, ty + 3) - .6) * 10 : 0; }
 /** noShadow = 3D 模式用：不畫腳下的黑橢圓（影子由 3D 投出來，往東北落；畫在圖裡會跟著立牌一起站起來） */
 export function bakeObjectHD(g, tx, ty, x, y, noShadow = false) {
   const i = ty * MW + tx, t = map[i], r = reg[i], h = hash2(tx, ty), jx = Math.round((h - .5) * 8);
   const shadowEll = noShadow ? (..._a: any[]) => {} : shadowEllR;
   const blit = (c, ox = 0, oy = 0) => g.drawImage(c, Math.round(x + TA / 2 - c.width / 2 + ox), Math.round(y + TA - c.height + oy));
-  if (t === TREE) { const p = treePick(tx, ty, r, h); shadowEll(g, x + TA / 2 + p.jx, y + TA - 4, 20, 5); blit(p.c, p.jx, 2); }
+  if (t === TREE) { const p = treePick(tx, ty, r, h), ox = p.jx + Math.round(objOffX(tx, ty) * AR), oy = Math.round(objOffY(tx, ty) * AR); shadowEll(g, x + TA / 2 + ox, y + TA - 4 + oy, 20, 5); blit(p.c, ox, 2 + oy); }
   else if (t === ROCK) { const c = SCN.rocks[r][(tx + ty) & 1]; shadowEll(g, x + TA / 2, y + TA - 6, 18, 4); blit(c, 0, -4); }
   else if (t === PILLAR) { shadowEll(g, x + TA / 2, y + TA - 4, 22, 5, .35); blit(SCN.pillars[r], 0, -1); }
   else if (t === CRATE) { shadowEll(g, x + TA / 2, y + TA - 4, 22, 5, .35); blit(SCN.crate, 0, -2); }
@@ -787,7 +795,7 @@ export function bakeObjectHD(g, tx, ty, x, y, noShadow = false) {
 /** three.js 模式（render/three3d.ts）用：這一格的物件畫出來是哪一張圖。key 一樣 = 圖一樣，可以共用貼圖；沒有物件（或不是房子 / 大樹的錨點格）回傳 null */
 export function objectKey(tx: number, ty: number): string | null {
   const i = ty * MW + tx, t = map[i], r = reg[i], h = hash2(tx, ty), jx = Math.round((h - .5) * 8);
-  if (t === TREE) { const p = treePick(tx, ty, r, h); return 'T' + r + '_' + p.k + '_' + p.jx; }
+  if (t === TREE) { const p = treePick(tx, ty, r, h); return 'T' + r + '_' + p.k + (p.jx ? '_' + p.jx : ''); }
   if (t === ROCK) return 'R' + r + '_' + ((tx + ty) & 1);
   if (t === PILLAR) return 'P' + r;
   if (t === CRATE) return 'C';
