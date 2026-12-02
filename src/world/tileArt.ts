@@ -726,7 +726,7 @@ export function houseArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h
 /** 3D 房子專用：只畫南面牆（(w·48 − 14) × (h·48 / 2)），不畫看不到的屋頂與山牆 */
 export function houseWallArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ',' + h.snow + ',' + !!h.smith; if (!HOUSE_WALL.has(k)) HOUSE_WALL.set(k, hdHouseWall(h.w, h.h, h.roof, h.snow, h.smith)); return HOUSE_WALL.get(k); }
 /* 森林（平原 0、迷霧森林 1）（12/3 使用者：樹都一樣、排成一排一排很怪；參考圖是一整片同一種樹、前後錯開）
-   · 一片林子用同一種樹：用很慢變化的雜訊把森林分成一塊一塊，每塊是「松樹林」或「闊葉林」，少數混別種
+   · 一片林子只有一種樹（12/3 使用者：顏色不同可以，樹種不同放在一起很怪）：連在一起的樹（斜角相鄰也算）整片是「松樹林」或「闊葉林」，不混別種；同一片裡用深淺不同的顏色變化
    · e = 森林邊上：小一點；d = 森林深處（上下左右都是樹）：大一點、多用深綠 → 中間比較暗、有份量
    · 樹不站在格子正中央：前後左右偏一點（objOffX / objOffY，3D 擺立牌的時候用），就不會排成整齊的橫排
    · 大小用 sz 畫（形狀放大、像素一樣大），不是把圖拉伸 */
@@ -737,12 +737,21 @@ type Pool = { e: HTMLCanvasElement[]; d: HTMLCanvasElement[] };
 const BROAD: Pool = { e: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, .9), hdTreeRound(2, SRAMP.leaf, SRAMP.bark, .95), hdTreeRound(3, SRAMP.leaf, SRAMP.bark), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .95)],
   d: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(3, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, 1.05), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.15)] };
 const PINES: Pool = { e: [hdPine2(4, .9), hdPine2(7, .95), hdPine2(9)], d: [hdPine2(5, 1.1), hdPine2(6, 1.15), hdPine2(8, 1.05)] };
-/* pine = 雜訊小於多少就是松樹林（平原一半一半、迷霧森林幾乎都是松樹） */
+/* pine = 一片林子是松樹林的機會（平原一半一半、迷霧森林幾乎都是松樹） */
 const FOREST: Record<number, { pine: number }> = { 0: { pine: .45 }, 1: { pine: .85 } };
-function patch(x: number, y: number) {                                  // 很慢變化的雜訊（約 9 格一個起伏）：決定這一塊是哪種林子
-  const fx = x / 9, fy = y / 9, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-  const a = hash2(ix * 7 + 101, iy * 13 + 7), b = hash2(ix * 7 + 108, iy * 13 + 7), c = hash2(ix * 7 + 101, iy * 13 + 20), d = hash2(ix * 7 + 108, iy * 13 + 20);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+/* 每格樹屬於哪一片林子：0 = 還沒算，1 = 闊葉林，2 = 松樹林。第一次問到某格時，把跟它連在一起的整片樹（8 方向、只算森林地區）一次填好 */
+const forestKind = new Uint8Array(MW * MH);
+function forestPine(tx: number, ty: number): boolean {
+  const i0 = ty * MW + tx; if (forestKind[i0]) return forestKind[i0] === 2;
+  const isF = (i: number) => map[i] === TREE && !!FOREST[reg[i]];
+  const seen: number[] = [i0], cnt: Record<number, number> = {}; let anchor = i0; forestKind[i0] = 3;   // 3 = 這次正在填
+  for (let q = 0; q < seen.length; q++) { const i = seen[q], x = i % MW, y = (i - x) / MW; cnt[reg[i]] = (cnt[reg[i]] || 0) + 1; if (i < anchor) anchor = i;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+      const j = ny * MW + nx; if (!forestKind[j] && isF(j)) { forestKind[j] = 3; seen.push(j); } } }
+  let r = reg[i0], best = 0; for (const k in cnt) if (cnt[k] > best) { best = cnt[k]; r = +k; }   // 跨兩個地區的林子：照樹比較多的那邊決定
+  const ax = anchor % MW, kind = hash2(ax * 7 + 101, (anchor - ax) / MW * 13 + 7) < FOREST[r].pine ? 2 : 1;   // 用整片最左上那棵決定 → 每次算都一樣
+  for (const i of seen) forestKind[i] = kind;
+  return kind === 2;
 }
 const SCN = {
   trees: [BROAD.e,
@@ -770,7 +779,7 @@ function treePick(tx: number, ty: number, r: number, h: number): { c: HTMLCanvas
   const F = FOREST[r];
   if (!F) { const set = SCN.trees[r], v = Math.floor(h * set.length); return { c: set[v], k: '' + v, jx: Math.round((h - .5) * 8) }; }
   const deep = isTreeT(tx, ty - 1) && isTreeT(tx, ty + 1) && isTreeT(tx - 1, ty) && isTreeT(tx + 1, ty);
-  let pine = patch(tx, ty) < F.pine; if (hash2(tx * 5 + 3, ty * 11 + 1) < .12) pine = !pine;   // 少數混別種
+  const pine = forestPine(tx, ty);
   const P = pine ? PINES : BROAD, set = deep ? P.d : P.e, v = Math.floor(h * set.length);
   return { c: set[v], k: (pine ? 'p' : 'r') + (deep ? 'd' : 'e') + v, jx: 0 };
 }
