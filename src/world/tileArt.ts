@@ -737,8 +737,8 @@ type Pool = { e: HTMLCanvasElement[]; d: HTMLCanvasElement[] };
 const BROAD: Pool = { e: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, .9), hdTreeRound(2, SRAMP.leaf, SRAMP.bark, .95), hdTreeRound(3, SRAMP.leaf, SRAMP.bark), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .95)],
   d: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(3, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, 1.05), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.15)] };
 const PINES: Pool = { e: [hdPine2(4, .9), hdPine2(7, .95), hdPine2(9)], d: [hdPine2(5, 1.1), hdPine2(6, 1.15), hdPine2(8, 1.05)] };
-/* pine = 一片林子是松樹林的機會（平原一半一半、迷霧森林幾乎都是松樹） */
-const FOREST: Record<number, { pine: number }> = { 0: { pine: .45 }, 1: { pine: .85 } };
+/* pine = 一片林子是松樹林的機會。樹種跟著地區走（12/3 使用者：草原不需要針葉樹，不同樹種要放在它該去的地方）：平原全是闊葉林、迷霧森林全是松樹林 */
+const FOREST: Record<number, { pine: number }> = { 0: { pine: 0 }, 1: { pine: 1 } };
 /* 每格樹屬於哪一片林子：0 = 還沒算，1 = 闊葉林，2 = 松樹林。第一次問到某格時，把跟它連在一起的整片樹（8 方向、只算森林地區）一次填好 */
 const forestKind = new Uint8Array(MW * MH);
 function forestPine(tx: number, ty: number): boolean {
