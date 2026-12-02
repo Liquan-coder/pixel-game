@@ -13,7 +13,7 @@ import { BRAZ_SP, CH, CPX, GLOW_SP, drawArtSprite, flame, getChunk, prefetchChun
 import { cam, light } from '../game/player';
 import { regAt } from '../game/collision';
 import { drawCoin } from '../game/worldUpdate';
-import { drawNum, drawPlayer, drawShadow, heroSlices } from './player';
+import { drawFootRings, drawNum, drawPlayer, drawShadow, footRings, heroSlices } from './player';
 import { drawWolf } from '../art/starWolf';
 import { drawBlind, drawStatus } from '../game/status';
 import { SET } from '../ui/pause';
@@ -192,6 +192,7 @@ function renderInner() {
     else list.push({ x: f.x, y: f.y, f: () => { const sp = SPR[f.kind]; if (sp && sp.wn) { const w = sp.w, h = sp.h; ctx.globalAlpha = .5 * (1 - k); ctx.drawImage(f.flip ? sp.wf : sp.wn, snapF(f.x - w / 2), snapF(f.y + 2 - h), w, h); } } });
   }
   ctx.globalAlpha = 1;
+  footRings.in3D = T3;                                                 // 3D：腳下的蓄力圈不跟著角色立牌畫，等一下用 ground.flat 貼在 3D 地上
   for (const pl of G.players) {                                       // 每個玩家都畫，跟其他東西一起依 y 排序
     if (pl.dash) addLight(L, pl.x, pl.y - 8, 50, 3);
     list.push({ x:pl.x, y:pl.y, o:pl, f:() => { drawPlayer(pl); drawStatus(pl); } });   // 身上的冰塊、星星、藤蔓、累積條（game/status.ts）
@@ -281,6 +282,7 @@ function renderInner() {
       ground.up(P ? P.x : z ? z[0] : f.k === 'streak' ? f.x1 : f.x, P ? P.y : z ? z[1] + 6 : f.k === 'streak' ? f.y1 + 8 : f.y + 7, () => drawFx1(f)); }
     else { fx2d = true; ground.at(fxX(f), fxY(f), () => drawFx1(f)); }   // 3D：每個特效在自己的位置量斜度（同上）
   }
+  if (T3) for (const pl of G.players) if (!(pl.dodge > 0 && !pl.ride)) { ctx.globalAlpha = 1; if (ground.flat(pl.x, pl.y, () => drawFootRings(pl))) fx2d = true; }   // 蓄力圈、呼喚星狼的圈（翻滾中不畫，跟 drawPlayer 一樣）
   ctx.globalAlpha = 1;
   if (T3) {
     // 3D 模式：水波閃光、浮塵、方塊粒子與星光粒子直接合批進 3D，騎狼衝刺與平常走路時 2D 疊圖完全零繪製、零 clearRect、零 Safari 雙畫布合成

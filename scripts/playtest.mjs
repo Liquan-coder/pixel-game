@@ -1716,6 +1716,12 @@ const pageScript = async () => {
       if (!(q > 0)) throw new Error(`蓄力圈沒有畫進 3D 地面（四邊形 ${q} 個）`);
       if (diff > 0) throw new Error(`蓄力圈還畫到 2D 疊圖（多了 ${diff} px）`);
       if (gnd.fxOpt.round || gnd.fxOpt.rec) throw new Error('畫完貼地特效，fxOpt 的開關沒有關回來（2D 會被畫成正圓）');
+      // 1b. 蓄力中腳下一直亮著的圈（render/player.ts 的 drawFootRings）：也要貼在 3D 地上，不能跟著立牌畫在角色上面
+      G.fx.length = 0; const ch0 = [G.me.charging, G.me.charge, G.me.chargeLv]; G.me.charging = true; G.me.charge = 1.3; G.me.chargeLv = 2;
+      render(); const chQ = t3.fxGroundQuads(), chImg = snap(); Object.assign(G.me, { charging: ch0[0], charge: ch0[1], chargeLv: ch0[2] });
+      let chDiff = 0; for (let i = 3; i < base.length; i += 4) if (chImg[i] !== base[i]) chDiff++;
+      if (!(chQ > 0)) throw new Error('蓄力中腳下的圈沒有畫進 3D 地面');
+      if (chDiff > 0) throw new Error(`蓄力中腳下的圈還畫到 2D 疊圖（多了 ${chDiff} px，會蓋在角色上面）`);
       // 2. 往北揮的刀光（跟著主角、中心在胸口 y - 7、半徑 30、壓扁 0.8）：最上緣應該在腳底往上 7 + 24 = 31（立牌 1:1）。
       //    以前貼在地上會被鏡頭再壓 0.81 → 只有約 25，刀光會切過帽子
       G.fx.length = 0; render(); const b2 = snap();

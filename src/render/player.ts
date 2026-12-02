@@ -1,4 +1,5 @@
 import { G } from '../core/state';
+import { fxOpt } from './groundAt';
 import { TAU, pick, rr } from '../core/util';
 import { HK, ctx, snapF } from '../core/canvas';
 import { OL } from '../art/sprite';
@@ -203,6 +204,20 @@ function drawRoll(pl: Player) {
   }
   ctx.drawImage(pl.flip ? sp.f : sp.n, X, Y, sp.w * k, sp.h * k);
 }
+/** 腳下的圈：蓄力（依進度填滿，紫 → 亮紫 → 金）、按住翻滾呼喚星狼（星光圈慢慢畫滿）。
+    2D 在 drawPlayer 裡畫（壓扁 0.45）；3D 由 render.ts 用 ground.flat 畫成正圓、躺在 3D 地上（footRings.in3D = true） */
+export const footRings = { in3D: false };
+export function drawFootRings(pl: Player, ride = !!pl.ride && !pl.dead) {
+  const cq = callProgress(pl);
+  if (cq > 0) { const R = ride ? 17 : 14, sy = fxOpt.round ? 1 : .45, pulse = cq >= 1 ? 1 : .75 + .25 * Math.sin(G.time * 12);   // 按住翻滾鍵呼喚星狼：腳下的星光圈慢慢畫滿
+    fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
+      let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= cq ? 2 : 1; }, ['rgba(20,10,40,.5)', 'rgba(200,168,255,' + pulse + ')']); }
+  if (pl.charging) {                                                    // 蓄力：腳下的環依進度填滿（紫 → 亮紫 → 金）
+    const lv = pl.chargeLv, prog = lv >= 2 ? 1 : lv === 1 ? (pl.charge - CH1) / (CH2 - CH1) : pl.charge / CH1, R = 13, sy = fxOpt.round ? 1 : .45;
+    fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
+      let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= prog ? 2 : 1; }, ['rgba(20,10,40,.55)', CHC[Math.min(2, lv + (lv < 2 ? 1 : 0))]]);
+  }
+}
 export function drawPlayer(pl: Player) {
   if (pl.dodge > 0 && !pl.dead && !pl.ride) { if (pl.rollD) drawRoll(pl); return; }   // 翻滾中（騎著星狼的衝刺照常畫：狼往前撲）
   const blink = pl.iframe > 0 && !pl.ride && !pl.dodge && !pl.dash && pl.skillLock <= 0 && !(pl.blinkIn > 0) && Math.floor(G.time * 20) % 2 === 0;
@@ -237,15 +252,7 @@ export function drawPlayer(pl: Player) {
   deathFx(pl, flip ? frame.f : frame.n, X, Y, pl.x + lx, pl.y + ly + 2 - bob, flip);   // 倒下的第一幀：用這一格的女巫開始碎成光點
   const layer = sp => ctx.drawImage(white ? (flip ? sp.wf : sp.wn) : (flip ? sp.f : sp.n), X, Y, sp.w * k, sp.h * k);
   const hand = (cx, cy) => [X + (PX0 + (flip ? HERO_W - cx : cx)) * k, Y + (PY0 + cy) * k];
-  const cq = callProgress(pl);
-  if (cq > 0) { const R = ride ? 17 : 14, sy = .45, pulse = cq >= 1 ? 1 : .75 + .25 * Math.sin(G.time * 12);   // 按住翻滾鍵呼喚星狼：腳下的星光圈慢慢畫滿
-    fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
-      let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= cq ? 2 : 1; }, ['rgba(20,10,40,.5)', 'rgba(200,168,255,' + pulse + ')']); }
-  if (pl.charging) {                                                    // 蓄力：腳下的環依進度填滿（紫 → 亮紫 → 金）
-    const lv = pl.chargeLv, prog = lv >= 2 ? 1 : lv === 1 ? (pl.charge - CH1) / (CH2 - CH1) : pl.charge / CH1, R = 13, sy = .45;
-    fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
-      let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= prog ? 2 : 1; }, ['rgba(20,10,40,.55)', CHC[Math.min(2, lv + (lv < 2 ? 1 : 0))]]);
-  }
+  if (!footRings.in3D) drawFootRings(pl, ride);                      // 3D：腳下的圈改由 render.ts 用 ground.flat 貼在 3D 地上（北邊那半圈被角色擋住）
   if (pl.charging && pl.charge > .1) { const lv = pl.chargeLv, sp = frame, img = white ? (flip ? sp.wf : sp.wn) : lv >= 2 ? (flip ? sp.gf : sp.gn) : (flip ? sp.pf : sp.pn);   // 蓄力光：角色周圍一圈發光外框（被打到的那一下外框也變白，不然金色外框 + 白色身體看起來像在閃黃光）
     ctx.globalAlpha = fade * (lv === 0 ? .45 : .7 + .3 * Math.sin(G.time * 22)); const o = HK * (lv >= 2 ? 2 : 1);
     for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) ctx.drawImage(img, X + dx, Y + dy, sp.w * k, sp.h * k);
