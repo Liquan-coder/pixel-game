@@ -1719,7 +1719,9 @@ const pageScript = async () => {
       // 1b. 蓄力中腳下一直亮著的圈（render/player.ts 的 drawFootRings）：也要貼在 3D 地上，不能跟著立牌畫在角色上面
       G.fx.length = 0; const ch0 = [G.me.charging, G.me.charge, G.me.chargeLv]; G.me.charging = true; G.me.charge = 1.3; G.me.chargeLv = 2;
       render(); const chQ = t3.fxGroundQuads(), chImg = snap(); Object.assign(G.me, { charging: ch0[0], charge: ch0[1], chargeLv: ch0[2] });
-      let chDiff = 0; for (let i = 3; i < base.length; i += 4) if (chImg[i] !== base[i]) chDiff++;
+      // 只看腳底往南 2~6 像素那一條（圈的南半邊，身體不會畫到這裡；刀尖的星光之類本來就畫在疊圖上，不算）
+      const cW = C.cv.width, cx0 = t3.ovX(G.me.x, G.me.y), cy0 = t3.ovY(G.me.x, G.me.y); let chDiff = 0;
+      for (let y = Math.round((cy0 + 2) * C.F); y <= Math.round((cy0 + 6) * C.F); y++) for (let x = Math.round((cx0 - 16) * C.F); x <= Math.round((cx0 + 16) * C.F); x++) { const o = (y * cW + x) * 4 + 3; if (chImg[o] !== base[o]) chDiff++; }
       if (!(chQ > 0)) throw new Error('蓄力中腳下的圈沒有畫進 3D 地面');
       if (chDiff > 0) throw new Error(`蓄力中腳下的圈還畫到 2D 疊圖（多了 ${chDiff} px，會蓋在角色上面）`);
       // 2. 往北揮的刀光（跟著主角、中心在胸口 y - 7、半徑 30、壓扁 0.8）：最上緣應該在腳底往上 7 + 24 = 31（立牌 1:1）。
