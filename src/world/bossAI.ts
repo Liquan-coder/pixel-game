@@ -56,7 +56,7 @@ AI.queen = (e, dt, d, dx, dy) => {
       if (e.t <= 0) { e.tele = null; const n = 18;
         for (let i = 0; i < n; i++) { const a = e.gap + i / n * TAU; if (angDiff(a, e.gap) < TAU / n * 1.6) continue;
           G.projs.push({ x:e.x + Math.cos(a) * 16, y:e.y - 8 + Math.sin(a) * 12, vx:Math.cos(a) * 95, vy:Math.sin(a) * 95, r:5, life:2.4, dmg:12, owner:'e', kind:'glob' }); }
-        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, r0:8, r1:36, th:4, t:0, d:.3, col:'#ffb040' }); sfx.fire(); shake(2, .1);
+        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, h: 8, r0:8, r1:36, th:4, t:0, d:.3, col:'#ffb040' }); sfx.fire(); shake(2, .1);
         e.gap += rr(.5, 1.1) * (Math.random() < .5 ? -1 : 1);
         if (--e.waves > 0) rbWind(e, 'boilWind', p2 ? .38 : .45); else { e.state = 'idle'; e.t = rr(.6, .9); } }
       break;
@@ -64,7 +64,7 @@ AI.queen = (e, dt, d, dx, dy) => {
       e.t -= dt;
       if (e.t <= 0) {
         for (const a of e.shots) G.projs.push({ x:e.x + Math.cos(a) * 18, y:e.y - 10 + Math.sin(a) * 12, vx:Math.cos(a) * 150, vy:Math.sin(a) * 150, r:5, life:1.4, dmg:12, owner:'e', kind:'glob' });
-        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, r0:10, r1:30, th:3, t:0, d:.25, col:'#7fe07a' }); sfx.fire(); shake(2, .1);
+        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, h: 8, r0:10, r1:30, th:3, t:0, d:.25, col:'#7fe07a' }); sfx.fire(); shake(2, .1);
         if (e.volley > 0) { e.volley--; e.shots = e.shots.map(a => a + Math.PI / e.shots.length); rbWind(e, 'sprayWind', .35, e.shots.map(a => ({ k:'lane', a, L:110, W:14 }))); }
         else { e.state = 'idle'; e.tele = null; e.t = rr(.7, 1.1) * (p2 ? .75 : 1); }
       }
@@ -232,7 +232,7 @@ AI.dragon = (e, dt, d, dx, dy) => {
     case 'freezeWind':                                                 // 凍結吐息：一圈冰片 → 飛 0.45 秒停住 → 停 0.7 秒 → 全部轉向你射過來
       e.t -= dt; if (e.t <= 0) { e.tele = null; const n = p2 ? 16 : 12, a0 = rr(0, TAU);
         for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; G.projs.push({ x:e.x + Math.cos(a) * 16, y:e.y - 12 + Math.sin(a) * 12, vx:Math.cos(a) * 160, vy:Math.sin(a) * 160, r:5, life:3.4, dmg:14, owner:'e', kind:'ember', pause:[.45, .7 + i * .02, 190] }); }
-        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, r0:6, r1:50, th:4, t:0, d:.35, col:'#a8dcff' }); sfx.skill(); shake(3, .15);
+        G.fx.push({ k:'warp', x:e.x, y:e.y - 8, h: 8, r0:6, r1:50, th:4, t:0, d:.35, col:'#a8dcff' }); sfx.skill(); shake(3, .15);
         if (--e.waves > 0) rbWind(e, 'freezeWind', .55); else { e.state = 'idle'; e.t = rr(.5, .8); } }
       break;
   }

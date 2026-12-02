@@ -1700,6 +1700,38 @@ const pageScript = async () => {
     }
   });
 
+  const render0 = render;
+  run('3D 特效：刀光照立牌 1:1 跟刀身對齊（往北揮不再切過帽子），蓄力圈畫成真的躺在 3D 地上（不畫到 2D 疊圖、不再壓扁兩次）', () => {
+    const t3 = imp0.t3, { three } = imp0.iso, C = imp0.cvs, gnd = imp0.gnd;
+    const savedFx = G.fx.slice(), savedParts = G.parts.slice(), savedE = G.enemies.slice();
+    const snap = () => C.ctx.getImageData(0, 0, C.cv.width, C.cv.height).data, cam = imp0.pl.cam;
+    const render = () => { G.shakeT = 0; cam.x = G.me.x - C.LW / 2; cam.y = G.me.y - 8 - C.LH / 2; render0(); };   // 鏡頭直接對準主角（前面的測試可能把主角搬走了，鏡頭還在追）
+    try {
+      three.on = true; t3.setThreeVisible(true);
+      G.fx.length = 0; G.parts.length = 0; G.enemies.length = 0; render(); render(); const base = snap();
+      // 1. 蓄力圈（腳底的 warp）：變成 3D 地上的四邊形，2D 疊圖一個像素都沒多
+      G.fx.push({ k: 'warp', x: G.me.x, y: G.me.y, r0: 4, r1: 26, th: 3, t: .1, d: .3, col: '#ffd04a' });
+      render(); const ring = snap(), q = t3.fxGroundQuads();
+      let diff = 0; for (let i = 3; i < base.length; i += 4) if (ring[i] !== base[i]) diff++;
+      if (!(q > 0)) throw new Error(`蓄力圈沒有畫進 3D 地面（四邊形 ${q} 個）`);
+      if (diff > 0) throw new Error(`蓄力圈還畫到 2D 疊圖（多了 ${diff} px）`);
+      if (gnd.fxOpt.round || gnd.fxOpt.rec) throw new Error('畫完貼地特效，fxOpt 的開關沒有關回來（2D 會被畫成正圓）');
+      // 2. 往北揮的刀光（跟著主角、中心在胸口 y - 7、半徑 30、壓扁 0.8）：最上緣應該在腳底往上 7 + 24 = 31（立牌 1:1）。
+      //    以前貼在地上會被鏡頭再壓 0.81 → 只有約 25，刀光會切過帽子
+      G.fx.length = 0; render(); const b2 = snap();
+      G.fx.push({ k: 'smear', follow: G.me, a0: -Math.PI, a1: 0, r: 30, w: 8, sw: .1, hold: 1, delay: 0, t: .1, d: 1.1, cols: ['#8fb0ff', '#e8e2ff', '#ffffff'], sy: .8 });
+      render(); const s2 = snap(), W = C.cv.width, F = C.F;
+      const fx0 = t3.ovX(G.me.x, G.me.y), fy0 = t3.ovY(G.me.x, G.me.y);
+      let top = 1e9; for (let y = 0; y < C.cv.height; y++) { for (let x = Math.round((fx0 - 4) * F); x <= Math.round((fx0 + 4) * F); x++) { const o = (y * W + x) * 4 + 3; if (s2[o] !== b2[o]) { top = y; break; } } if (top < 1e9) break; }
+      const rise = fy0 - top / F;
+      if (!(Math.abs(rise - 31) < 2.5)) throw new Error(`往北揮的刀光最上緣在腳底往上 ${rise.toFixed(1)}（應該約 31，跟立牌上的刀身一樣高）`);
+      log.push(`  蓄力圈：3D 地面 ${q} 個四邊形、2D 疊圖 +0 px；往北刀光最上緣：腳底往上 ${rise.toFixed(1)}（目標 31）`);
+    } finally {
+      G.fx = savedFx; G.parts = savedParts; G.enemies = savedE;
+      three.on = false; t3.setThreeVisible(false);
+    }
+  });
+
   run('3D 效能實驗：四個開關（陰影、點光源、打光、混色）關掉再打開，材質都換得回來', () => {
     const t3 = imp0.t3, { three } = imp0.iso, fx3 = t3.fx3;
     try {

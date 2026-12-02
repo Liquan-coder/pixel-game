@@ -82,7 +82,7 @@ const FAR = 150;
 function projMult(p, e) {
   if (!p.far) return p.mult;
   const d = Math.hypot(p.x - p.x0, p.y - p.y0), k = Math.min(1, d / FAR);
-  if (k > .8) G.fx.push({ k:'warp', x:e.x, y:e.y - 8, r0:3, r1:14, th:2, t:0, d:.18, col:'#ffffff' });
+  if (k > .8) G.fx.push({ k:'warp', x:e.x, y:e.y - 8, h: 8, r0:3, r1:14, th:2, t:0, d:.18, col:'#ffffff' });
   return p.mult * (.8 + .55 * k);
 }
 function boomMotion(p, dt) {

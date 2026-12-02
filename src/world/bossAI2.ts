@@ -86,7 +86,7 @@ AI.mushking = (e, dt, d, dx, dy) => {
     case 'sporeWind':
       e.t -= dt; if (e.t <= 0) { e.tele = null;
         for (const a of e.shots) G.projs.push({ x: e.x + Math.cos(a) * 18, y: e.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, r: 4, life: 1.6, dmg: 12, owner: 'e', kind: 'spore' });
-        G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, r0: 10, r1: 34, th: 3, t: 0, d: .25, col: '#c46ad8' }); sfx.fire(); e.state = 'idle'; e.t = rr(.7, 1) * (p2 ? .8 : 1); }
+        G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, h: 14, r0: 10, r1: 34, th: 3, t: 0, d: .25, col: '#c46ad8' }); sfx.fire(); e.state = 'idle'; e.t = rr(.7, 1) * (p2 ? .8 : 1); }
       break;
     case 'cloudWind':
       e.t -= dt; if (e.t <= 0) { e.tele = null; for (const o of e.cpts) addPool(e, o.x, o.y, 26, p2 ? 4 : 3, 7, SP); sfx.skill(); e.state = 'idle'; e.t = rr(.6, .9); }
@@ -178,7 +178,7 @@ AI.lich = (e, dt, d, dx, dy) => {
       if (d < 50) stepToward(e, e.x - dx, e.y - dy, 30, dt); else if (d > 110) stepToward(e, e.tgt.x, e.tgt.y, 30, dt);   // 保持距離
       if (e.t <= 0) { const r = Math.random(); e.aim = Math.atan2(dy, dx);
         if (p2 && e.splitT <= 0) { rbWind(e, 'summonWind', .8, [{ k: 'circle', r: 30 }]); e.splitT = 14; }
-        else if (r < .22 || d < 40) { e.state = 'blinkOut'; e.t = .35; G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, r0: 24, r1: 2, th: 4, t: 0, d: .35, col: '#6ae04a' }); sfx.blink(); }
+        else if (r < .22 || d < 40) { e.state = 'blinkOut'; e.t = .35; G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, h: 8, r0: 24, r1: 2, th: 4, t: 0, d: .35, col: '#6ae04a' }); sfx.blink(); }
         else if (D.id === 'mistwitch' && r < .5) { const n = p2 ? 16 : 10; e.shots = []; for (let i = 0; i < n; i++) e.shots.push(i / n * TAU + rr(0, .3));   // 霧林女妖：鬼火漩渦出得比較常
           rbWind(e, 'ringWind', .6, [{ k: 'circle', r: 30 }]); }
         else if (r < .55) { e.vol = p2 ? 2 : 1; rbWind(e, 'boltWind', .5, [-1, 0, 1].map(k => ({ k: 'lane', a: e.aim + k * .28, L: 150, W: 12 }))); }
@@ -190,7 +190,7 @@ AI.lich = (e, dt, d, dx, dy) => {
     case 'blinkOut':                                                   // 消失 → 出現在玩家附近的另一邊
       e.t -= dt; if (e.t <= 0) { const a = rr(0, TAU), o = { x: e.tgt.x + Math.cos(a) * 80, y: e.tgt.y + Math.sin(a) * 60 }; keepIn(o, D, 24);
         if (!collides(o.x, o.y, e.r)) { e.x = o.x; e.y = o.y; }
-        G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, r0: 2, r1: 26, th: 4, t: 0, d: .35, col: '#9aff6a' }); e.state = 'idle'; e.t = .5; }
+        G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, h: 8, r0: 2, r1: 26, th: 4, t: 0, d: .35, col: '#9aff6a' }); e.state = 'idle'; e.t = .5; }
       break;
     case 'boltWind':
       e.t -= dt; if (e.t > .15) { e.aim = Math.atan2(dy, dx); e.tele = [-1, 0, 1].map(k => ({ k: 'lane', a: e.aim + k * .28, L: 150, W: 12 })); }

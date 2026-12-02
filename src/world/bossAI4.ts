@@ -67,7 +67,7 @@ function stagger(e, t: number) {
 /* 架招被打到：格擋（鏘）→ 馬上用 then 那一招反擊，預警很短 */
 function riposte(e, pl) {
   if (!e.guard) return; e.guard = false; e.onGuard = null;
-  G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, r0: 6, r1: 34, th: 4, t: 0, d: .25, col: '#ffffff' }); burst(e.x, e.y - 14, 'sparks', 18);
+  G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, h: 14, r0: 6, r1: 34, th: 4, t: 0, d: .25, col: '#ffffff' }); burst(e.x, e.y - 14, 'sparks', 18);
   G.hitStop = Math.max(G.hitStop, .1); shake(4, .2); sfx.hit();
   const [m, mo] = e.mo?.then || ['sweep', { r: 60, half: 1.2, k: 1.4 }]; e.chain = null;
   startMove(e, m, mo, pl.x - e.x, pl.y - e.y); e.t = e.wt = .18;
@@ -82,13 +82,13 @@ export function startMore(e, m: string, mo, dx: number, dy: number) {
     case 'grid': e.gridN = p2 ? 2 : 1; e.gridA = Math.random() < .5 ? 0 : Math.PI / 4; rbWind(e, 'gridWind', (mo.wind || .9) * wk, gridTele(e, mo)); break;
     case 'meteor': e.state = 'meteorCast'; e.mN = 0; e.mT = 0; e.t = e.wt = (mo.n + (p2 ? 2 : 0)) * (mo.gap || .3) + .3; e.tele = null; e.act = { k: 'plant', t0: G.time, aim: e.aim }; sfx.skill(); break;
     case 'counter': e.state = 'guard'; e.t = e.wt = mo.dur || 1.4; e.tele = null; e.guard = true; e.onGuard = (pl) => riposte(e, pl);
-      e.act = { k: 'guard', t0: G.time, aim: e.aim }; G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, r0: 30, r1: 10, th: 3, t: 0, d: .3, col: '#ffffff' }); sfx.skill(); break;
+      e.act = { k: 'guard', t0: G.time, aim: e.aim }; G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, h: 14, r0: 30, r1: 10, th: 3, t: 0, d: .3, col: '#ffffff' }); sfx.skill(); break;
     case 'grab': rbWind(e, 'grabWind', (mo.wind || .6) * wk, laneTele(e, mo)); break;
     case 'orb': rbWind(e, 'orbWind', (mo.wind || .7) * wk, [{ k: 'circle', r: 24 }]); break;
     case 'boomerang': rbWind(e, 'boomWind', (mo.wind || .6) * wk, laneTele(e, { L: mo.L, W: 12 })); break;
     case 'orbit': rbWind(e, 'orbitWind', (mo.wind || .6) * wk, [{ k: 'circle', r: (mo.r || 30) + 8 }]); break;
     case 'blink': e.state = 'blinkOut'; e.t = e.wt = .4; e.tele = null; e.hidden = e.immune = true; e.act = { k: 'blink', t0: G.time, aim: e.aim };
-      burst(e.x, e.y - 12, TH(e).impact, 18); G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, r0: 20, r1: 4, th: 3, t: 0, d: .25, col: colsOf(e)[1] }); sfx.dodge(); break;
+      burst(e.x, e.y - 12, TH(e).impact, 18); G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, h: 12, r0: 20, r1: 4, th: 3, t: 0, d: .25, col: colsOf(e)[1] }); sfx.dodge(); break;
     case 'mirage': {                                                         // 分身：真身照常出招，分身在你周圍同一個距離、一起出同一招
       const T = e.tgt, d = clamp(Math.hypot(dx, dy), 70, 110), b = Math.atan2(e.y - T.y, e.x - T.x), n = mo.n + (p2 ? 1 : 0), m2 = mo.m || 'charge', o2 = mo.mo || {};
       startMove(e, m2, o2, dx, dy); const wind = e.t;
@@ -133,7 +133,7 @@ export function tickMore(e, dt: number) {
           o.x += Math.cos(o.a) * o.spd * dt; o.y += Math.sin(o.a) * o.spd * dt;
           if (hitNear(o.x, o.y + 6, 7, o.dmg)) { o.dead = true; burst(o.x, o.y, T.impact, 10); return false; } }
         else { const tx = e.x, ty = e.y - 14, d = Math.hypot(tx - o.x, ty - o.y);
-          if (d < e.r + 4) { o.dead = true; burst(o.x, o.y, 'sparks', 20); G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, r0: 6, r1: 40, th: 5, t: 0, d: .35, col: '#ffffff' });
+          if (d < e.r + 4) { o.dead = true; burst(o.x, o.y, 'sparks', 20); G.fx.push({ k: 'warp', x: e.x, y: e.y - 14, h: 14, r0: 6, r1: 40, th: 5, t: 0, d: .35, col: '#ffffff' });
             if (!e.hidden && !e.immune) { damageEnemy(o.by, e, o.mult, o.x, o.y, { heavy: true }); if (!(e.z > 0) && e.hp > 0) stagger(e, o.stun); }
             return false; }
           const v = Math.min(d, 280 * dt); o.x += (tx - o.x) / d * v; o.y += (ty - o.y) / d * v; }
@@ -239,7 +239,7 @@ export function moreStates(e, dt: number, dx: number, dy: number): boolean {
     case 'blinkOut':                                                       // 瞬移：消失 0.4 秒 → 出現在你背後 → 馬上出招（預警只有一半）
       if (e.t <= 0) { const tg = e.tgt, f = tg.face ?? Math.atan2(tg.y - e.y, tg.x - e.x), d = o.d || 30, q = { x: tg.x - Math.cos(f) * d, y: tg.y - Math.sin(f) * d * .8 };
         keepIn(q, D, e.r); e.x = q.x; e.y = q.y; e.hidden = e.immune = false; e.flip = tg.x < e.x;
-        burst(e.x, e.y - 12, T.impact, 18); G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, r0: 4, r1: 26, th: 3, t: 0, d: .25, col: C[1] }); sfx.dodge();
+        burst(e.x, e.y - 12, T.impact, 18); G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, h: 12, r0: 4, r1: 26, th: 3, t: 0, d: .25, col: C[1] }); sfx.dodge();
         const [m, mo] = o.then || ['sweep', { r: 56, half: 1.1, k: 1.2 }]; e.chain = null; startMove(e, m, mo, tg.x - e.x, tg.y - e.y); e.t *= .55; e.wt = e.t; }
       break;
   }

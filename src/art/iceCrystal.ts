@@ -90,5 +90,5 @@ export function drawIceCrystal(x: number, feetY: number, age: number, left: numb
 export function iceShatter(x: number, feetY: number) {
   for (let i = 0; i < 22; i++) { const a = rr(0, TAU), v = rr(40, 120);
     G.parts.push({ x: x + rr(-5, 5), y: feetY - rr(2, 17), vx: Math.cos(a) * v, vy: Math.sin(a) * v * .6 - 40, life: rr(.35, .7), max: .7, col: pick([PAL.j, PAL.i, PAL.h, PAL.g, PAL.e, PAL.d]), s: Math.random() < .4 ? 2 : 1, g: 260 }); }
-  G.fx.push({ k: 'ring', x, y: feetY - 6, r0: 4, r1: 20, t: 0, d: .22, col: PAL.i });
+  G.fx.push({ k: 'ring', x, y: feetY - 6, h: 6, r0: 4, r1: 20, t: 0, d: .22, col: PAL.i });
 }

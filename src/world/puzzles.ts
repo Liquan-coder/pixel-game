@@ -271,7 +271,7 @@ function light(p: Puz, b: Brazier, pl: Player) {
   if (p.order[p.got] === b.sym) { p.got++; if (p.got >= 4) openGate(p); return; }
   // 點錯：火焰暴走 → 燒你一下、叫出兩隻守衛，火全部熄掉
   p.got = 0; for (const x of p.braz) x.lit = false;
-  for (const x of p.braz) { burst(x.x, x.y - 10, 16, '#ff6a2a', 90); G.fx.push({ k: 'warp', x: x.x, y: x.y - 6, r0: 4, r1: 30, th: 4, t: 0, d: .4, col: '#ff8a3a' }); }
+  for (const x of p.braz) { burst(x.x, x.y - 10, 16, '#ff6a2a', 90); G.fx.push({ k: 'warp', x: x.x, y: x.y - 6, h: 6, r0: 4, r1: 30, th: 4, t: 0, d: .4, col: '#ff8a3a' }); }
   G.hitCtx = { lv: p.d.lv }; hurtPlayer(pl, Math.round(base(p) * .6), b.x, b.y, { burn: 2 }); G.hitCtx = null;
   for (let k = 0; k < 2; k++) { const a = rr(0, TAU), e = makeEnemy(p.d.kinds[0], p.d.lv, pl.x + Math.cos(a) * 50, pl.y + Math.sin(a) * 30);
     e.state = 'chase'; G.enemies.push(e); G.fx.push({ k: 'warp', x: e.x, y: e.y, r0: 2, r1: 16, th: 3, t: 0, d: .4, col: '#c8a8ff' }); }

@@ -67,14 +67,14 @@ function start(e, M: MDef) {
     objs.push({ obj: true, x, y, r: 9, hp: HITS, maxHp: HITS, lv: e.lv, dead: false, hatched: false, k: M.obj, owner: e, flash: 0, hatchT: M.hatch ? HATCH + k * .8 : 0, ph: rr(0, 9), kx: 0, ky: 0, state: 'obj', mark: 0 }); }
   e.mech = { M, t: 0, objs, tele: null, st: '', tx: e.x, ty: e.y, pend: [], px: e.x, py: e.y, pz: 0, hintT: 0 };
   e.immune = true;
-  sfx.skill(); G.fx.push({ k: 'warp', x: e.x, y: e.y - 10, r0: 6, r1: 40, th: 4, t: 0, d: .5, col: M.col[1] });
+  sfx.skill(); G.fx.push({ k: 'warp', x: e.x, y: e.y - 10, h: 10, r0: 6, r1: 40, th: 4, t: 0, d: .5, col: M.col[1] });
   const verb = M.kind === 'burrow' ? '震塌' : M.kind === 'sky' ? '打壞' : '打碎';
   toast(d.short + '被護盾包住了……引牠的攻擊' + verb + '四周的' + M.name + (M.hatch ? '（太慢會孵化）' : ''), M.col[2]);
 }
 function finish(e, clean: boolean) {
   const M: MDef = e.mech.M, left = e.mech.objs.filter(o => !o.dead); e.mech = null; e.immune = false; e.mi = (e.mi || 0) + 1;
   if (left.length) { const h = Math.round(e.maxHp * BLAST.heal * left.length); e.hp = Math.min(e.maxHp, e.hp + h);   // 時間到：剩下的物件把力量灌回 Boss
-    for (const o of left) { G.fx.push({ k: 'warp', x: o.x, y: o.y - 8, r0: 20, r1: 2, th: 3, t: 0, d: .4, col: M.col[2] });
+    for (const o of left) { G.fx.push({ k: 'warp', x: o.x, y: o.y - 8, h: 8, r0: 20, r1: 2, th: 3, t: 0, d: .4, col: M.col[2] });
       for (let i = 0; i < 10; i++) { const u = i / 10; G.parts.push({ x: o.x + (e.x - o.x) * u, y: o.y - 10 + (e.y - 14 - o.y + 10) * u, vx: rr(-10, 10), vy: rr(-20, 0), life: .4 + u * .4, max: .8, col: pick(M.col), star: rr(.8, 1.8), drag: 2 }); } }
     G.nums.push({ x: e.x, y: e.y - 40, txt: '+' + h, col: '#7aff9a', t: 0, d: 1.2 }); }
   dust(e.x, e.y, M.kind === 'burrow' ? 'dust' : 'stars', 34); quakeFx(e.x, e.y, 50); shake(7, .4); sfx.boom();
@@ -85,7 +85,7 @@ function finish(e, clean: boolean) {
 function breakObj(o) {
   o.dead = true; sfx.boom(); shake(3, .15); const C = o.owner.mech?.M.col || ['#888', '#ccc', '#fff'];
   for (let i = 0; i < 18; i++) { const a = rr(0, TAU), s = rr(40, 120); G.parts.push({ x: o.x, y: o.y - 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s * .7 - 30, life: rr(.4, .8), max: .8, col: pick(C), s: 1, g: 260 }); }
-  G.fx.push({ k: 'warp', x: o.x, y: o.y - 6, r0: 4, r1: 26, th: 3, t: 0, d: .35, col: C[2] });
+  G.fx.push({ k: 'warp', x: o.x, y: o.y - 6, h: 6, r0: 4, r1: 26, th: 3, t: 0, d: .35, col: C[2] });
   if (!o.hatched) (o.owner.mblast ||= []).push({ x: o.x, y: o.y, t: BLAST.delay, col: C });   // 0.45 秒後原地炸開
 }
 /* 物件碎掉後的爆炸：放在 Boss 身上（不是 mech 上），最後一個物件碎掉、機制結束了也照樣會炸 */

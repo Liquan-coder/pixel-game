@@ -53,7 +53,7 @@ export function iframeHit(pl: Player) {
   G.slowT = .3;                                                          // 時間變慢（main.ts）
   const x = pl.dodgeX, y = pl.dodgeY;
   G.ghosts.push({ x, y, flip: pl.flip, life: .45, max: .45 });          // 原地留下一個殘影
-  G.fx.push({ k: 'ring', x, y: y - 4, r0: 4, r1: 30, t: 0, d: .35, col: '#e8dcff' });
+  G.fx.push({ k: 'ring', x, y: y - 4, h: 4, r0: 4, r1: 30, t: 0, d: .35, col: '#e8dcff' });
   G.fx.push({ k: 'flash', a: .12, col: '#e8dcff', t: 0, d: .15 });
   for (let i = 0; i < 16; i++) { const a = rr(0, TAU), v = rr(40, 110); G.parts.push({ x, y: y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(.3, .55), max: .55, col: pick(['#ffffff', '#e8dcff', '#b49cff']), star: rr(.8, 2), drag: 4 }); }
   sfx.perfect();
@@ -70,7 +70,7 @@ function tickDecoys(dt: number) {
     if (Math.random() < dt * 40) G.parts.push({ x: d.x + rr(-6, 6), y: d.y - rr(2, 18), vx: 0, vy: -rr(10, 25), life: .3, max: .3, col: pick(['#e8dcff', '#b49cff']), star: rr(.6, 1.2) });   // 殘影身上的光
     if (d.t > 0) continue; decoys.splice(i, 1);
     H.aoe(d.pl, d.x, d.y, 36, d.mult, { heavy: true });               // 爆炸
-    G.fx.push({ k: 'ring', x: d.x, y: d.y - 4, r0: 6, r1: 38, t: 0, d: .35, col: '#b49cff' });
+    G.fx.push({ k: 'ring', x: d.x, y: d.y - 4, h: 4, r0: 6, r1: 38, t: 0, d: .35, col: '#b49cff' });
     for (let k = 0; k < 24; k++) { const a = rr(0, TAU), v = rr(60, 150); G.parts.push({ x: d.x, y: d.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(.3, .6), max: .6, col: pick(['#ffffff', '#e8dcff', '#9a7cff', '#6a4ad0']), star: rr(1, 2.4), drag: 4 }); }
     H.shake(3, .15); sfx.boom();
   }
@@ -81,7 +81,7 @@ const RAGE_CAP = .6, RAGE_SECS = 6;
 export function playerHurt(pl: Player, v: number) {
   if (!T(pl).rage) return;
   pl.rage = Math.min(pl.maxHp * RAGE_CAP, (pl.rage || 0) + v); pl.rageT = G.time + RAGE_SECS;
-  G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, r0: 3, r1: 16, t: 0, d: .25, col: '#ff5a3a' });
+  G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, h: 4, r0: 3, r1: 16, t: 0, d: .25, col: '#ff5a3a' });
 }
 export const rageFrac = (pl: Player) => pl.rage > 0 ? pl.rage / (pl.maxHp * RAGE_CAP) : 0;   // 頭上的怒氣圖示（game/status.ts）
 
@@ -91,7 +91,7 @@ export function buildHit(pl: Player, e: Enemy, v: number, crit: boolean, proc: b
   if (!proc && t.rage && pl.rage > 0) {                                  // 反傷流：怒氣一次打回去
     const extra = Math.round(pl.rage * t.rage / 100 * retalMul(pl)); v += extra;   // 耐力：反擊更痛
     pl.rage = 0;
-    G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 4, r1: 34, t: 0, d: .35, col: '#ff5a3a' });
+    G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 4, r1: 34, t: 0, d: .35, col: '#ff5a3a' });
     for (let k = 0; k < 22; k++) { const a = rr(0, TAU), s = rr(60, 160); G.parts.push({ x: e.x, y: e.y - 8, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rr(.3, .55), max: .55, col: pick(['#ff5a3a', '#ffb040', '#ffffff', '#c8201a']), star: rr(1, 2.2), drag: 4 }); }
     G.hitStop = Math.max(G.hitStop, .08); H.shake(5, .2); sfx.boom();
   }

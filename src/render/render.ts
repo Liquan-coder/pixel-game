@@ -39,6 +39,9 @@ import { add3DRect, add3DStar, captureEnts, drawThree, ov, ovX, ovY, scrAng3, th
 import { ground } from './groundAt';
 /** 特效的錨點（量斜度用）：有 x, y 用它；跟著角色的（f.o）用角色；閃電用起點；都沒有就用主角 */
 const fxX = (f: any) => f.x ?? f.o?.x ?? f.pts?.[0]?.[0] ?? G.me.x, fxY = (f: any) => f.y ?? f.o?.y ?? f.pts?.[0]?.[1] ?? G.me.y;
+/** 3D 特效的畫法：1 = 貼地的圈（ground.flat）、2 = 身體高度照立牌畫（ground.up）、0 = 照舊貼地斜轉（ground.at）。warp 的 sy:1 是正對鏡頭的光圈（杖頭、命中），其他是地上的圈 */
+const FX_FLAT = new Set(['ring', 'quake', 'rune']), FX_UP = new Set(['smear', 'star', 'lance', 'line', 'slash', 'aline', 'cres', 'zap', 'arc', 'streak']);
+const fxPlace = (f: any) => f.k === 'warp' ? (f.sy === 1 ? 2 : 1) : FX_FLAT.has(f.k) ? 1 : FX_UP.has(f.k) ? 2 : 0;
 import { dep, drawIsoGround, flat, iso, isoCam, isoWorldList, scrAng, sX, sY, upright } from './iso';
 import { DECO } from '../world/deco';
 
@@ -228,9 +231,7 @@ function renderInner() {
   });
   if (iso.on) flat();
   let fx2d = false;
-  for (const f of G.fx) ground.at(fxX(f), fxY(f), () => {             // 3D：每個特效在自己的位置量斜度（同上）
-    if (T3 && (f.k === 'rghost' || f.k === 'bghost' || f.k === 'wghost')) return;
-    fx2d = true;
+  const drawFx1 = (f: any) => {
     const k = f.t / f.d; ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.col; ctx.fillStyle = f.col;
     if (drawBossFx(f, k, L)) return;                                 // 水柱 / 插地的劍 / 舌頭、鎖鏈、光束……（render/bossFx.ts）
     if (f.k === 'smear') drawSmear(f);
@@ -267,7 +268,19 @@ function renderInner() {
     else if (f.k === 'aline') { const len = f.len * (.6 + .4 * k); artPath(); artLine(f.x, f.y, f.x + Math.cos(f.a) * len, f.y + Math.sin(f.a) * len, 1); ctx.fill(); }
     else if (f.k === 'slash') { const w = 3 * (1 - k) + 1, len = f.len * (.7 + .3 * k);
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.fillRect(-len / 2, -w / 2, len, w); ctx.restore(); }
-  });
+  };
+  /* 3D 的特效分三種畫法（2D 全部直接畫）：
+     · 貼地的圈（蓄力圈、魔法陣、地震波、光圈）→ ground.flat：真的躺在 3D 地上，北邊那半圈被角色擋住；f.h = 圈離地多高
+     · 身體高度、跟著武器的（刀光、槍芒、刀尖星、速度線、閃電、正對鏡頭的 sy:1 光圈）→ ground.up：照立牌 1:1，跟刀身對齊
+     · 其他（Boss 特效、噬魂的魂、沙暴…）→ ground.at：照舊貼在地上 */
+  for (const f of G.fx) {
+    if (T3 && (f.k === 'rghost' || f.k === 'bghost' || f.k === 'wghost')) continue;
+    const pl = T3 ? fxPlace(f) : 0;
+    if (pl === 1) { if (ground.flat(f.x, f.y, () => drawFx1(f), f.h || 0)) fx2d = true; }
+    else if (pl === 2) { fx2d = true; const P = f.follow, z = f.k === 'zap' ? f.pts[f.pts.length - 1] : null;   // 腳底：跟著誰就用誰的；閃電用打到的那一端；其他的 y 是身體高度（約腳底往上 7）
+      ground.up(P ? P.x : z ? z[0] : f.k === 'streak' ? f.x1 : f.x, P ? P.y : z ? z[1] + 6 : f.k === 'streak' ? f.y1 + 8 : f.y + 7, () => drawFx1(f)); }
+    else { fx2d = true; ground.at(fxX(f), fxY(f), () => drawFx1(f)); }   // 3D：每個特效在自己的位置量斜度（同上）
+  }
   ctx.globalAlpha = 1;
   if (T3) {
     // 3D 模式：水波閃光、浮塵、方塊粒子與星光粒子直接合批進 3D，騎狼衝刺與平常走路時 2D 疊圖完全零繪製、零 clearRect、零 Safari 雙畫布合成
@@ -278,8 +291,9 @@ function renderInner() {
     }
     for (const p of G.parts) {
       const a = Math.min(1, p.life / p.max * 1.5);
-      if (p.star) add3DStar(p.x, p.y, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col, a);
-      else { const z = (p.s || 1) * 2 * HK; add3DRect(p.x, p.y, z, z, p.col, a, 2, 1.3); }
+      const py = p.fy ?? p.y, lift = p.fy === undefined ? 0 : p.fy - p.y;   // p.fy = 腳底（刀光、蓄力的星光）：立在腳底、往上抬，跟 ground.up 畫的刀光同一個高度
+      if (p.star) add3DStar(p.x, py, p.star * (.55 + .45 * Math.sin(G.time * 28 + p.max * 40)) * Math.min(1, p.life / p.max * 2), p.col, a, 2, 1.3, lift);
+      else { const z = (p.s || 1) * 2 * HK; add3DRect(p.x, py, z, z, p.col, a, 2, 1.3, lift); }
     }
     for (const m of G.motes) {
       const a = Math.max(0, Math.min(1, m.t, m.life - m.t) * (m.glow ? (.5 + .5 * Math.sin(G.time * 4 + m.ph)) : .5));

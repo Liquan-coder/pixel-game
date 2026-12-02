@@ -48,7 +48,7 @@ export function toggleMount(pl: Player) {
 function mountUp(pl: Player) {
   stopCharge(pl); pl.chargeArm = false;
   pl.ride = true; pl.rideIn = .35; pl.rideRun = 0; sfx.howl();
-  G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, r0:6, r1:30, t:0, d:.4, col:'#c8b0ff' });
+  G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, h: 6, r0:6, r1:30, t:0, d:.4, col:'#c8b0ff' });
   for (let i = 0; i < 22; i++) { const a = rr(0, TAU), s = rr(30, 90);
     G.parts.push({ x:pl.x + rr(-14, 14), y:pl.y - rr(2, 22), vx:Math.cos(a) * s, vy:Math.sin(a) * s * .5 - 10, life:rr(.35, .7), max:.7, col:pick(STARC), star:rr(1, 2.6), drag:4 }); }
 }

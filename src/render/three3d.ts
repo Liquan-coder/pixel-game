@@ -19,7 +19,7 @@ import { gpuBake, gpuOK, gpuRelease } from './gpuGround';
 import { FACE_TILES, FACE_V, cliffOpt, faceMat, rockGeo, rockMat, roughTile, roughTileGeo } from './cliff3d';
 import { HERO } from '../art/hero';
 import { iso, perf, three } from './isoState';
-import { ground } from './groundAt';
+import { RectPath, fxOpt, ground } from './groundAt';
 import { isPropKey, propOf, type MkMat } from './props3d';
 
 const U = 1 / TS;                                                      // 世界像素 → 3D 單位
@@ -154,7 +154,7 @@ function init() {
   cam.position.set(0, Math.sin(PITCH), Math.cos(PITCH)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();   // 在南邊（+Z）上方往北看
   CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
   setSU();
-  ground.at = groundAt;
+  ground.at = groundAt; ground.up = groundUp; ground.flat = groundFlat;
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4
@@ -184,6 +184,7 @@ function init() {
   const warmObjs: THREE.Mesh[] = [
     addW(new THREE.Mesh(gCol4, entMat(WHITE, false)), false, false),     // 角色／怪／殘影／粒子（不接影、不投影、RGBA 頂點色）
     addW(new THREE.Mesh(gCol4, entMat(WHITE, true)), false, false),      // 發光（Additive）角色特效
+    addW(new THREE.Mesh(gCol4, gfxMat()), false, false),                 // 貼地的特效（蓄力圈、魔法陣，不受光照）
     addW(new THREE.Mesh(quadGeo, wTex), true, true),                     // 地形、岩壁、房子牆／屋頂／山牆、石造地標（接影＋投影）
     addW(new THREE.Mesh(quadGeo, chimneyMat), true, true),               // 煙囪、純色地標（接影＋投影）
     addW(new THREE.Mesh(quadGeo, chimneyMat), false, false),             // 風車葉片等不接影純色物件
@@ -776,12 +777,15 @@ function billPose(b: Bill, fx: number, fy: number) {
    不真的畫，而是記下「哪張圖、四個角在哪、透明度」，在 3D 裡用同一個位置畫出來。
    每張圖只在第一次出現時上傳（走路的每一格、每把武器、每隻怪），之後每一幀只送位置 → 幾十 KB，不是幾百 MB。
    攔不到的指令（少數的路徑、文字）照常畫在疊在上面的 2D 畫布，位置一樣對得上 */
-type Batch = { pos: number[]; uv: number[]; col: number[]; n: number; tex: THREE.Texture; add: boolean };
+type Batch = { pos: number[]; uv: number[]; col: number[]; n: number; tex: THREE.Texture; add: boolean; fx?: boolean };
 const texOf = new WeakMap<object, THREE.Texture>();
 const matNorm = new WeakMap<THREE.Texture, THREE.MeshLambertMaterial>();   // 全域共用材質（避免每個 pool 各自建一份、越積越多）
 const matAdd = new WeakMap<THREE.Texture, THREE.MeshBasicMaterial>();
 const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
-const batches = new Map<THREE.Texture, Batch>(), addBatches = new Map<THREE.Texture, Batch>();
+const batches = new Map<THREE.Texture, Batch>(), addBatches = new Map<THREE.Texture, Batch>(), fxBatches = new Map<THREE.Texture, Batch>();   // fx = 貼地的特效（不受光照，見 groundFlat）
+let fxMatV: THREE.Material;
+/** 貼地特效的材質：不受光照（光圈、魔法陣是發光的，用立牌的打光會變暗變灰），深度跟角色一樣讓 ENT_BIAS，前後關係照幾何 */
+const gfxMat = () => fxMatV ??= depthBias(new THREE.MeshBasicMaterial({ map: WHITE, vertexColors: true, transparent: true, alphaTest: .02, side: THREE.DoubleSide, premultipliedAlpha: true }), ENT_BIAS);
 const batchPool: Batch[] = []; let batchUsed = 0;
 let entCount = 0, upBytes = 0;
 const cur = { x: 0, y: 0, ox: 0, oy: 0, q: 0, foot: new THREE.Vector3() };
@@ -809,11 +813,11 @@ function cssColor(s: string): number[] | null {                         // '#rrg
   if (colorCache.size < 512) colorCache.set(s, c);
   return c;
 }
-function getBatch(tex: THREE.Texture, add: boolean): Batch {
-  const map = add ? addBatches : batches; let B = map.get(tex); if (B) return B;
+function getBatch(tex: THREE.Texture, add: boolean, fx = false): Batch {
+  const map = fx ? fxBatches : add ? addBatches : batches; let B = map.get(tex); if (B) return B;
   B = batchPool[batchUsed++];
-  if (!B) { B = { pos: [], uv: [], col: [], n: 0, tex, add }; batchPool.push(B); }
-  else { B.pos.length = 0; B.uv.length = 0; B.col.length = 0; B.n = 0; B.tex = tex; B.add = add; }
+  if (!B) { B = { pos: [], uv: [], col: [], n: 0, tex, add, fx }; batchPool.push(B); }
+  else { B.pos.length = 0; B.uv.length = 0; B.col.length = 0; B.n = 0; B.tex = tex; B.add = add; B.fx = fx; }
   map.set(tex, B); return B;
 }
 const WHITE_COL = [1, 1, 1, 1];
@@ -876,7 +880,7 @@ export function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); ret
 /** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影、機關…）。回傳是否寫到 2D 疊圖（給 render.ts 判斷下幀是否要 clearRect） */
 export function captureEnts(items: any[]): boolean {
   if (!ready) init();
-  const t0 = performance.now(); batches.clear(); addBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false; setSU();
+  const t0 = performance.now(); batches.clear(); addBatches.clear(); fxBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false; setSU();
   items.sort((a, b) => a.y - b.y);                                         // 鏡頭在南邊：越南邊（y 越大）越靠近鏡頭，越後畫
   ctxP.save.call(ctx);
   const cAny = ctx as any;
@@ -913,12 +917,12 @@ export function captureEnts(items: any[]): boolean {
   return capUsed2d;
 }
 /** 3D 畫面裡的純色小方塊（浮塵、水波閃光、簡易粒子）：直接合批進 WHITE 材質，免去觸發 2D 疊圖每幀 clearRect 與合成 */
-export function add3DRect(wx: number, wy: number, w: number, h: number, col: string, alpha = 1, yOff = 0, cbOff = 1.25) {
+export function add3DRect(wx: number, wy: number, w: number, h: number, col: string, alpha = 1, yOff = 0, cbOff = 1.25, lift = 0) {   // lift = 沿著立牌往上抬幾個世界像素（腳底在 wy 的粒子）
   if (!ready || alpha <= .01) return;
   const c = cssColor(col); if (!c) return;
   const B = getBatch(WHITE, false);
   const cb = cbOff - 1.25;                                               // 只留「誰蓋誰」的那一點差（光暈蓋在方塊上）；不再整個往鏡頭推，深度靠材質的 depthBias
-  const fx = wx * U + CB.x * cb, fy = yOff * U + CB.y * cb, fz = wy * U + CB.z * cb;
+  const fx = wx * U + CB.x * cb + SU.x * U * lift, fy = yOff * U + CB.y * cb + SU.y * U * lift, fz = wy * U + CB.z * cb + SU.z * U * lift;
   const rx = CR.x * U * w, ry = CR.y * U * w, rz = CR.z * U * w;
   const ux = -SU.x * U * h, uy = -SU.y * U * h, uz = -SU.z * U * h;
   B.pos.push(
@@ -933,11 +937,11 @@ export function add3DRect(wx: number, wy: number, w: number, h: number, col: str
   B.n++;
 }
 /** 3D 畫面裡的四芒星粒子（星狼星屑、技能星光）：跟 fx.ts 的 drawStar 同形狀，直接合批進 3D，騎狼衝刺不再每幀喚醒 2D 疊圖畫布 */
-export function add3DStar(wx: number, wy: number, s: number, col: string, alpha = 1, yOff = 2, cbOff = 1.3) {
+export function add3DStar(wx: number, wy: number, s: number, col: string, alpha = 1, yOff = 2, cbOff = 1.3, lift = 0) {   // lift：同 add3DRect
   const a = Math.round(s); if (a < 0 || !ready || alpha <= .01) return;
   const c = cssColor(col); if (!c) return;
   const B = getBatch(WHITE, false), q = U / AR, cb = cbOff - 1.25;
-  const ox = wx * U + CB.x * cb, oy = yOff * U + CB.y * cb, oz = wy * U + CB.z * cb;
+  const ox = wx * U + CB.x * cb + SU.x * U * lift, oy = yOff * U + CB.y * cb + SU.y * U * lift, oz = wy * U + CB.z * cb + SU.z * U * lift;
   const push = (dx: number, dy: number, w: number, h: number, cr: number, cg: number, cb2: number, ca: number, z = 0) => {
     const fx = ox + CR.x * dx + SU.x * dy + CB.x * z, fy = oy + CR.y * dx + SU.y * dy + CB.y * z, fz = oz + CR.z * dx + SU.z * dy + CB.z * z;
     const rx = CR.x * w, ry = CR.y * w, rz = CR.z * w, ux = -SU.x * h, uy = -SU.y * h, uz = -SU.z * h;
@@ -978,12 +982,13 @@ function uploadBatch(k: number, B: Batch) {
   (s.uv.array as Float32Array).set(B.uv); s.uv.needsUpdate = true;
   (s.col.array as Float32Array).set(B.col); s.col.needsUpdate = true;
   s.m.geometry.setDrawRange(0, B.n * 6);
-  s.m.material = entMat(B.tex, B.add); s.m.renderOrder = B.add ? 2 : 0; s.m.visible = true;
+  s.m.material = B.fx ? gfxMat() : entMat(B.tex, B.add); s.m.renderOrder = B.add ? 2 : B.fx ? 1 : 0; s.m.visible = true;
 }
 function placeEnts() {
   let k = 0;
   for (const B of batches.values()) uploadBatch(k++, B);
   for (const B of addBatches.values()) uploadBatch(k++, B);
+  for (const B of fxBatches.values()) uploadBatch(k++, B);
   for (; k < pool.length; k++) pool[k].m.visible = false;
 }
 
@@ -1031,6 +1036,60 @@ function groundAt(x: number, y: number, fn: () => void) {
   const k = 8, x0 = ovX(x, y), y0 = ovY(x, y), a = (ovX(x + k, y) - x0) / k, b = (ovY(x + k, y) - y0) / k, c = (ovX(x, y + k) - x0) / k, d = (ovY(x, y + k) - y0) / k;
   ctx.setTransform(F * a, F * b, F * c, F * d, F * (x0 - a * x - c * y), F * (y0 - b * x - d * y));
   try { fn(); } finally { ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
+}
+/** 身體高度的特效（刀光、槍芒、刀尖星）：跟立牌一樣 1:1 畫在腳底 (x, y) 投影的位置（離主角遠的照那裡的遠近縮放）。
+    立牌在主角附近看起來跟 2D 原圖一樣大，所以照 2D 的畫法畫，刀光就會貼著立牌上的刀身 */
+function groundUp(x: number, y: number, fn: () => void) {
+  if (!three.on || iso.on || !ready) return fn();
+  const ox = ovX(x, y), oy = ovY(x, y), s = (ovX(x + 8, y) - ox) / 8;
+  ctx.setTransform(F * s, 0, 0, F * s, F * (ox - s * x), F * (oy - s * y));
+  try { fn(); } finally { ctx.setTransform(F * ov.a, F * ov.b, F * ov.c, F * ov.d, F * ov.e, F * ov.f); }
+}
+/* ---------- 貼地的特效（蓄力圈、魔法陣、地震波、光圈）：真的躺在 3D 地面上 ----------
+   以前畫在 2D 疊圖上：永遠蓋在角色上面，而且 2D 自己壓扁一次（0.55）、鏡頭再壓一次（0.81）。
+   現在 fn 照 2D 的畫法畫（世界像素；fxOpt.round 讓圈畫成正圓），fillRect / rect + fill / RectPath 全部換成地上的四邊形，
+   跟角色同一批、一起比深度 → 北邊那半圈被角色擋住，南邊那半圈蓋在腳上。
+   h = 離地多高：特效的 y 已經減掉 h（2D 的畫法），這裡挪回腳底那一點，再沿著立牌的「上」抬 h，畫面上的高度跟角色身上那一點一樣 */
+const gPath: number[] = [];
+let gH = 0, gInv: DOMMatrix = null, g2d = false, gLay = 0;
+function gEmit(r: number[]) {
+  const c = typeof ctx.fillStyle === 'string' ? cssColor(ctx.fillStyle) : null; if (!c || !r.length) return;
+  const a = c[3] * ctx.globalAlpha; if (a <= .01) return;
+  const m = gInv.multiply(ctx.getTransform());                           // 目前的畫布變換 → 世界像素（扣掉 groundAt 的那層）
+  const B = getBatch(WHITE, false, true), cr = c[0], cg = c[1], cb = c[2];   // 顏色不先乘透明度：premultipliedAlpha 的 shader 自己會乘（先乘的話半透明會變成 a² 那麼暗）
+  const ox = SU.x * U * gH, oy = SU.y * U * gH + gLay++ * .002, oz = gH * U + SU.z * U * gH;   // 後畫的一層（白芯）稍微高一點，同一平面才不會互相閃
+  for (let i = 0; i < r.length; i += 4) {
+    const x0 = r[i], y0 = r[i + 1], x1 = x0 + r[i + 2], y1 = y0 + r[i + 3];
+    B.pos.push((m.a * x0 + m.c * y0 + m.e) * U + ox, oy, (m.b * x0 + m.d * y0 + m.f) * U + oz,
+      (m.a * x1 + m.c * y0 + m.e) * U + ox, oy, (m.b * x1 + m.d * y0 + m.f) * U + oz,
+      (m.a * x1 + m.c * y1 + m.e) * U + ox, oy, (m.b * x1 + m.d * y1 + m.f) * U + oz,
+      (m.a * x0 + m.c * y1 + m.e) * U + ox, oy, (m.b * x0 + m.d * y1 + m.f) * U + oz);
+    B.uv.push(0, 1, 1, 1, 1, 0, 0, 0);
+    B.col.push(cr, cg, cb, a, cr, cg, cb, a, cr, cg, cb, a, cr, cg, cb, a);
+    B.n++;
+  }
+}
+const gShim = {
+  fillRect(x: number, y: number, w: number, h: number) { gEmit([x, y, w, h]); },
+  beginPath() { gPath.length = 0; },
+  rect(x: number, y: number, w: number, h: number) { gPath.push(x, y, w, h); },
+  fill(p?: any) {
+    if (p instanceof RectPath) gEmit(p.r);
+    else if (p === undefined || typeof p === 'string') gEmit(gPath);
+    else { g2d = true; (ctxP.fill as any).call(ctx, p); }                 // 真的 Path2D（不該出現）：照常畫在 2D 疊圖
+  },
+  stroke(...a: any[]) { g2d = true; (ctxP.stroke as any).apply(ctx, a); },
+  drawImage(...a: any[]) { g2d = true; (ctxP.drawImage as any).apply(ctx, a); },
+};
+/** playtest 用：這一幀貼在 3D 地上的特效有幾個四邊形 */
+export function fxGroundQuads() { let n = 0; for (const B of fxBatches.values()) n += B.n; return n; }
+function groundFlat(x: number, y: number, fn: () => void, h = 0): boolean {
+  if (!three.on || iso.on || !ready) { fn(); return true; }
+  return groundAt(x, y + h, () => {                                       // 2D 疊圖的後備（stroke 之類）照舊貼在地上
+    gInv = ctx.getTransform().invertSelf(); gH = h; g2d = false; gLay = 0;
+    const cAny = ctx as any; Object.assign(cAny, gShim); fxOpt.round = fxOpt.rec = true;
+    try { fn(); } finally { for (const k in gShim) delete cAny[k]; fxOpt.round = fxOpt.rec = false; }
+  }), g2d;
 }
 /** 每一幀最先呼叫：定鏡頭、暫存圖（3D 像素）和畫布（螢幕實體像素）的大小 */
 export function threeCam(wx: number, wy: number) {

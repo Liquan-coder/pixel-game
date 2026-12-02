@@ -46,12 +46,12 @@ function sparks(e: Enemy, col: string, n: number) { for (let i = 0; i < n; i++) 
 function popJuice(e: Enemy, stop: number, mag: number) { G.hitStop = Math.max(G.hitStop, stop); shake(mag, .12); e.flash = Math.max(e.flash || 0, .12); }
 function bleedPop(e: Enemy) {                                          // 出血：往上噴的血花（會掉下來）+ 紅色圈
   for (let i = 0; i < 26; i++) { const a = rr(-Math.PI, 0), s = rr(50, 150); G.parts.push({ x: e.x + rr(-3, 3), y: e.y - 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rr(.35, .75), max: .75, col: pick(['#c01020', '#ff3a4a', '#7a0810', '#ff7a84']), s: Math.random() < .3 ? 2 : 1, g: 320 }); }
-  G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 4, r1: 26, t: 0, d: .3, col: '#ff3a4a' });
+  G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 4, r1: 26, t: 0, d: .3, col: '#ff3a4a' });
   popJuice(e, .06, 2.5); sfx.bleedPop();
 }
 function freezePop(e: Enemy) {                                         // 寒霜：冰屑四散 + 冰藍圈；小怪被包進冰塊（render/enemy.ts 畫）
   for (let i = 0; i < 20; i++) { const a = rr(0, TAU), v = rr(40, 120); G.parts.push({ x: e.x, y: e.y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .6 - 20, life: rr(.4, .8), max: .8, col: pick(['#ffffff', '#d8f0ff', '#9ae0ff']), star: rr(.6, 1.8), drag: 3 }); }
-  G.fx.push({ k: 'ring', x: e.x, y: e.y - 4, r0: 4, r1: 28, t: 0, d: .35, col: '#9ae0ff' });
+  G.fx.push({ k: 'ring', x: e.x, y: e.y - 4, h: 4, r0: 4, r1: 28, t: 0, d: .35, col: '#9ae0ff' });
   if (!e.boss) { if (!(e.iceT > G.time)) e.iceT0 = G.time; e.iceT = G.time + ICE_SECS(e); }   // iceT0：冰晶從什麼時候開始長（已經凍著就不重長）
   popJuice(e, .06, 2); sfx.freeze();
 }
@@ -67,7 +67,7 @@ function soulOrb(pl: Player, e: Enemy, heal: number) {
   const o = { x: e.x, y: e.y - 10, vx: rr(-50, 50), vy: -rr(80, 110), t: 0, pl, heal }; orbs.push(o);
   G.fx.push({ k: 'sorb', o, t: 0, d: 9 });                                 // 魂的本體：一顆會發光的紫色球（render.ts 畫，跟著 o 走；o.done 之後消失）
   for (let i = 0; i < 10; i++) { const a = rr(0, TAU), v = rr(20, 60); G.parts.push({ x: e.x, y: e.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(.3, .5), max: .5, col: pick(['#ff5a64', '#ffc0c8', '#c01020']), star: rr(.8, 1.6), drag: 3 }); }
-  G.fx.push({ k: 'ring', x: e.x, y: e.y - 8, r0: 2, r1: 16, t: 0, d: .25, col: '#ff5a64' });
+  G.fx.push({ k: 'ring', x: e.x, y: e.y - 8, h: 8, r0: 2, r1: 16, t: 0, d: .25, col: '#ff5a64' });
 }
 function tickOrbs(dt: number) {
   for (let i = orbs.length - 1; i >= 0; i--) { const o = orbs[i], pl = o.pl; o.t += dt;
@@ -79,7 +79,7 @@ function tickOrbs(dt: number) {
     if (d < 7 || o.t > 1.6 || pl.dead) { orbs.splice(i, 1); o.done = true; if (pl.dead) continue;
       const h = Math.round(pl.maxHp * o.heal / 100 * healMul(pl)); pl.hp = Math.min(pl.maxHp, pl.hp + h);                                             // 碰到主角才回血
       G.nums.push({ x: pl.x, y: pl.y - 28, txt: '+' + h, col: '#ff6a74', t: 0, d: .8, big: true });
-      G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, r0: 3, r1: 20, t: 0, d: .3, col: '#ff5a64' });
+      G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, h: 4, r0: 3, r1: 20, t: 0, d: .3, col: '#ff5a64' });
       for (let k = 0; k < 12; k++) { const a = rr(0, TAU); G.parts.push({ x: pl.x + Math.cos(a) * 9, y: pl.y - 10 + Math.sin(a) * 9, vx: -Math.cos(a) * 30, vy: -Math.sin(a) * 30 - 20, life: .4, max: .4, col: pick(['#ff5a64', '#ffc0c8']), star: rr(.8, 1.6), drag: 2 }); }
       sfx.soulTake(); }
   }
@@ -120,7 +120,7 @@ export function onHit(pl: Player, e: Enemy, v: number, crit: boolean) {
   if (fx === 'mark') { const m = pl.markE; if (!m || m.hp <= 0 || m.dead || m.gone) setMark(pl, e); return; }
   if (fx === 'echo') { if (G.time - (pl.echoT ?? -9) < .12) return; pl.echoT = G.time;   // 同一刀砍到好幾隻只算一拍
     pl.echoC = (pl.echoC || 0) + Math.min(2, B); if (pl.echoC >= 4) { pl.echoC = 0;   // 每刀最多 2 拍（最快每 2 刀響一次）；響了就歸零，不留零頭 → 刀上的提示一定會暗掉一次
-    echoes.push({ t: .3, pl, e, v: Math.max(1, Math.round(v * .7)) }); G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 22, r1: 3, t: 0, d: .3, col: '#7ae8c8' }); } return; }   // 往內收的青色圈 = 0.3 秒後會響
+    echoes.push({ t: .3, pl, e, v: Math.max(1, Math.round(v * .7)) }); G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 22, r1: 3, t: 0, d: .3, col: '#7ae8c8' }); } return; }   // 往內收的青色圈 = 0.3 秒後會響
   const inc = fx === 'bleed' ? (22 + (crit ? 15 : 0)) * B : fx === 'frost' ? 25 * B : 0; if (!inc) return;
   build(pl, e, fx, inc, pow, true);
 }
@@ -189,7 +189,7 @@ const PSN_MAX = 8;
 function poisonAdd(pl: Player, e: Enemy, n: number, pow: number) {
   const was = e.psn || 0; e.psn = Math.min(PSN_MAX, was + n); e.psnT = G.time; e.psnBy = pl; e.psnPow = pow;
   for (let i = 0; i < 4; i++) G.parts.push({ x: e.x + rr(-5, 5), y: e.y - rr(2, 12), vx: rr(-10, 10), vy: -rr(10, 30), life: rr(.3, .5), max: .5, col: pick(['#7ac25a', '#3a7a2a', '#d0f0b0']), star: rr(.6, 1.2), drag: 2 });
-  if (was < PSN_MAX && e.psn >= PSN_MAX) { G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 4, r1: 20, t: 0, d: .3, col: '#7ac25a' }); sfx.splash(); }   // 疊滿：綠色圈 + 一聲
+  if (was < PSN_MAX && e.psn >= PSN_MAX) { G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 4, r1: 20, t: 0, d: .3, col: '#7ac25a' }); sfx.splash(); }   // 疊滿：綠色圈 + 一聲
 }
 function tickPoison(e: Enemy, dt: number) {
   if (!(e.psn > 0) || e.hp <= 0) return;
@@ -224,7 +224,7 @@ export function impactMove(e: Enemy, blocked: boolean) {
 }
 function slam(e: Enemy, o: Enemy | null) {
   const pl: Player = e.impBy || G.me, base = (e.impPow || 10) * .8, d = Math.max(1, Math.round(base)); e.impT = 0;
-  dust(e.x, e.y, 16); G.fx.push({ k: 'ring', x: e.x, y: e.y - 4, r0: 4, r1: 24, t: 0, d: .3, col: '#d8b070' });
+  dust(e.x, e.y, 16); G.fx.push({ k: 'ring', x: e.x, y: e.y - 4, h: 4, r0: 4, r1: 24, t: 0, d: .3, col: '#d8b070' });
   num(e, '撞擊 ' + d, WFXD.impact.c); popJuice(e, .05, 3); sfx.boom();
   if (!e.boss) e.stun = Math.max(e.stun || 0, .6);
   if (o) { if (knockable(o)) { o.kx = e.kx * .7; o.ky = e.ky * .7; } if (!o.boss) o.stun = Math.max(o.stun || 0, .6); o.flash = .12; rawHit(pl, o, Math.max(1, Math.round(base)), WFXD.impact.c); }   // 被撞的那隻也飛出去一點
@@ -256,7 +256,7 @@ export function bindMove(m: typeof moveEnt) { moveEnt = m; }                 // 
 /* ---- 標記：一次只標一隻；被標記的受到的傷害變高（combat.ts 的 damageEnemy 呼叫 markMul） ---- */
 export function markMul(pl: Player, e: Enemy) { return pl.markE === e && fxOf(pl.weapon) === 'mark' ? (e.boss || e.rb ? 1.15 : 1.25) : 1; }
 function setMark(pl: Player, e: Enemy) {
-  pl.markE = e; G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 22, r1: 6, t: 0, d: .3, col: '#ffb070' }); sparks(e, '#ffb070', 6); sfx.pick();
+  pl.markE = e; G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 22, r1: 6, t: 0, d: .3, col: '#ffb070' }); sparks(e, '#ffb070', 6); sfx.pick();
 }
 function markKill(pl: Player, e: Enemy) {
   pl.markE = null; if (fxOf(pl.weapon) !== 'mark') return;
@@ -276,7 +276,7 @@ export function echoReady(pl: Player) { const B = fxB(pl) * (WT[pl.weapon.type]?
 function echoHit(o: Echo) {
   const e = o.e; if (e.hp <= 0 || e.dead || e.gone) return;
   for (const a of [-.7, .7, Math.PI / 2 - .7 + Math.PI, Math.PI / 2 + .7]) G.fx.push({ k: 'aline', x: e.x - Math.cos(a) * 15, y: e.y - 8 - Math.sin(a) * 15, a, len: 30, t: 0, d: .3, col: '#7ae8c8' });   // 大大的青色 X 刀痕
-  for (let i = 0; i < 3; i++) G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, r0: 4, r1: 20 + i * 9, t: 0, d: .3 + i * .08, delay: i * .08, col: i ? '#7ae8c8' : '#e0fff4' });   // 三圈往外擴散的聲波 = 回音
+  for (let i = 0; i < 3; i++) G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 4, r1: 20 + i * 9, t: 0, d: .3 + i * .08, delay: i * .08, col: i ? '#7ae8c8' : '#e0fff4' });   // 三圈往外擴散的聲波 = 回音
   for (let i = 0; i < 12; i++) { const a = rr(0, TAU), s = rr(40, 100); G.parts.push({ x: e.x, y: e.y - 8, vx: Math.cos(a) * s, vy: Math.sin(a) * s * .6, life: rr(.25, .45), max: .45, col: pick(['#7ae8c8', '#e0fff4', '#ffffff']), star: rr(.8, 1.6), drag: 4 }); }
   e.flash = Math.max(e.flash || 0, .15); num(e, '迴響 ' + o.v, WFXD.echo.c); popJuice(e, .06, 3); sfx.crit(); rawHit(o.pl, e, o.v, WFXD.echo.c);
 }
@@ -316,7 +316,7 @@ function tickStars(dt: number) {
     else { o.vx *= .92; o.vy *= .92; }
     o.x += o.vx * dt; o.y += o.vy * dt;
     if (o.tg && d < (o.tg.r || 6) + 4) { const tg = o.tg; stars.splice(i, 1); o.done = true; tg.flash = .1; sparks(tg, '#ff9ad0', 10);
-      G.fx.push({ k: 'ring', x: tg.x, y: tg.y - 8, r0: 2, r1: 16, t: 0, d: .2, col: '#ff9ad0' });
+      G.fx.push({ k: 'ring', x: tg.x, y: tg.y - 8, h: 8, r0: 2, r1: 16, t: 0, d: .2, col: '#ff9ad0' });
       const dm = Math.max(1, Math.round(o.dmg)); starNum(tg, dm); sfx.hit(); rawHit(pl, tg, dm, WFXD.star.c); continue; }
     if (o.tg || Math.random() < .4) G.parts.push({ x: o.x + rr(-1, 1), y: o.y + rr(-1, 1), vx: rr(-6, 6), vy: rr(-6, 6), life: rr(.2, .35), max: .35, col: pick(['#ff9ad0', '#ffc0e0', '#ffffff']), star: rr(.6, 1.3), drag: 2 });   // 星屑（等著的時候少一點）
   }

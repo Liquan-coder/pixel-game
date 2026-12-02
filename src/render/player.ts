@@ -52,31 +52,31 @@ function attackParticles(pl: Player, m, phase, gx, gy, ang) {                   
   }
   if (m.ranged) {                                                       // 法杖：杖頭聚光
     if (phase === 'C') { const k = m.t / m.wu; drawWarp({ x:tx, y:ty, r0:2 + k * 4, r1:2 + k * 4, th:1.8, sy:1, col:'#b48cff' }, 0); drawStar(tx, ty, 2 + k * 4, '#e8d0ff');
-      emit(40, () => { const a = rr(0, TAU), r = rr(8, 14); G.parts.push({ x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r, vx:-Math.cos(a) * r * 5, vy:-Math.sin(a) * r * 5, life:.18, max:.18, col:pick(['#ffffff', '#d8b8ff', '#9a7cff']), star:rr(.6, 1.4), drag:2 }); }); }
+      emit(40, () => { const a = rr(0, TAU), r = rr(8, 14); G.parts.push({ fy:pl.y, x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r, vx:-Math.cos(a) * r * 5, vy:-Math.sin(a) * r * 5, life:.18, max:.18, col:pick(['#ffffff', '#d8b8ff', '#9a7cff']), star:rr(.6, 1.4), drag:2 }); }); }
     return;
   }
   if (phase === 'C') {
     if (!m.dust) { m.dust = true;                                       // 蓄力起手：腳邊揚起一點灰
-      for (let i = 0; i < 6; i++) { const sg = i % 2 ? 1 : -1; G.parts.push({ x:fx0 + sg * rr(2, 5), y:fy0 + rr(-1, 1), vx:sg * rr(15, 40), vy:-rr(5, 18), life:rr(.25, .4), max:.4, col:pick(['#b8a888', '#8a7a64', '#d8ccb0']), s:1, g:40, drag:3 }); } }
+      for (let i = 0; i < 6; i++) { const sg = i % 2 ? 1 : -1; G.parts.push({ fy:pl.y, x:fx0 + sg * rr(2, 5), y:fy0 + rr(-1, 1), vx:sg * rr(15, 40), vy:-rr(5, 18), life:rr(.25, .4), max:.4, col:pick(['#b8a888', '#8a7a64', '#d8ccb0']), s:1, g:40, drag:3 }); } }
     emit(90, () => { const [bx, by] = along(rr(.3, 1)), a = rr(0, TAU), r = rr(9, 16);   // 光點從四周被吸進刀身
-      G.parts.push({ x:bx + Math.cos(a) * r, y:by + Math.sin(a) * r * .8, vx:-Math.cos(a) * r * 6, vy:-Math.sin(a) * r * 4.8, life:.16, max:.16, col:pick([col[1], col[2], col[1]]), star:rr(1, 2), drag:1 }); });
-    emit(30, () => G.parts.push({ x:tx + rr(-5, 5), y:ty + rr(-5, 5), vx:rr(-12, 12), vy:rr(-25, -5), life:.35, max:.35, col:pick(['#ffe08a', '#ffe08a', '#ffffff']), star:rr(1.2, 2.6), drag:3 }));   // 刀尖金色星光
+      G.parts.push({ fy:pl.y, x:bx + Math.cos(a) * r, y:by + Math.sin(a) * r * .8, vx:-Math.cos(a) * r * 6, vy:-Math.sin(a) * r * 4.8, life:.16, max:.16, col:pick([col[1], col[2], col[1]]), star:rr(1, 2), drag:1 }); });
+    emit(30, () => G.parts.push({ fy:pl.y, x:tx + rr(-5, 5), y:ty + rr(-5, 5), vx:rr(-12, 12), vy:rr(-25, -5), life:.35, max:.35, col:pick(['#ffe08a', '#ffe08a', '#ffffff']), star:rr(1.2, 2.6), drag:3 }));   // 刀尖金色星光
   }
   if (phase === 'S' && !m.glint) { m.glint = true;                      // 蓄力完成 → 出刀的瞬間刀尖一閃
     G.fx.push({ k:'star', x:tx, y:ty, t:0, d:.12, s:5 });
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; G.parts.push({ x:tx, y:ty, vx:Math.cos(a) * 70, vy:Math.sin(a) * 70, life:.18, max:.18, col:'#ffffff', star:1.2, drag:8 }); } }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; G.parts.push({ fy:pl.y, x:tx, y:ty, vx:Math.cos(a) * 70, vy:Math.sin(a) * 70, life:.18, max:.18, col:'#ffffff', star:1.2, drag:8 }); } }
   if (phase === 'S') {
     const q = Math.min(1, (m.t - m.wu) / m.sw), dirA = ang + (m.r1 > (m.rs ?? m.r0) ? 1 : -1) * m.sd * Math.PI / 2;   // 刀正在往哪個方向揮
     emit(280, () => { const u = rr(.45, 1.05), [bx, by] = along(u), v = rr(50, 130) * u;   // 刀鋒甩出的火花
-      G.parts.push({ x:bx, y:by, vx:Math.cos(dirA) * v + c * rr(10, 40), vy:Math.sin(dirA) * v * .8 + s * rr(10, 40), life:rr(.2, .38), max:.38, col:pick([col[0], col[1], col[2], col[2]]), star:rr(1, 2.4), drag:5 }); });
-    emit(35, () => { const [bx, by] = along(rr(.5, 1)); G.parts.push({ x:bx, y:by, vx:rr(-8, 8), vy:-rr(8, 22), life:rr(.4, .7), max:.7, col:pick([col[1], '#ffffff']), star:rr(.5, 1.1), drag:1.5 }); });   // 慢慢往上飄的餘燼
+      G.parts.push({ fy:pl.y, x:bx, y:by, vx:Math.cos(dirA) * v + c * rr(10, 40), vy:Math.sin(dirA) * v * .8 + s * rr(10, 40), life:rr(.2, .38), max:.38, col:pick([col[0], col[1], col[2], col[2]]), star:rr(1, 2.4), drag:5 }); });
+    emit(35, () => { const [bx, by] = along(rr(.5, 1)); G.parts.push({ fy:pl.y, x:bx, y:by, vx:rr(-8, 8), vy:-rr(8, 22), life:rr(.4, .7), max:.7, col:pick([col[1], '#ffffff']), star:rr(.5, 1.1), drag:1.5 }); });   // 慢慢往上飄的餘燼
     if (m.st === 'slam' && q > .35 && !m.land) { m.land = true;          // 重劈落地：腳邊的灰往兩旁噴
-      for (let i = 0; i < 14; i++) { const sg = i % 2 ? 1 : -1; G.parts.push({ x:fx0 + sg * rr(1, 6), y:fy0 + rr(-1, 2), vx:sg * rr(30, 85), vy:-rr(10, 40), life:rr(.3, .55), max:.55, col:pick(['#b8a888', '#8a7a64', '#d8ccb0', '#ffffff']), s:Math.random() < .4 ? 2 : 1, g:110, drag:2.5 }); } }
+      for (let i = 0; i < 14; i++) { const sg = i % 2 ? 1 : -1; G.parts.push({ fy:pl.y, x:fx0 + sg * rr(1, 6), y:fy0 + rr(-1, 2), vx:sg * rr(30, 85), vy:-rr(10, 40), life:rr(.3, .55), max:.55, col:pick(['#b8a888', '#8a7a64', '#d8ccb0', '#ffffff']), s:Math.random() < .4 ? 2 : 1, g:110, drag:2.5 }); } }
   }
   if (phase === 'H') {
     const k = Math.min(1, (m.t - m.wu - m.sw) / (m.d - m.wu - m.sw)), [gx2, gy2] = along(.15 + .9 * k);   // 一道亮光沿著刀身從護手跑到刀尖
     drawStar(gx2, gy2, 2.4 * (1 - k * .5), '#ffffff');
-    emit(28, () => { const [bx, by] = along(rr(.3, 1)); G.parts.push({ x:bx, y:by, vx:-Math.cos(pl.face) * rr(10, 30), vy:rr(-20, -6), life:.32, max:.32, col:pick([col[0], col[1], '#e8dcff']), star:rr(.5, 1.3), drag:3 }); });
+    emit(28, () => { const [bx, by] = along(rr(.3, 1)); G.parts.push({ fy:pl.y, x:bx, y:by, vx:-Math.cos(pl.face) * rr(10, 30), vy:rr(-20, -6), life:.32, max:.32, col:pick([col[0], col[1], '#e8dcff']), star:rr(.5, 1.3), drag:3 }); });
   }
 }
 /* 武器上的刻印：平常拿著就會一直冒刻印的粒子，一眼看得出這把裝了什麼
@@ -86,15 +86,15 @@ function sealAura(pl: Player, gx, gy, ang) {
   const fx = fxOf(pl.weapon); if (!fx) return;
   const L = WLEN[pl.weapon.type] || 8, c = Math.cos(ang), s = Math.sin(ang), along = (u: number) => [gx + c * L * u, gy + s * L * u];
   if (fx === 'bleed') emit(7, () => { const [x, y] = along(rr(.4, 1)); G.parts.push({ x, y, vx:rr(-3, 3), vy:rr(0, 8), life:rr(.35, .55), max:.55, col:pick(['#c01020', '#ff3a4a']), s:1, g:160 }); });
-  else if (fx === 'burn') emit(22, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ x:x + rr(-1, 1), y, vx:rr(-5, 5), vy:-rr(18, 36), life:rr(.25, .45), max:.45, col:pick(['#ffe08a', '#ffa040', '#e8402a']), star:rr(.6, 1.3), drag:1 }); });
-  else if (fx === 'frost') emit(9, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ x:x + rr(-2, 2), y:y + rr(-2, 2), vx:rr(-5, 5), vy:rr(6, 14), life:rr(.5, .8), max:.8, col:pick(['#ffffff', '#d8f0ff', '#9ae0ff']), star:rr(.5, 1.1), drag:1 }); });
+  else if (fx === 'burn') emit(22, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ fy:pl.y, x:x + rr(-1, 1), y, vx:rr(-5, 5), vy:-rr(18, 36), life:rr(.25, .45), max:.45, col:pick(['#ffe08a', '#ffa040', '#e8402a']), star:rr(.6, 1.3), drag:1 }); });
+  else if (fx === 'frost') emit(9, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ fy:pl.y, x:x + rr(-2, 2), y:y + rr(-2, 2), vx:rr(-5, 5), vy:rr(6, 14), life:rr(.5, .8), max:.8, col:pick(['#ffffff', '#d8f0ff', '#9ae0ff']), star:rr(.5, 1.1), drag:1 }); });
   else if (fx === 'shock') emit(10, () => { const [x, y] = along(rr(.3, 1)), a = rr(0, TAU); G.parts.push({ x, y, vx:Math.cos(a) * 60, vy:Math.sin(a) * 60, life:.08, max:.08, col:pick(['#ffffff', '#ffe85a', '#ffe85a']), star:rr(1, 1.8), drag:8 }); });
   else if (fx === 'poison') emit(9, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ x, y, vx:rr(-3, 3), vy:rr(2, 8), life:rr(.4, .6), max:.6, col:pick(['#7ac25a', '#3a7a2a', '#d0f0b0']), s:1, g:120 }); });
   else if (fx === 'impact') emit(7, () => { const [x, y] = along(rr(.5, 1)); G.parts.push({ x, y, vx:rr(-8, 8), vy:rr(-10, 0), life:rr(.35, .5), max:.5, col:pick(['#d8b070', '#a08050', '#6a5030']), s:Math.random() < .3 ? 2 : 1, g:260 }); });
-  else if (fx === 'gravity') emit(16, () => { const [x, y] = along(rr(.3, 1)), a = rr(0, TAU), r = rr(7, 11); G.parts.push({ x:x + Math.cos(a) * r, y:y + Math.sin(a) * r, vx:-Math.cos(a) * r * 5 - Math.sin(a) * 20, vy:-Math.sin(a) * r * 5 + Math.cos(a) * 20, life:.2, max:.2, col:pick(['#6a8aff', '#d0dcff', '#ffffff']), star:rr(.6, 1.2), drag:1 }); });
-  else if (fx === 'mark') emit(6, () => { const [x, y] = along(1); G.parts.push({ x:x + rr(-1, 1), y:y + rr(-1, 1), vx:0, vy:0, life:.25, max:.25, col:pick(['#ffb070', '#ffe8d0']), star:rr(1.2, 2), drag:1 }); });
+  else if (fx === 'gravity') emit(16, () => { const [x, y] = along(rr(.3, 1)), a = rr(0, TAU), r = rr(7, 11); G.parts.push({ fy:pl.y, x:x + Math.cos(a) * r, y:y + Math.sin(a) * r, vx:-Math.cos(a) * r * 5 - Math.sin(a) * 20, vy:-Math.sin(a) * r * 5 + Math.cos(a) * 20, life:.2, max:.2, col:pick(['#6a8aff', '#d0dcff', '#ffffff']), star:rr(.6, 1.2), drag:1 }); });
+  else if (fx === 'mark') emit(6, () => { const [x, y] = along(1); G.parts.push({ fy:pl.y, x:x + rr(-1, 1), y:y + rr(-1, 1), vx:0, vy:0, life:.25, max:.25, col:pick(['#ffb070', '#ffe8d0']), star:rr(1.2, 2), drag:1 }); });
   else if (fx === 'echo') emit(3 + echoReady(pl) * 10, () => { const [x, y] = along(rr(.2, 1)); G.parts.push({ x, y, vx:rr(-4, 4), vy:-rr(4, 12), life:rr(.3, .5), max:.5, col:pick(['#7ae8c8', '#1a6a58', '#e0fff4']), star:rr(.5, 1.1), drag:1 }); });   // 拍子越接近第 4 下越多
-  else if (fx === 'star') emit(9, () => { const [x, y] = along(rr(.3, 1)), a = G.time * 6 + rr(0, TAU); G.parts.push({ x:x + Math.cos(a) * 5, y:y + Math.sin(a) * 3, vx:-Math.sin(a) * 18, vy:Math.cos(a) * 10, life:rr(.3, .5), max:.5, col:pick(['#ff9ad0', '#ffc0e0', '#ffffff']), star:rr(.6, 1.4), drag:1 }); });
+  else if (fx === 'star') emit(9, () => { const [x, y] = along(rr(.3, 1)), a = G.time * 6 + rr(0, TAU); G.parts.push({ fy:pl.y, x:x + Math.cos(a) * 5, y:y + Math.sin(a) * 3, vx:-Math.sin(a) * 18, vy:Math.cos(a) * 10, life:rr(.3, .5), max:.5, col:pick(['#ff9ad0', '#ffc0e0', '#ffffff']), star:rr(.6, 1.4), drag:1 }); });
   else if (fx === 'soul') emit(8, () => { const [x, y] = along(rr(.3, 1)); G.parts.push({ x, y, vx:rr(-4, 4), vy:-rr(8, 16), life:rr(.6, .9), max:.9, col:pick(['#c8a8ff', '#f0e8ff', '#9a6cff']), star:rr(.6, 1.3), drag:.5 }); });
   sealReadyFx(pl, fx, along);
 }
@@ -102,34 +102,34 @@ function sealAura(pl: Player, gx, gy, ang) {
 function sealReadyFx(pl: Player, fx: string, along: (u: number) => number[]) {
   const ok = sealReady(pl), was = pl.sealRdy; pl.sealRdy = ok; if (!ok) return;
   const [tx, ty] = along(1), C = SEALC[fx];
-  if (!was) { G.fx.push({ k:'ring', x:tx, y:ty, r0:2, r1:16, t:0, d:.3, col:C[1] }); drawStar(tx, ty, 4, '#ffffff');   // 剛準備好：刀尖亮一下 + 一圈光
-    for (let i = 0; i < 10; i++) { const a = rr(0, TAU), v = rr(30, 70); G.parts.push({ x:tx, y:ty, vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:.35, max:.35, col:pick([C[1], C[2], '#ffffff']), star:rr(.8, 1.6), drag:4 }); } }
+  if (!was) { G.fx.push({ k:'ring', x:tx, y:ty, h:pl.y - ty, r0:2, r1:16, t:0, d:.3, col:C[1] }); drawStar(tx, ty, 4, '#ffffff');   // 剛準備好：刀尖亮一下 + 一圈光
+    for (let i = 0; i < 10; i++) { const a = rr(0, TAU), v = rr(30, 70); G.parts.push({ fy:pl.y, x:tx, y:ty, vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:.35, max:.35, col:pick([C[1], C[2], '#ffffff']), star:rr(.8, 1.6), drag:4 }); } }
   if (fx === 'shock') {                                                  // 雷鳴：刀身劈啪冒小閃電 + 電花往外噴
     emit(45, () => { const [x, y] = along(rr(.2, 1)), a = rr(0, TAU), v = rr(40, 90); G.parts.push({ x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:.1, max:.1, col:pick(['#ffffff', '#ffe85a', '#fff3a0']), star:rr(1, 2), drag:6 }); });
     emit(7, () => { const [x0, y0] = along(rr(.2, .5)), [x1, y1] = along(rr(.8, 1.1)); G.fx.push({ k:'zap', pts:[[x0, y0], [(x0 + x1) / 2 + rr(-3, 3), (y0 + y1) / 2 + rr(-3, 3)], [x1 + rr(-2, 2), y1 + rr(-2, 2)]], t:0, d:.08, col:'#ffe85a', thin:true }); }); }
   else if (fx === 'gravity') {                                           // 引力：刀尖一個大的藍色漩渦：深色核心、三條螺旋臂一直轉、外圈光點往內旋
-    emit(70, () => { const a = rr(0, TAU), r = rr(6, 11); G.parts.push({ x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r * .7, vx:-Math.sin(a) * 80 - Math.cos(a) * r * 3.5, vy:(Math.cos(a) * 80 - Math.sin(a) * r * 3.5) * .7, life:.28, max:.28, col:pick(['#6a8aff', '#6a8aff', '#d0dcff', '#ffffff']), star:rr(.8, 1.7), drag:1 }); });
+    emit(70, () => { const a = rr(0, TAU), r = rr(6, 11); G.parts.push({ fy:pl.y, x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r * .7, vx:-Math.sin(a) * 80 - Math.cos(a) * r * 3.5, vy:(Math.cos(a) * 80 - Math.sin(a) * r * 3.5) * .7, life:.28, max:.28, col:pick(['#6a8aff', '#6a8aff', '#d0dcff', '#ffffff']), star:rr(.8, 1.7), drag:1 }); });
     const q = HK * 2.5, cols = ['#3a52d8', '#4a6aff', '#6a8aff', '#8aa4ff', '#c0d0ff', '#ffffff'], a0 = ctx.globalAlpha;   // 三條螺旋臂：每臂 6 點，外圈深藍 → 中心白，一直在轉（半徑 8，比主角的頭小）
     for (let arm = 0; arm < 3; arm++) for (let k = 0; k < 6; k++) { const r = 8 - k * 1.25, a = G.time * 8 + arm * TAU / 3 + k * .6;
       const x = snapF(tx + Math.cos(a) * r - q / 2), y = snapF(ty + Math.sin(a) * r * .75 - q / 2);
       ctx.globalAlpha = a0; ctx.fillStyle = '#141838'; ctx.fillRect(x - HK, y - HK, q + HK * 2, q + HK * 2); ctx.fillStyle = cols[k]; ctx.fillRect(x, y, q, q); }   // 深色外框：亮的地面上也看得到
     ctx.globalAlpha = a0; drawStar(tx, ty, 2.6 + Math.sin(G.time * 12) * .6, '#1a2050'); drawStar(tx, ty, 1.2, '#d0dcff'); }
   else if (fx === 'echo') {                                              // 迴響：刀尖一圈一圈往外擴散的聲波
-    if (Math.floor(G.time * 3) !== Math.floor((G.time - camDt) * 3)) G.fx.push({ k:'ring', x:tx, y:ty, r0:2, r1:12, t:0, d:.4, col:'#7ae8c8' });
+    if (Math.floor(G.time * 3) !== Math.floor((G.time - camDt) * 3)) G.fx.push({ k:'ring', x:tx, y:ty, h:pl.y - ty, r0:2, r1:12, t:0, d:.4, col:'#7ae8c8' });
     emit(30, () => { const [x, y] = along(rr(.4, 1)); G.parts.push({ x, y, vx:rr(-10, 10), vy:rr(-10, 10), life:.25, max:.25, col:pick(['#ffffff', '#e0fff4', '#7ae8c8']), star:rr(.9, 1.8), drag:2 }); }); }
 }
 function skillParticles(pl: Player, gx, gy, ang) {                                   // 技能持續中的粒子
   const L = WLEN[pl.weapon.type] || 8, tx = gx + Math.cos(ang) * L, ty = gy + Math.sin(ang) * L, wc = wcols(pl, pl.weapon.type);
   if (pl.spin > 0) emit(320, () => { const v = rr(40, 110), d = ang + (pl.flip ? -1 : 1) * Math.PI / 2;   // 迴旋斬：刀尖甩出一圈火花
-    G.parts.push({ x:tx + rr(-2, 2), y:ty + rr(-2, 2), vx:Math.cos(d) * v, vy:Math.sin(d) * v * .7, life:rr(.18, .32), max:.32, col:pick([wc[0], wc[1], wc[2]]), star:rr(.8, 2), drag:5 }); });
+    G.parts.push({ fy:pl.y, x:tx + rr(-2, 2), y:ty + rr(-2, 2), vx:Math.cos(d) * v, vy:Math.sin(d) * v * .7, life:rr(.18, .32), max:.32, col:pick([wc[0], wc[1], wc[2]]), star:rr(.8, 2), drag:5 }); });
   if (pl.slam > 0 && pl.slam / .5 > .5) emit(90, () => { const a = rr(0, TAU), r = rr(10, 18);   // 裂地重擊：舉斧時橘光往斧頭聚
-    G.parts.push({ x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r, vx:-Math.cos(a) * r * 6, vy:-Math.sin(a) * r * 6, life:.16, max:.16, col:pick(['#ffb040', '#ffe08a', '#ffffff']), star:rr(.8, 1.8), drag:1 }); });
+    G.parts.push({ fy:pl.y, x:tx + Math.cos(a) * r, y:ty + Math.sin(a) * r, vx:-Math.cos(a) * r * 6, vy:-Math.sin(a) * r * 6, life:.16, max:.16, col:pick(['#ffb040', '#ffe08a', '#ffffff']), star:rr(.8, 1.8), drag:1 }); });
   if (pl.weapon.type === 'darkmoon' && pl.moonN > 0) emit(18 * pl.moonN, () => { const u = rr(.3, 1);   // 暗月：存的月光越多，劍身冒出越多藍光
-    G.parts.push({ x:gx + Math.cos(ang) * L * u, y:gy + Math.sin(ang) * L * u, vx:rr(-8, 8), vy:-rr(10, 30), life:.4, max:.4, col:pick(['#8aa0ff', '#eef4ff', '#4a5ae0']), star:rr(.6, 1.4), drag:2 }); });
+    G.parts.push({ fy:pl.y, x:gx + Math.cos(ang) * L * u, y:gy + Math.sin(ang) * L * u, vx:rr(-8, 8), vy:-rr(10, 30), life:.4, max:.4, col:pick(['#8aa0ff', '#eef4ff', '#4a5ae0']), star:rr(.6, 1.4), drag:2 }); });
   if (pl.dash) emit(170, () => { const a = pl.face + Math.PI + rr(-.5, .5), v = rr(30, 90);   // 疾風突刺：身後拖出星光
-    G.parts.push({ x:pl.x + rr(-3, 3), y:pl.y - rr(2, 14), vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:rr(.2, .4), max:.4, col:pick(['#9a7cff', '#c8b0ff', '#ffffff']), star:rr(.8, 2), drag:4 }); });
+    G.parts.push({ fy:pl.y, x:pl.x + rr(-3, 3), y:pl.y - rr(2, 14), vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:rr(.2, .4), max:.4, col:pick(['#9a7cff', '#c8b0ff', '#ffffff']), star:rr(.8, 2), drag:4 }); });
   if (pl.charging && pl.charge > .1) { const lv = pl.chargeLv; emit(25 + lv * 35, () => { const a = rr(0, TAU), r = rr(14, 22);   // 蓄力：光點往身體吸，越滿越多
-    G.parts.push({ x:pl.x + Math.cos(a) * r, y:pl.y - 7 + Math.sin(a) * r * .7, vx:-Math.cos(a) * r * 4.5, vy:-Math.sin(a) * r * 3.2, life:.22, max:.22, col:pick([CHC[lv], CHC[lv], '#ffffff']), star:rr(.8, 1.6 + lv * .4), drag:1 }); }); }
+    G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * r, y:pl.y - 7 + Math.sin(a) * r * .7, vx:-Math.cos(a) * r * 4.5, vy:-Math.sin(a) * r * 3.2, life:.22, max:.22, col:pick([CHC[lv], CHC[lv], '#ffffff']), star:rr(.8, 1.6 + lv * .4), drag:1 }); }); }
 }
 function heroAttackPose(pl: Player) {                                            // 現在該用哪張攻擊姿勢圖（沒在攻擊就回傳 null，用走路圖）
   if (pl.dash || pl.lunge) return [6, 2, 1];

@@ -103,7 +103,7 @@ export function statueTarget(pl: Player): { btn: string; text: string; run: () =
 }
 function pray(s: Statue) {
   flags.add('statue:' + s.k); chartZone(s.k); sfx.level(); sfx.epic();
-  for (const dl of [0, .15, .3]) G.fx.push({ k: 'warp', x: s.x, y: s.y - 20, r0: 6, r1: 120, th: 5, delay: dl, t: 0, d: .8 + dl, col: dl ? '#ffe38a' : '#c8a8ff' });
+  for (const dl of [0, .15, .3]) G.fx.push({ k: 'warp', x: s.x, y: s.y - 20, h: 20, r0: 6, r1: 120, th: 5, delay: dl, t: 0, d: .8 + dl, col: dl ? '#ffe38a' : '#c8a8ff' });
   for (let i = 0; i < 40; i++) { const a = rr(0, TAU), v = rr(40, 160); G.parts.push({ x: s.x, y: s.y - 34, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: rr(.6, 1.4), max: 1.4, col: pick(['#ffe38a', '#fff6d0', '#c8a8ff', '#ffffff']), star: rr(1, 3), drag: 2 }); }
   const all = fragCount() >= STATUE_N;
   showBanner(all ? '整片荒野都在地圖上了' : '地圖亮了起來', ZONE_NAME[s.k] + (all ? '' : ' · 打開地圖看看'), 3200); save();

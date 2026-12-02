@@ -126,7 +126,7 @@ export function extraStates(e, dt): boolean {
       e.t -= dt; if (e.t <= 0) { e.tele = null; const n = o.n + (p2 ? 1 : 0), T = TH(e);
         for (let i = 0; i < n; i++) { const a = e.aim + Math.PI + (i - (n - 1) / 2) * .9;     // 先往後、往兩邊飛出去，再慢慢轉回來追你
           G.projs.push({ x: e.x + Math.cos(a) * 14, y: e.y - 14 + Math.sin(a) * 10, vx: Math.cos(a) * o.spd, vy: Math.sin(a) * o.spd, r: 6, life: 4, dmg: dmgOf(e, o), owner: 'e', kind: T.proj, R: 12, th: 5, cols: T.cols, home: o.turn || 2.2 }); }
-        G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, r0: 8, r1: 34, th: 3, t: 0, d: .3, col: colsOf(e)[1] }); sfx.fire(); e.state = 'idle'; e.t = rr(.6, .9) * wk; }
+        G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, h: 12, r0: 8, r1: 34, th: 3, t: 0, d: .3, col: colsOf(e)[1] }); sfx.fire(); e.state = 'idle'; e.t = rr(.6, .9) * wk; }
       break;
   }
   return true;
@@ -228,11 +228,11 @@ AI.dgn = (e, dt, d, dx, dy) => {
       break;
     case 'fanWind':
       e.t -= dt; if (e.t <= 0) { e.tele = null; for (const a of e.shots) shoot(e, a, o.spd, dmgOf(e, o)); e.act = { k: 'toss', t0: G.time, aim: e.aim };
-        G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, r0: 8, r1: 30, th: 3, t: 0, d: .25, col: colsOf(e)[1] }); burst(e.x, e.y - 12, TH(e).impact, 6); sfx.fire(); e.state = 'idle'; e.t = rr(.6, .9) * wk; }
+        G.fx.push({ k: 'warp', x: e.x, y: e.y - 12, h: 12, r0: 8, r1: 30, th: 3, t: 0, d: .25, col: colsOf(e)[1] }); burst(e.x, e.y - 12, TH(e).impact, 6); sfx.fire(); e.state = 'idle'; e.t = rr(.6, .9) * wk; }
       break;
     case 'novaWind':
       e.t -= dt; if (e.t <= 0) { e.tele = null; for (const a of e.shots) shoot(e, a, o.spd, dmgOf(e, o));
-        for (const dl of [0, .1]) G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, r0: 6, r1: 50, th: 4, delay: dl, t: 0, d: .35 + dl, col: colsOf(e)[1] }); burst(e.x, e.y - 8, TH(e).impact, 14); sfx.skill(); e.act = { k: 'nova', t0: G.time, aim: e.aim }; e.state = 'idle'; e.t = rr(.7, 1) * wk; }
+        for (const dl of [0, .1]) G.fx.push({ k: 'warp', x: e.x, y: e.y - 8, h: 8, r0: 6, r1: 50, th: 4, delay: dl, t: 0, d: .35 + dl, col: colsOf(e)[1] }); burst(e.x, e.y - 8, TH(e).impact, 14); sfx.skill(); e.act = { k: 'nova', t0: G.time, aim: e.aim }; e.state = 'idle'; e.t = rr(.7, 1) * wk; }
       break;
     case 'castWind':
       e.t -= dt; if (e.t <= 0) { e.act = { k: 'plant', t0: G.time, aim: e.aim }; e.state = 'idle'; e.t = rr(.5, .8) * wk; }

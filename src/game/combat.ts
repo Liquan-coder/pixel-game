@@ -55,7 +55,7 @@ export function damageEnemy(pl: Player, e: Enemy, mult: number, sx: number, sy: 
   if (e.onHit) { e.onHit(pl, sx, sy); return; }                         // 打得到的 Boss 招式（彈反球：打回去，world/bossAI4.ts）
   if (e.guard && e.onGuard) { e.onGuard(pl, sx, sy); return; }           // Boss 架招中：格擋 → 反擊（world/bossAI4.ts）
   if (e.obj) { objHit(e); return; }                                      // Boss 機制的物件：每下 -1（world/bossMech.ts）
-  if (e.immune) { G.fx.push({ k:'warp', x:e.x, y:e.y - 14, r0:16, r1:26, th:2, t:0, d:.2, col:'#ffffff' }); sfx.hit(); return; }   // 護盾：打不進去
+  if (e.immune) { G.fx.push({ k:'warp', x:e.x, y:e.y - 14, h: 14, r0:16, r1:26, th:2, t:0, d:.2, col:'#ffffff' }); sfx.hit(); return; }   // 護盾：打不進去
   let { v, crit } = calcDmg(pl, mult, opts.cb || 0);
   v = Math.max(1, Math.round(v * (e.mStun > 0 ? 1.5 : 1)));   // Boss 露出破綻時 ×1.5（沒有等級差：越級難是因為怪的血、傷害和招式，不是你打不痛）
   if (opts.crit && !crit) { crit = true; v = Math.round(v * sureMul(pl)); }      // 居合：一定暴擊
@@ -114,7 +114,7 @@ function lineHit(pl: Player, x, y, a, len, w, mult, opts?, tip = false) {       
     else damageEnemy(pl, e, mult, x, y, opts); }
 }
 function tipFx(e: Enemy) {                                               // 槍尖命中：白色小光圈 + 星屑
-  G.fx.push({ k:'warp', x:e.x, y:e.y - 8, r0:3, r1:16, th:2, t:0, d:.18, col:'#ffffff' });
+  G.fx.push({ k:'warp', x:e.x, y:e.y - 8, h: 8, r0:3, r1:16, th:2, t:0, d:.18, col:'#ffffff' });
   for (let i = 0; i < 6; i++) { const a = rr(0, TAU), v = rr(50, 110); G.parts.push({ x:e.x, y:e.y - 8, vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:.25, max:.25, col:'#e0fcff', star:rr(1.2, 2.2), drag:6 }); }
 }
 export function aoeHit(pl: Player, cx, cy, rad, mult, opts?) {
@@ -138,7 +138,7 @@ export function wcols(pl: Player, type) { const c = WFX[type].slice(), r = pl.we
 function smearFx(pl: Player, a0, a1, r, w, sw, cols, hold = .12, delay = 0, sy = HSY) { G.fx.push({ k:'smear', follow:pl, a0, a1, r, w, sw, hold, delay, t:0, d:delay + sw + hold, cols, sy }); }
 function lanceFx(pl: Player, a, len, w, cols, d, follow) {
   G.fx.push({ k:'lance', follow:follow ? pl : null, x:pl.x + Math.cos(a) * 6, y:pl.y - 7 + Math.sin(a) * 6, a, len, w, t:0, d, cols });
-  G.parts.push({ x:pl.x + Math.cos(a) * (len + 6), y:pl.y - 7 + Math.sin(a) * (len + 6), vx:Math.cos(a) * 40, vy:Math.sin(a) * 40, life:.25, max:.25, col:'#ffffff', star:3, drag:6 });
+  G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * (len + 6), y:pl.y - 7 + Math.sin(a) * (len + 6), vx:Math.cos(a) * 40, vy:Math.sin(a) * 40, life:.25, max:.25, col:'#ffffff', star:3, drag:6 });
 }
 export function restAng(pl: Player) {                                                   // 架式（Ready）時武器的角度
   const W = WT[pl.weapon.type], dir = pl.flip ? -1 : 1, cf = Math.cos(pl.face), sf = Math.sin(pl.face);
@@ -245,13 +245,13 @@ export function tryAttack(pl: Player) {
       const n = meleeHit(pl, R, W.arc * (fin ? 1.3 : 1), fin ? 1.35 : 1, fin ? { heavy:true } : undefined);
       if (type === 'axe') { pl.axeN = n ? Math.min(3, (pl.axeN || 0) + 1) : 0;   // 砍中 → 下一下快 10%（最多 3 層）；揮空就重來
         if (n && pl.axeN >= 3) { shake(2, .08); for (let i = 0; i < 10; i++) { const a = pl.face + rr(-1.4, 1.4), v = rr(60, 150);   // 滿層：斧刃冒火
-          G.parts.push({ x:pl.x + Math.cos(a) * 16, y:pl.y - 8 + Math.sin(a) * 10, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 30, life:rr(.25, .45), max:.45, col:pick(['#ff6a2a', '#ffb040', '#fff0a0']), star:rr(1, 2), drag:5 }); } } }
+          G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 16, y:pl.y - 8 + Math.sin(a) * 10, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 30, life:rr(.25, .45), max:.45, col:pick(['#ff6a2a', '#ffb040', '#fff0a0']), star:rr(1, 2), drag:5 }); } } }
       if (type === 'twinblade') meleeHit(pl, R - 4, 100, .6, undefined, pl.face + Math.PI);   // 背後的敵人吃 60%
       if (type === 'crescent' && fin) throwBoom(pl, pl.face, .6, 17, cols, .3);                  // 月牙刀第三下：把刀氣丟出去，會飛回來
       if (type === 'greatsword' && fin) crackLine(pl, pl.face, 64, 9, .8, { stun:.4 });       // 大劍第三下：砸地，往前裂一小段
       if (type === 'darkmoon') {                                       // 暗月：打中存一層月光（最多 3），第三下把月光全部放成劍氣
         if (!fin && n) { pl.moonN = Math.min(3, (pl.moonN || 0) + 1);
-          for (let i = 0; i < 8; i++) { const a = rr(0, TAU); G.parts.push({ x:pl.x + Math.cos(a) * 14, y:pl.y - 10 + Math.sin(a) * 10, vx:-Math.cos(a) * 50, vy:-Math.sin(a) * 40, life:.3, max:.3, col:pick(MOONC), star:rr(.8, 1.8), drag:3 }); } }
+          for (let i = 0; i < 8; i++) { const a = rr(0, TAU); G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 14, y:pl.y - 10 + Math.sin(a) * 10, vx:-Math.cos(a) * 50, vy:-Math.sin(a) * 40, life:.3, max:.3, col:pick(MOONC), star:rr(.8, 1.8), drag:3 }); } }
         if (fin) { const k = 1 + (pl.moonN || 0); for (let i = 0; i < k; i++) moonWave(pl, pl.face + (i - (k - 1) / 2) * .24, .55, 16); pl.moonN = 0; }
       }
       if (fin && type === 'sword') { const a = pl.face;                // 長劍第三下：往前飛一道小劍氣（約 70 px，穿透）
@@ -303,7 +303,7 @@ function rapierHit(pl: Player, len, mult, heavy) {
   if (pl.rapT !== best) { pl.rapT = best; pl.rapN = 0; }
   damageEnemy(pl, best, mult, pl.x, pl.y, { cb: pl.rapN * RAP_K, heavy });
   pl.rapN = Math.min(RAP_MAX, pl.rapN + 1);
-  G.fx.push({ k:'warp', x:best.x, y:best.y - 8, r0:2, r1:5 + pl.rapN * 3, th:1.5, t:0, d:.16, col: pl.rapN >= RAP_MAX ? '#ffd84a' : '#ff9ad0' });   // 層數越多光圈越大，滿了變金色
+  G.fx.push({ k:'warp', x:best.x, y:best.y - 8, h: 8, r0:2, r1:5 + pl.rapN * 3, th:1.5, t:0, d:.16, col: pl.rapN >= RAP_MAX ? '#ffd84a' : '#ff9ad0' });   // 層數越多光圈越大，滿了變金色
 }
 /* ---- 蓄力：長按攻擊鍵，兩段蓄力，放開放出武器專屬招式 ---- */
 export const CH1 = .45, CH2 = 1.1, CHC = ['#9a7cff', '#c8a0ff', '#ffd04a'];
@@ -313,9 +313,9 @@ export function updateCharge(pl: Player, dt) {
   const lv = pl.charge >= CH2 ? 2 : pl.charge >= CH1 ? 1 : 0;
   if (lv > pl.chargeLv) { pl.chargeLv = lv; sfx.charge(lv); if (lv === 2) shake(1.5, .1);
     G.fx.push({ k:'warp', x:pl.x, y:pl.y, r0:4, r1:lv === 2 ? 26 : 18, th:3, t:0, d:.3, col:CHC[lv] });
-    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; G.parts.push({ x:pl.x, y:pl.y - 8, vx:Math.cos(a) * 80, vy:Math.sin(a) * 60, life:.35, max:.35, col:lv === 2 ? '#ffd04a' : pick(STARC), star:rr(1, 2.4), drag:6 }); } }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; G.parts.push({ fy:pl.y, x:pl.x, y:pl.y - 8, vx:Math.cos(a) * 80, vy:Math.sin(a) * 60, life:.35, max:.35, col:lv === 2 ? '#ffd04a' : pick(STARC), star:rr(1, 2.4), drag:6 }); } }
   if (Math.random() < .55 + lv * .3) { const a = rr(0, TAU), R = rr(18, 28);                      // 往身上聚集的星光
-    G.parts.push({ x:pl.x + Math.cos(a) * R, y:pl.y - 8 + Math.sin(a) * R * .7, vx:-Math.cos(a) * R * 3.2, vy:-Math.sin(a) * R * 2.2, life:.3, max:.3, col:lv === 2 ? '#ffd04a' : pick(STARC), star:rr(.6, 1.6) }); }
+    G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * R, y:pl.y - 8 + Math.sin(a) * R * .7, vx:-Math.cos(a) * R * 3.2, vy:-Math.sin(a) * R * 2.2, life:.3, max:.3, col:lv === 2 ? '#ffd04a' : pick(STARC), star:rr(.6, 1.6) }); }
 }
 /* 蓄力弓（長弓）放開時還沒蓄到第一段：射一支一般的箭（game/playerUpdate.ts）。至少要拉 BOW_MIN 秒，太早放開不會射 */
 export const BOW_MIN = .45;
@@ -482,14 +482,14 @@ export function trySkill(pl: Player) {
   switch (W.skill) {
     case 'spin':
       pl.skillLock = .45; pl.spin = .3; meleeHit(pl, 46, 360, 2.6);     // 第一圈 260%；0.2 秒後第二圈更大（也是 260%）
-      pl.timers.push({ t:.2, fn: () => { pl.spin = .3; meleeHit(pl, 58, 360, 2.6, { heavy:true }); G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, r0:20, r1:60, t:0, d:.28, col:wc[1] });
+      pl.timers.push({ t:.2, fn: () => { pl.spin = .3; meleeHit(pl, 58, 360, 2.6, { heavy:true }); G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, h: 6, r0:20, r1:60, t:0, d:.28, col:wc[1] });
         G.fx.push({ k:'arc', x:pl.x, y:pl.y - 6, a:0, arc:TAU, r:52, t:0, d:.2, col }); sfx.swing(); shake(3, .12); } });
-      G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, r0:14, r1:46, t:0, d:.25, col:'#ffffff' });
+      G.fx.push({ k:'ring', x:pl.x, y:pl.y - 6, h: 6, r0:14, r1:46, t:0, d:.25, col:'#ffffff' });
       G.fx.push({ k:'arc', x:pl.x, y:pl.y - 6, a:0, arc:TAU, r:40, t:0, d:.2, col });
       for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, v = rr(90, 160);   // 一圈星光往外炸開
-        G.parts.push({ x:pl.x + Math.cos(a) * 10, y:pl.y - 6 + Math.sin(a) * 8, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .7, life:rr(.25, .42), max:.42, col:pick([wc[0], wc[1], wc[2], wc[2]]), star:rr(1, 2.4), drag:5 }); }
+        G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 10, y:pl.y - 6 + Math.sin(a) * 8, vx:Math.cos(a) * v, vy:Math.sin(a) * v * .7, life:rr(.25, .42), max:.42, col:pick([wc[0], wc[1], wc[2], wc[2]]), star:rr(1, 2.4), drag:5 }); }
       for (let i = 0; i < 14; i++) { const a = i / 14 * TAU;             // 腳邊的灰被捲起來轉
-        G.parts.push({ x:pl.x + Math.cos(a) * 7, y:pl.y + Math.sin(a) * 3, vx:Math.cos(a + 1.4) * 70, vy:Math.sin(a + 1.4) * 30 - 10, life:rr(.3, .5), max:.5, col:pick(['#d8ccb0', '#b8a888', '#8a7a64']), s:1, drag:3.5 }); }
+        G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 7, y:pl.y + Math.sin(a) * 3, vx:Math.cos(a + 1.4) * 70, vy:Math.sin(a + 1.4) * 30 - 10, life:rr(.3, .5), max:.5, col:pick(['#d8ccb0', '#b8a888', '#8a7a64']), s:1, drag:3.5 }); }
       break;
     case 'dash': {
       const m = Math.hypot(input.mx, input.my); if (m > .2 && !nearestTarget(pl, 130)) pl.face = Math.atan2(input.my, input.mx); else autoFace(pl, 130);
@@ -504,7 +504,7 @@ export function trySkill(pl: Player) {
       // 起跑：腳下展開魔法陣 + 星光往後噴 + 輕微震動
       G.fx.push({ k:'rune', x:pl.x, y:pl.y, r:17, t:0, d:.55, rot:rr(0, TAU) });
       for (let i = 0; i < 14; i++) { const a = pl.face + Math.PI + rr(-.9, .9), s = rr(50, 160);
-        G.parts.push({ x:pl.x, y:pl.y - rr(2, 14), vx:Math.cos(a) * s, vy:Math.sin(a) * s, life:rr(.3, .6), max:.6, col:pick(STARC), star:rr(1, 3), drag:5 }); }
+        G.parts.push({ fy:pl.y, x:pl.x, y:pl.y - rr(2, 14), vx:Math.cos(a) * s, vy:Math.sin(a) * s, life:rr(.3, .6), max:.6, col:pick(STARC), star:rr(1, 3), drag:5 }); }
       shake(2, .1); break; }
     case 'slam':
       autoFace(pl, 70); pl.skillLock = .5; pl.slam = .5;
@@ -523,7 +523,7 @@ export function trySkill(pl: Player) {
         G.fx.push({ k:'line', x:pl.x, y:pl.y - 6, a:pl.face, len:56, t:0, d:.12, col:'#ffffff' }); sfx.swing();
         const c = Math.cos(pl.face), sn = Math.sin(pl.face), tx = pl.x + c * 50, ty = pl.y - 6 + sn * 50;
         for (let k = 0; k < 9; k++) { const a = pl.face + rr(-.45, .45), v = rr(60, 170); G.parts.push({ x:tx, y:ty, vx:Math.cos(a) * v, vy:Math.sin(a) * v, life:rr(.15, .3), max:.3, col:pick([wc[1], wc[2], '#ffffff']), star:rr(.8, 2), drag:6 }); }   // 槍尖噴火花
-        for (let k = 0; k < 10; k++) { const u = rr(.15, 1); G.parts.push({ x:pl.x + c * 56 * u, y:pl.y - 6 + sn * 56 * u + rr(-3, 3), vx:c * rr(80, 170), vy:sn * rr(80, 170), life:rr(.12, .22), max:.22, col:pick([wc[1], '#ffffff']), star:rr(.5, 1), drag:3 }); }   // 沿著槍的風
+        for (let k = 0; k < 10; k++) { const u = rr(.15, 1); G.parts.push({ fy:pl.y, x:pl.x + c * 56 * u, y:pl.y - 6 + sn * 56 * u + rr(-3, 3), vx:c * rr(80, 170), vy:sn * rr(80, 170), life:rr(.12, .22), max:.22, col:pick([wc[1], '#ffffff']), star:rr(.5, 1), drag:3 }); }   // 沿著槍的風
       } });
       break;
     case 'fireball':
@@ -562,7 +562,7 @@ export function trySkill(pl: Player) {
       pl.timers.push({ t:.14, fn: () => { pl.spin = .3; const a = rr(0, TAU);
         smearFx(pl, a, a + TAU * .97, 44, 14, .16, wc, .14); smearFx(pl, a + Math.PI, a + Math.PI - TAU * .9, 30, 8, .16, ['#0e2a20', '#2e7a5c', '#a8f0d0'], .12);
         aoeHit(pl, pl.x, pl.y, 46, 3.6, { heal:.04, heavy:true }); sfx.release(2); shake(4, .15);
-        for (let k = 0; k < 24; k++) { const b = k / 24 * TAU; G.parts.push({ x:pl.x + Math.cos(b) * 40, y:pl.y - 6 + Math.sin(b) * 28, vx:-Math.cos(b) * 60, vy:-Math.sin(b) * 40 - 10, life:.45, max:.45, col:pick(wc), star:rr(.8, 2), drag:3 }); } } });
+        for (let k = 0; k < 24; k++) { const b = k / 24 * TAU; G.parts.push({ fy:pl.y, x:pl.x + Math.cos(b) * 40, y:pl.y - 6 + Math.sin(b) * 28, vx:-Math.cos(b) * 60, vy:-Math.sin(b) * 40 - 10, life:.45, max:.45, col:pick(wc), star:rr(.8, 2), drag:3 }); } } });
       break; }
     case 'wolfrush':
       pl.skillLock = .5; pl.iframe = .6;
@@ -570,7 +570,7 @@ export function trySkill(pl: Player) {
         const t = nearestTarget(pl, 150);
         if (t) { const a = Math.atan2(t.y - pl.y, t.x - pl.x), nx = t.x + Math.cos(a) * (t.r + 8), ny = t.y + Math.sin(a) * (t.r + 8);
           trail(pl.x, pl.y, nx, ny);
-          for (let k = 0; k < 16; k++) { const u = Math.random(); G.parts.push({ x:pl.x + (nx - pl.x) * u + rr(-3, 3), y:pl.y - rr(2, 12) + (ny - pl.y) * u, vx:rr(-12, 12), vy:-rr(10, 30), life:rr(.3, .55), max:.55, col:pick(['#3a2470', '#6a4ad0', '#9a6cff', '#e0d0ff']), star:rr(.6, 1.6), drag:2 }); }   // 路徑上的狼影紫霧
+          for (let k = 0; k < 16; k++) { const u = Math.random(); G.parts.push({ fy:pl.y, x:pl.x + (nx - pl.x) * u + rr(-3, 3), y:pl.y - rr(2, 12) + (ny - pl.y) * u, vx:rr(-12, 12), vy:-rr(10, 30), life:rr(.3, .55), max:.55, col:pick(['#3a2470', '#6a4ad0', '#9a6cff', '#e0d0ff']), star:rr(.6, 1.6), drag:2 }); }   // 路徑上的狼影紫霧
           for (let k = 0; k < 10; k++) { const b = a + rr(-1, 1), v = rr(60, 150); G.parts.push({ x:t.x, y:t.y - 7, vx:Math.cos(b) * v, vy:Math.sin(b) * v, life:rr(.15, .3), max:.3, col:pick(['#9a6cff', '#e0d0ff', '#ffffff']), star:rr(.8, 2), drag:6 }); }   // 撲到時的爪擊火花
           const bx = t.x - Math.cos(a) * (t.r + pl.r + 2), by = t.y - Math.sin(a) * (t.r + pl.r + 2);   // 穿過去會撞牆 → 停在敵人這一側
           if (!collides(nx, ny, pl.r) && canSee(t.x, t.y - 6, nx, ny - 6)) { pl.x = nx; pl.y = ny; }
@@ -585,7 +585,7 @@ export function trySkill(pl: Player) {
       const cx = t ? t.x : pl.x + Math.cos(pl.face) * 90, cy = t ? t.y : pl.y + Math.sin(pl.face) * 90;
       pl.swing = { t:0, d:.25, ranged:true, ty:'bow' }; pl.skillLock = .25;
       G.fx.push({ k:'warp', x:cx, y:cy, r0:52, r1:48, th:2, t:0, d:.9, col:wc[1] });              // 落點的圈
-      for (let i = 0; i < 6; i++) G.parts.push({ x:pl.x + rr(-3, 3), y:pl.y - 12, vx:rr(-20, 20), vy:-rr(220, 300), life:.25, max:.25, col:pick([wc[1], '#ffffff']), star:rr(1, 2), drag:1 });   // 往天上射的箭光
+      for (let i = 0; i < 6; i++) G.parts.push({ fy:pl.y, x:pl.x + rr(-3, 3), y:pl.y - 12, vx:rr(-20, 20), vy:-rr(220, 300), life:.25, max:.25, col:pick([wc[1], '#ffffff']), star:rr(1, 2), drag:1 });   // 往天上射的箭光
       for (let i = 0; i < 16; i++) { const ra = rr(0, TAU), rd = Math.sqrt(Math.random()) * 50;   // 16 支、半徑 50（以前 10 支、32）
         G.projs.push({ x:cx + Math.cos(ra) * rd, y:cy + Math.sin(ra) * rd * .8, vx:0, vy:0, r:0, life:.35 + i * .035, max:.35 + i * .035, mult:1.1, owner:'p', by:pl, kind:'rain', cols:wc, wood:pl.weapon.type === 'bow' }); }
       sfx.fire(); break; }
@@ -617,7 +617,7 @@ export function trySkill(pl: Player) {
       for (let i = 0; i < 8; i++) pl.timers.push({ t:i * .07, fn: () => { const last = i === 7, a = pl.face + (last ? 0 : rr(-.22, .22));
         pl.thrust = .07; lanceFx(pl, a, 46, last ? 8 : 4, wc, .14, true);
         lineHit(pl, pl.x, pl.y, a, 48, 7, last ? 1.4 : .7, last ? { crit:true, heavy:true } : undefined); sfx.swing();
-        for (let k = 0; k < 4; k++) { const b = a + rr(-.5, .5), v = rr(50, 120); G.parts.push({ x:pl.x + Math.cos(a) * 40, y:pl.y - 7 + Math.sin(a) * 40, vx:Math.cos(b) * v, vy:Math.sin(b) * v, life:rr(.25, .45), max:.45, col:pick(['#ff9ad0', '#ffd0e8', '#ffffff']), star:rr(.6, 1.6), drag:3 }); } } });   // 刺出去的地方飄出花瓣光
+        for (let k = 0; k < 4; k++) { const b = a + rr(-.5, .5), v = rr(50, 120); G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 40, y:pl.y - 7 + Math.sin(a) * 40, vx:Math.cos(b) * v, vy:Math.sin(b) * v, life:rr(.25, .45), max:.45, col:pick(['#ff9ad0', '#ffd0e8', '#ffffff']), star:rr(.6, 1.6), drag:3 }); } } });   // 刺出去的地方飄出花瓣光
       break;
     case 'moonring': {                                                // 月輪迴旋：丟出三道月牙，飛出去再飛回來
       autoFace(pl, 160); pl.skillLock = .25; pl.spin = .3; const a = pl.face;
@@ -631,10 +631,10 @@ export function trySkill(pl: Player) {
       break;
     case 'moonbeam':                                                  // 暗月光波：舉劍吸月光 → 往前放出巨大的月光劍浪
       autoFace(pl, 200); pl.skillLock = .62; pl.slam = .5; pl.iframe = Math.max(pl.iframe, .3);
-      G.fx.push({ k:'warp', x:pl.x, y:pl.y - 10, r0:32, r1:4, th:3, t:0, d:.3, col:'#8aa0ff' });
+      G.fx.push({ k:'warp', x:pl.x, y:pl.y - 10, h: 10, r0:32, r1:4, th:3, t:0, d:.3, col:'#8aa0ff' });
       pl.timers.push({ t:.32, fn: () => { const a = pl.face;
         smearFx(pl, a - 1.8, a + .3, 36, 18, .08, MOONC, .18); moonWave(pl, a, 4, 30, 260, .8);
-        for (let k = 0; k < 20; k++) { const b = a + rr(-.8, .8), v = rr(60, 180); G.parts.push({ x:pl.x + Math.cos(a) * 16, y:pl.y - 8 + Math.sin(a) * 16, vx:Math.cos(b) * v, vy:Math.sin(b) * v, life:rr(.3, .5), max:.5, col:pick(MOONC), star:rr(1, 2.4), drag:4 }); }
+        for (let k = 0; k < 20; k++) { const b = a + rr(-.8, .8), v = rr(60, 180); G.parts.push({ fy:pl.y, x:pl.x + Math.cos(a) * 16, y:pl.y - 8 + Math.sin(a) * 16, vx:Math.cos(b) * v, vy:Math.sin(b) * v, life:rr(.3, .5), max:.5, col:pick(MOONC), star:rr(1, 2.4), drag:4 }); }
         sfx.boom(); shake(6, .25); G.hitStop = Math.max(G.hitStop, .06); } });
       break;
   }
@@ -654,9 +654,9 @@ export function tryDodge(pl: Player) {                                          
   if (pl.swing && pl.swing.anim && pl.swing.t < pl.swing.wu) { pl.swing = null; for (let i = G.fx.length - 1; i >= 0; i--) if (G.fx[i].k === 'smear' && G.fx[i].follow === pl && G.fx[i].t < (G.fx[i].delay || 0)) G.fx.splice(i, 1); }   // 預備中翻滾 = 取消這一刀
   if (pl.ride) wolfDashFx(pl); else {                                    // 起跳：往反方向踢起揚塵 + 俐落風線 + 小星光
     const back = a + Math.PI;
-    for (let i = 0; i < 6; i++) { const da = back + rr(-.7, .7), v = rr(18, 46); G.parts.push({ x:pl.x + rr(-3, 3), y:pl.y + rr(-1, 1), vx:Math.cos(da) * v, vy:Math.sin(da) * v * .6 - rr(4, 14), life:rr(.22, .38), max:.38, col:pick(['#b8a888', '#8a7a64', '#d8ccb0']), s:1, g:45, drag:3.5 }); }
+    for (let i = 0; i < 6; i++) { const da = back + rr(-.7, .7), v = rr(18, 46); G.parts.push({ fy:pl.y, x:pl.x + rr(-3, 3), y:pl.y + rr(-1, 1), vx:Math.cos(da) * v, vy:Math.sin(da) * v * .6 - rr(4, 14), life:rr(.22, .38), max:.38, col:pick(['#b8a888', '#8a7a64', '#d8ccb0']), s:1, g:45, drag:3.5 }); }
     for (let i = 0; i < 3; i++) G.fx.push({ k:'aline', x:pl.x + rr(-4, 4), y:pl.y - 5 + rr(-5, 5), a:back + rr(-.12, .12), len:rr(9, 15), t:0, d:.13, col:i === 0 ? '#f0cd87' : '#e8dcff' });
-    for (let i = 0; i < 2; i++) { const da = back + rr(-.6, .6), v = rr(22, 52); G.parts.push({ x:pl.x + rr(-3, 3), y:pl.y - rr(4, 11), vx:Math.cos(da) * v, vy:Math.sin(da) * v * .7, life:rr(.18, .3), max:.3, col:i ? '#f0cd87' : '#e8dcff', star:rr(.7, 1.3), drag:4 }); }
+    for (let i = 0; i < 2; i++) { const da = back + rr(-.6, .6), v = rr(22, 52); G.parts.push({ fy:pl.y, x:pl.x + rr(-3, 3), y:pl.y - rr(4, 11), vx:Math.cos(da) * v, vy:Math.sin(da) * v * .7, life:rr(.18, .3), max:.3, col:i ? '#f0cd87' : '#e8dcff', star:rr(.7, 1.3), drag:4 }); }
     sfx.dodge();
   }
 }

@@ -67,7 +67,7 @@ function tide(pl: Player) {
 /* 狼牙雙刃「狼群」：連續打中 5 下 → 跳出一隻狼影撲咬目標 */
 function wolfLeap(pl: Player, e: Enemy) {
   const n: Ent = { k: 'wolf', pl, x: pl.x, y: pl.y, t: 0, tgt: e, x0: pl.x, y0: pl.y }; ents.push(n);
-  G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, r0: 4, r1: 18, t: 0, d: .25, col: '#b8a8ff' }); sfx.howl();
+  G.fx.push({ k: 'ring', x: pl.x, y: pl.y - 4, h: 4, r0: 4, r1: 18, t: 0, d: .25, col: '#b8a8ff' }); sfx.howl();
 }
 /* 燼翼法杖「燼翼」：打中的地方燒起一片火（2.5 秒，每 0.5 秒燒一次），最多 5 片 */
 function firePatch(pl: Player, x: number, y: number) {

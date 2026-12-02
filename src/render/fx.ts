@@ -6,6 +6,7 @@ import { WFX } from '../game/combat';
 import { addLight } from './enemy';
 import { camDt } from '../main';
 import { shake } from '../game/worldUpdate';
+import { fxOpt, mkPath } from './groundAt';
 
 export const STARC = ['#ffffff', '#e8dcff', '#c8b0ff', '#9a7cff', '#8fb0ff'];
 export const asn = v => Math.floor(v / HK) * HK;
@@ -33,7 +34,7 @@ export function drawRibbon(f, k, L) {                                          /
 }
 export function drawRune(f, k, L) {                                            // 地上的魔法陣：雙圈 + 六芒星，邊轉邊擴張
   const sc = .55 + .45 * (1 - (1 - k) * (1 - k)), R = f.r * sc, rot = f.rot + k * 2.6, a0 = ctx.globalAlpha = 1 - k * k;
-  const pt = (r, t) => [f.x + Math.cos(t) * r, f.y + Math.sin(t) * r * .45];
+  const ry = fxOpt.round ? 1 : .45, pt = (r, t) => [f.x + Math.cos(t) * r, f.y + Math.sin(t) * r * ry];   // 3D 貼地：正圓，壓扁交給鏡頭
   ctx.fillStyle = '#9a7cff'; artPath();
   for (const rr2 of [R, R * .74]) { const n = Math.ceil(TAU * rr2 / HK * .8); for (let i = 0; i < n; i++) { const [x, y] = pt(rr2, i / n * TAU); artDot(x, y, 1); } }
   ctx.fill();
@@ -60,7 +61,7 @@ export function fillArt(x0, y0, x1, y1, layerOf, cols, alphas?) {
   const q = isTouch || (x1 - x0) * (y1 - y0) > 900 ? HK * 2 : HK;             // 手機或大範圍特效改用 2 倍步距：像素感保留、路徑長方形數減半、計算量剩 1/4
   const ax0 = Math.floor(x0 / q), ay0 = Math.floor(y0 / q), ax1 = Math.ceil(x1 / q), ay1 = Math.ceil(y1 / q), n = cols.length;
   const paths: Path2D[] = [], has: boolean[] = [];
-  for (let i = 0; i < n; i++) { paths.push(new Path2D()); has.push(false); }
+  for (let i = 0; i < n; i++) { paths.push(mkPath()); has.push(false); }
   for (let ay = ay0; ay < ay1; ay++) { const wy = (ay + .5) * q; let run = 0, rs = 0;
     for (let ax = ax0; ax <= ax1; ax++) { const l = ax < ax1 ? layerOf((ax + .5) * q, wy) : 0;
       if (l !== run) { if (run) { paths[run - 1].rect(rs * q, ay * q, (ax - rs) * q, q); has[run - 1] = true; } run = l; rs = ax; } } }
@@ -79,7 +80,7 @@ function rowSpan(y, sh) {
 export function fillSpans(y0, y1, layers) {                                    // layers: [{ sh, sub, col, a }]：sh 減掉 sub（可省略）
   const q = isTouch || (y1 - y0) > 36 ? HK * 2 : HK;                           // 手機或大預警圈／震地波用 2 倍列高：旋轉 Path2D 填色快 2 倍
   const ay0 = Math.floor(y0 / q), ay1 = Math.ceil(y1 / q), a0 = ctx.globalAlpha;
-  for (const L of layers) { const path = new Path2D(); let any = false;
+  for (const L of layers) { const path = mkPath(); let any = false;
     for (let ay = ay0; ay < ay1; ay++) { const wy = (ay + .5) * q, s1 = rowSpan(wy, L.sh); if (!s1) continue;
       const s2 = L.sub ? rowSpan(wy, L.sub) : null, spans = !s2 || s2[1] <= s1[0] || s2[0] >= s1[1] ? [s1] : [[s1[0], s2[0]], [s2[1], s1[1]]];
       for (const [a, b] of spans) { const xa = Math.round(a / q), xb = Math.round(b / q); if (xb > xa) { path.rect(xa * q, ay * q, (xb - xa) * q, q); any = true; } } }
@@ -104,10 +105,10 @@ export function drawSmear(f) {                                                //
   const ph = Math.min(1, T / f.sw), head = 1 - (1 - ph) * (1 - ph), pt = Math.min(1, Math.max(0, (T - f.sw * .3) / (f.sw * .7 + f.hold))), tail = pt * pt * (3 - 2 * pt);
   const hA = full * head, tA = full * tail, span = hA - tA; if (span < .03) return;
   const fade = T > f.sw ? Math.max(0, 1 - (T - f.sw) / f.hold) : 1, r = f.r, w = f.w * (.55 + .45 * fade), sy = f.sy || .8, rin = Math.max(0, r - w - 1);
-  if (T < f.sw && Math.random() < .7) { const a = f.a0 + sgn * hA; G.parts.push({ x:cx + Math.cos(a) * r, y:cy + Math.sin(a) * r * sy, vx:rr(-20, 20), vy:rr(-20, 20), life:.2, max:.2, col:f.cols[2], star:rr(.6, 1.6), drag:5 }); }
+  if (T < f.sw && Math.random() < .7) { const a = f.a0 + sgn * hA; G.parts.push({ fy:P ? P.y : f.y + 7, x:cx + Math.cos(a) * r, y:cy + Math.sin(a) * r * sy, vx:rr(-20, 20), vy:rr(-20, 20), life:.2, max:.2, col:f.cols[2], star:rr(.6, 1.6), drag:5 }); }
   const q = isTouch || r >= 24 ? HK * 2 : HK, invSy = 1 / sy, invSpan = 1 / span, r2 = r * r, rin2 = rin * rin, aStart = f.a0;
   const ay0 = Math.floor((cy - r * sy - 1) / q), ay1 = Math.ceil((cy + r * sy + 1) / q);
-  const p0 = new Path2D(), p1 = new Path2D(), p2 = new Path2D();
+  const p0 = mkPath(), p1 = mkPath(), p2 = mkPath();
   let h0 = false, h1 = false, h2 = false;
   const addRun = (l: number, rs: number, ax: number, yq: number) => {
     const ww = (ax - rs) * q, xx = rs * q;
@@ -163,7 +164,7 @@ export function drawLance(f) {                                                //
 }
 export function drawWarp(f, k) {                                              // 光圈：用細像素畫的橢圓環（可以往外擴或往內縮）
   if (f.delay) { if (f.t < f.delay) return; k = (f.t - f.delay) / (f.d - f.delay); }
-  const e = 1 - (1 - k) * (1 - k), r = f.r0 + (f.r1 - f.r0) * e, sy = f.sy || .55, th = Math.max(HK * 1.5, (f.th || 3) * (1 - k * .6));
+  const e = 1 - (1 - k) * (1 - k), r = f.r0 + (f.r1 - f.r0) * e, sy = fxOpt.round ? 1 : f.sy || .55, th = Math.max(HK * 1.5, (f.th || 3) * (1 - k * .6));
   const ro = r + th / 2, ri = Math.max(0, r - th / 2), a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - k * k);
   fillSpans(f.y - ro * sy - 1, f.y + ro * sy + 1, [{ sh:shEll(f.x, f.y, ro, sy), sub:shEll(f.x, f.y, ri, sy), col:f.col || '#9a7cff', a:1 },
     { sh:shEll(f.x, f.y, r + th * .22, sy), sub:shEll(f.x, f.y, r - th * .22, sy), col:'#ffffff', a:1 }]);
@@ -171,11 +172,12 @@ export function drawWarp(f, k) {                                              //
 }
 export function drawQuake(f, k) {
   const C = f.cols || [f.red ? '#c8203a' : '#e8743b', '#1a0e0a', f.red ? '#ff8a8a' : '#ffb040'];   // cols：區域 Boss 換色
+  const qy = fxOpt.round ? 1 : .55;                                            // 3D 貼地：正圓
   drawWarp({ x:f.x, y:f.y, r0:f.r * .2, r1:f.r, th:7, sy:.55, col:C[0] }, Math.min(1, k * 1.3));
   ctx.globalAlpha = 1 - k; ctx.fillStyle = C[1]; artPath();
-  for (const ry of f.rays) artLine(f.x, f.y, f.x + Math.cos(ry.a) * ry.len, f.y + Math.sin(ry.a) * ry.len * .55, 2); ctx.fill();
+  for (const ry of f.rays) artLine(f.x, f.y, f.x + Math.cos(ry.a) * ry.len, f.y + Math.sin(ry.a) * ry.len * qy, 2); ctx.fill();
   ctx.fillStyle = C[2]; artPath();
-  for (const ry of f.rays) artLine(f.x, f.y, f.x + Math.cos(ry.a) * ry.len * (1 - k), f.y + Math.sin(ry.a) * ry.len * .55 * (1 - k), 1); ctx.fill();
+  for (const ry of f.rays) artLine(f.x, f.y, f.x + Math.cos(ry.a) * ry.len * (1 - k), f.y + Math.sin(ry.a) * ry.len * qy * (1 - k), 1); ctx.fill();
   ctx.globalAlpha = 1;
 }
 export function drawSpikes(f, k) {                                            // 骨刺：幾根尖刺快速竄出再縮回去
