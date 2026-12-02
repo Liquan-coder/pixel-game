@@ -791,7 +791,8 @@ export function bakeObjectHD(g, tx, ty, x, y, noShadow = false) {
   const i = ty * MW + tx, t = map[i], r = reg[i], h = hash2(tx, ty), jx = Math.round((h - .5) * 8);
   const shadowEll = noShadow ? (..._a: any[]) => {} : shadowEllR;
   const blit = (c, ox = 0, oy = 0) => g.drawImage(c, Math.round(x + TA / 2 - c.width / 2 + ox), Math.round(y + TA - c.height + oy));
-  if (t === TREE) { const p = treePick(tx, ty, r, h), ox = p.jx + Math.round(objOffX(tx, ty) * AR), oy = Math.round(objOffY(tx, ty) * AR); shadowEll(g, x + TA / 2 + ox, y + TA - 4 + oy, 20, 5); blit(p.c, ox, 2 + oy); }
+  if (t === TREE) { const p = treePick(tx, ty, r, h), d3 = noShadow;   // noShadow = 3D：森林的偏移在擺立牌時才加（render/3d/draw.ts），圖裡不能再偏一次（同一種樹共用一張貼圖）
+    const ox = p.jx + (d3 ? 0 : Math.round(objOffX(tx, ty) * AR)), oy = d3 ? 0 : Math.round(objOffY(tx, ty) * AR); shadowEll(g, x + TA / 2 + ox, y + TA - 4 + oy, 20, 5); blit(p.c, ox, 2 + oy); }
   else if (t === ROCK) { const c = SCN.rocks[r][(tx + ty) & 1]; shadowEll(g, x + TA / 2, y + TA - 6, 18, 4); blit(c, 0, -4); }
   else if (t === PILLAR) { shadowEll(g, x + TA / 2, y + TA - 4, 22, 5, .35); blit(SCN.pillars[r], 0, -1); }
   else if (t === CRATE) { shadowEll(g, x + TA / 2, y + TA - 4, 22, 5, .35); blit(SCN.crate, 0, -2); }

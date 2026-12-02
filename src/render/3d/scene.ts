@@ -9,7 +9,7 @@ import { curRP } from './draw';
 import { FOV, PITCH } from './consts';
 import { ENT_BIAS, OBJ_BIAS, depthBias, setSU } from './materials';
 import { groundAt, groundFlat, groundUp } from './project';
-import { inst, quadGeo, standGeo } from './bills';
+import { footGeo, footMat, inst, quadGeo, standGeo } from './bills';
 import { WHITE, entMat, gfxMat, texFor, texOf } from './entCapture';
 import { chimneyMat, winGlowMat } from './houses';
 export const wantRS = () => {
@@ -131,6 +131,7 @@ export function init() {
     addWI(standGeo, wBill, true, false),                                 // 樹立牌合批（InstancedMesh、alphaTest 投影、不接影）
     addWI(quadGeo, wProp, true, true),                                   // 3D 小物件實心面（石柱／石頭／箱子，InstancedMesh 投影＋接影）
     addWI(quadGeo, wPropCut, true, true),                                // 3D 小物件挖空面（墓碑正面，InstancedMesh alphaTest 投影＋接影）
+    addWI(footGeo, footMat, false, false),                               // 樹腳下的接觸影子（躺平的半透明貼片，InstancedMesh、不受光）
   ];
   renderer.compile(scene, cam); renderer.compile(upScene, upCam);
   renderer.shadowMap.needsUpdate = true;

@@ -1,6 +1,6 @@
 // 從 three3d.ts 拆出來的（只搬位置，邏輯沒改）
 import * as THREE from 'three';
-import { map, MW, BIGT } from '../../world/map';
+import { map, MW, BIGT, TREE } from '../../world/map';
 import { TA, AR } from '../../world/gen';
 import { bakeObjectHD } from '../../world/tileArt';
 import { type MkMat } from '../props3d';
@@ -47,3 +47,39 @@ export function billPose(b: Bill, fx: number, fy: number) {
   sc3.set(b.w * s, b.h * s * SU.length(), 1);
   return stand.mode === 'cam' ? cam.quaternion : LEAN_Q;
 }
+
+/* ---------- 樹腳下的接觸影子（12/3 使用者：樹看起來不是從地上長出來的，像貼圖浮在草上） ----------
+   太陽的影子往東北落，樹幹正下方反而是亮的 → 在每棵樹的腳底，地面上再鋪一塊小小的暗色橢圓（躺平的貼片，不受光）
+   兩層：外圈淡、裡圈深，邊緣是一格一格的像素，跟地面的畫風一樣。全部的樹合成一個 InstancedMesh（一次 draw call） */
+export const footGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function footTex(): THREE.CanvasTexture {
+  const W = 26, H = 12, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), buf = new Uint32Array(img.data.buffer);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x + .5 - W / 2) / (W / 2), dy = (y + .5 - H / 2) / (H / 2), d = dx * dx + dy * dy;
+    const a = d < .35 ? 165 : d < 1 ? 95 : 0;                            // 裡圈 / 外圈的透明度（0~255）
+    if (a) buf[y * W + x] = (a << 24) >>> 0;                              // 黑色（RGB = 0），預乘過的 alpha
+  }
+  g.putImageData(img, 0, 0);
+  return px(new THREE.CanvasTexture(c));
+}
+export const footMat = new THREE.MeshBasicMaterial({ map: footTex(), transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide });   // 兩面都畫：轉平之後正面朝下，鏡頭看到的是背面
+const FOOT_W = 24, FOOT_D = 10;                                           // 影子多寬、多深（世界像素）
+let footIM: THREE.InstancedMesh | null = null;
+const footM = new THREE.Matrix4();
+/** 樹的腳底在哪（世界像素，x, y 交錯），每次重排樹的時候呼叫一次 */
+export function setFootShadows(scene: THREE.Scene, feet: number[]) {
+  const n = feet.length / 2;
+  if (!footIM || (footIM as any).cap < n) {
+    if (footIM) { scene.remove(footIM); footIM.dispose(); }
+    const cap = Math.max(64, 2 ** Math.ceil(Math.log2(n || 1)));
+    footIM = new THREE.InstancedMesh(footGeo, footMat, cap); (footIM as any).cap = cap;
+    footIM.frustumCulled = false; footIM.castShadow = false; footIM.receiveShadow = false; footIM.renderOrder = -1; scene.add(footIM);
+  }
+  for (let j = 0; j < n; j++) {
+    footM.makeScale(FOOT_W * U, 1, FOOT_D * U).setPosition((feet[2 * j] + 1) * U, .012, (feet[2 * j + 1] - .5) * U);   // 稍微往東北偏一點點，跟太陽影子接起來
+    footIM.setMatrixAt(j, footM);
+  }
+  footIM.count = n; footIM.instanceMatrix.needsUpdate = true;
+}
+export const isTreeTile = (x: number, y: number) => map[y * MW + x] === TREE;

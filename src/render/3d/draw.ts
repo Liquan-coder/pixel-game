@@ -16,7 +16,7 @@ import { applyFx3, litOf, muted, ordX, setSU } from './materials';
 import { dropTerr, tKeep, tMax, terr, terrainChunk } from './terrain';
 import { buildHouse3D, houseMeshes, setHouseFaded } from './houses';
 import { LANDMARK_SPECS, buildLandmark, landmarkMeshes } from './landmarks';
-import { billFadeMat, billGeo, billPose, bills, inst, objBill, occPool, occSet, propMat } from './bills';
+import { billFadeMat, billGeo, billPose, bills, inst, isTreeTile, objBill, occPool, occSet, propMat, setFootShadows } from './bills';
 import { placeEnts, takeUpBytes } from './entCapture';
 let camDist = 28;                                                      // 鏡頭離主角多遠：依畫面高度算，讓主角那一圈剛好 1 世界像素 = 1 畫面像素
 /* 畫質＋像素對齊＋不抖動：美術解析度是 AR=3（1 世界像素 = 3 美術像素），所以最低固定 RS=3（完整 1:1 保留每顆像素、不掉點）；
@@ -66,6 +66,7 @@ export function threeCam(wx: number, wy: number) {
 /* ---------- 每一幀 ---------- */
 export const mtx = new THREE.Matrix4(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
 const groups = new Map<string, number[]>(), want: [number, number][] = [];
+const feet: number[] = [];                                             // 看得到的樹的腳底（世界像素 x, y 交錯）：接觸影子用
 const wantPool: [number, number][] = Array.from({ length: 36 }, () => [0, 0]);
 const nearPool: { l: any; d: number }[] = [], nearL: { l: any; d: number }[] = [];
 const byDist = (a: { d: number }, b: { d: number }) => a.d - b.d;
@@ -255,6 +256,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
   if (tileChanged || occSig !== lastOccSig) {
     lastObjTx = ptx; lastObjTy = pty; lastObjVer = mapVer; lastOccSig = occSig; lastObjVx = vcx; lastObjVz = vcz;
     for (const g of groups.values()) g.length = 0;
+    feet.length = 0;
     let occIdx = 0;
     // 看得到的地面 + 邊緣：左右 3 格、北邊 2 格、南邊 7 格（樹和大樹很高，腳在畫面下緣外，樹冠還會露出來）；主角換格才重排，所以邊緣多留一點
     const ox0 = Math.max(0, Math.floor(view.x0) - 3), ox1 = Math.min(MW - 1, Math.ceil(view.x1) + 3);
@@ -264,6 +266,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       const k = objectKey(x, y); if (!k) continue;
       if (isPropKey(k)) { let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y); continue; }   // 石柱、石頭、箱子、墓碑：真的 3D（props3d.ts）
       const b = objBill(x, y, k);
+      if (isTreeTile(x, y)) feet.push(x * TS + 8 + objOffX(x, y), y * TS + 16 + objOffY(x, y));   // 樹腳下的接觸影子
       if (occSet.has(y * MW + x)) {                                      // 遮住主角的這 1~3 棵樹：改進半透明池顯示，露出背後的玩家
         let om = occPool[occIdx];
         if (!om) { om = new THREE.Mesh(billGeo(), billFadeMat(b)); om.frustumCulled = false; om.renderOrder = 1; om.castShadow = true; scene.add(om); occPool.push(om); }
@@ -276,6 +279,7 @@ export function drawThree(cx: number, cy: number, L: any[], amb: number, tint: n
       let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(x, y);
     }
     for (; occIdx < occPool.length; occIdx++) occPool[occIdx].visible = false;
+    setFootShadows(scene, feet);
     for (const [k, e] of inst) { const g = groups.get(k); if (!g || !g.length) e.m.count = 0; }
     for (const [k, g] of groups) {
       const n = g.length / 2; if (!n) continue;
