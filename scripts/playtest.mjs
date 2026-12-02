@@ -1715,7 +1715,7 @@ const pageScript = async () => {
       let diff = 0; for (let i = 3; i < base.length; i += 4) if (ring[i] !== base[i]) diff++;
       if (!(q > 0)) throw new Error(`蓄力圈沒有畫進 3D 地面（四邊形 ${q} 個）`);
       if (diff > 0) throw new Error(`蓄力圈還畫到 2D 疊圖（多了 ${diff} px）`);
-      if (gnd.fxOpt.round || gnd.fxOpt.rec) throw new Error('畫完貼地特效，fxOpt 的開關沒有關回來（2D 會被畫成正圓）');
+      if (gnd.fxOpt.syK !== 1 || gnd.fxOpt.rec) throw new Error('畫完貼地特效，fxOpt 的開關沒有關回來（2D 的圈會被拉高）');
       // 1b. 蓄力中腳下一直亮著的圈（render/player.ts 的 drawFootRings）：也要貼在 3D 地上，不能跟著立牌畫在角色上面
       G.fx.length = 0; const ch0 = [G.me.charging, G.me.charge, G.me.chargeLv]; G.me.charging = true; G.me.charge = 1.3; G.me.chargeLv = 2;
       render(); const chQ = t3.fxGroundQuads(), chImg = snap(); Object.assign(G.me, { charging: ch0[0], charge: ch0[1], chargeLv: ch0[2] });

@@ -34,7 +34,7 @@ export function drawRibbon(f, k, L) {                                          /
 }
 export function drawRune(f, k, L) {                                            // 地上的魔法陣：雙圈 + 六芒星，邊轉邊擴張
   const sc = .55 + .45 * (1 - (1 - k) * (1 - k)), R = f.r * sc, rot = f.rot + k * 2.6, a0 = ctx.globalAlpha = 1 - k * k;
-  const ry = fxOpt.round ? 1 : .45, pt = (r, t) => [f.x + Math.cos(t) * r, f.y + Math.sin(t) * r * ry];   // 3D 貼地：正圓，壓扁交給鏡頭
+  const ry = Math.min(1, .45 * fxOpt.syK), pt = (r, t) => [f.x + Math.cos(t) * r, f.y + Math.sin(t) * r * ry];   // 3D 貼地：抵掉鏡頭的壓扁，看起來跟 2D 一樣扁
   ctx.fillStyle = '#9a7cff'; artPath();
   for (const rr2 of [R, R * .74]) { const n = Math.ceil(TAU * rr2 / HK * .8); for (let i = 0; i < n; i++) { const [x, y] = pt(rr2, i / n * TAU); artDot(x, y, 1); } }
   ctx.fill();
@@ -164,7 +164,7 @@ export function drawLance(f) {                                                //
 }
 export function drawWarp(f, k) {                                              // 光圈：用細像素畫的橢圓環（可以往外擴或往內縮）
   if (f.delay) { if (f.t < f.delay) return; k = (f.t - f.delay) / (f.d - f.delay); }
-  const e = 1 - (1 - k) * (1 - k), r = f.r0 + (f.r1 - f.r0) * e, sy = fxOpt.round ? 1 : f.sy || .55, th = Math.max(HK * 1.5, (f.th || 3) * (1 - k * .6));
+  const e = 1 - (1 - k) * (1 - k), r = f.r0 + (f.r1 - f.r0) * e, sy = Math.min(1, (f.sy || .55) * fxOpt.syK), th = Math.max(HK * 1.5, (f.th || 3) * (1 - k * .6));
   const ro = r + th / 2, ri = Math.max(0, r - th / 2), a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - k * k);
   fillSpans(f.y - ro * sy - 1, f.y + ro * sy + 1, [{ sh:shEll(f.x, f.y, ro, sy), sub:shEll(f.x, f.y, ri, sy), col:f.col || '#9a7cff', a:1 },
     { sh:shEll(f.x, f.y, r + th * .22, sy), sub:shEll(f.x, f.y, r - th * .22, sy), col:'#ffffff', a:1 }]);
@@ -172,7 +172,7 @@ export function drawWarp(f, k) {                                              //
 }
 export function drawQuake(f, k) {
   const C = f.cols || [f.red ? '#c8203a' : '#e8743b', '#1a0e0a', f.red ? '#ff8a8a' : '#ffb040'];   // cols：區域 Boss 換色
-  const qy = fxOpt.round ? 1 : .55;                                            // 3D 貼地：正圓
+  const qy = Math.min(1, .55 * fxOpt.syK);                                     // 3D 貼地：抵掉鏡頭的壓扁
   drawWarp({ x:f.x, y:f.y, r0:f.r * .2, r1:f.r, th:7, sy:.55, col:C[0] }, Math.min(1, k * 1.3));
   ctx.globalAlpha = 1 - k; ctx.fillStyle = C[1]; artPath();
   for (const ry of f.rays) artLine(f.x, f.y, f.x + Math.cos(ry.a) * ry.len, f.y + Math.sin(ry.a) * ry.len * qy, 2); ctx.fill();

@@ -1047,7 +1047,7 @@ function groundUp(x: number, y: number, fn: () => void) {
 }
 /* ---------- 貼地的特效（蓄力圈、魔法陣、地震波、光圈）：真的躺在 3D 地面上 ----------
    以前畫在 2D 疊圖上：永遠蓋在角色上面，而且 2D 自己壓扁一次（0.55）、鏡頭再壓一次（0.81）。
-   現在 fn 照 2D 的畫法畫（世界像素；fxOpt.round 讓圈畫成正圓），fillRect / rect + fill / RectPath 全部換成地上的四邊形，
+   現在 fn 照 2D 的畫法畫（世界像素；fxOpt.syK 把圈上下拉高、抵掉鏡頭的壓扁，畫面上跟 2D 一樣扁），fillRect / rect + fill / RectPath 全部換成地上的四邊形，
    跟角色同一批、一起比深度 → 北邊那半圈被角色擋住，南邊那半圈蓋在腳上。
    h = 離地多高：特效的 y 已經減掉 h（2D 的畫法），這裡挪回腳底那一點，再沿著立牌的「上」抬 h，畫面上的高度跟角色身上那一點一樣 */
 const gPath: number[] = [];
@@ -1087,8 +1087,9 @@ function groundFlat(x: number, y: number, fn: () => void, h = 0): boolean {
   if (!three.on || iso.on || !ready) { fn(); return true; }
   return groundAt(x, y + h, () => {                                       // 2D 疊圖的後備（stroke 之類）照舊貼在地上
     gInv = ctx.getTransform().invertSelf(); gH = h; g2d = false; gLay = 0;
-    const cAny = ctx as any; Object.assign(cAny, gShim); fxOpt.round = fxOpt.rec = true;
-    try { fn(); } finally { for (const k in gShim) delete cAny[k]; fxOpt.round = fxOpt.rec = false; }
+    const cAny = ctx as any; Object.assign(cAny, gShim); fxOpt.rec = true;
+    fxOpt.syK = (ovX(x + 8, y + h) - ovX(x, y + h)) / Math.max(1e-3, ovY(x, y + h + 8) - ovY(x, y + h));   // 這一點左右 8 像素 ÷ 南北 8 像素在畫面上的長度（約 1 / 0.81）
+    try { fn(); } finally { for (const k in gShim) delete cAny[k]; fxOpt.syK = 1; fxOpt.rec = false; }
   }), g2d;
 }
 /** 每一幀最先呼叫：定鏡頭、暫存圖（3D 像素）和畫布（螢幕實體像素）的大小 */

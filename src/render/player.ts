@@ -205,15 +205,15 @@ function drawRoll(pl: Player) {
   ctx.drawImage(pl.flip ? sp.f : sp.n, X, Y, sp.w * k, sp.h * k);
 }
 /** 腳下的圈：蓄力（依進度填滿，紫 → 亮紫 → 金）、按住翻滾呼喚星狼（星光圈慢慢畫滿）。
-    2D 在 drawPlayer 裡畫（壓扁 0.45）；3D 由 render.ts 用 ground.flat 畫成正圓、躺在 3D 地上（footRings.in3D = true） */
+    2D 在 drawPlayer 裡畫（壓扁 0.45）；3D 由 render.ts 用 ground.flat 躺在 3D 地上（扁度跟 2D 一樣）（footRings.in3D = true） */
 export const footRings = { in3D: false };
 export function drawFootRings(pl: Player, ride = !!pl.ride && !pl.dead) {
   const cq = callProgress(pl);
-  if (cq > 0) { const R = ride ? 17 : 14, sy = fxOpt.round ? 1 : .45, pulse = cq >= 1 ? 1 : .75 + .25 * Math.sin(G.time * 12);   // 按住翻滾鍵呼喚星狼：腳下的星光圈慢慢畫滿
+  if (cq > 0) { const R = ride ? 17 : 14, sy = Math.min(1, .45 * fxOpt.syK), pulse = cq >= 1 ? 1 : .75 + .25 * Math.sin(G.time * 12);   // 按住翻滾鍵呼喚星狼：腳下的星光圈慢慢畫滿
     fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
       let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= cq ? 2 : 1; }, ['rgba(20,10,40,.5)', 'rgba(200,168,255,' + pulse + ')']); }
   if (pl.charging) {                                                    // 蓄力：腳下的環依進度填滿（紫 → 亮紫 → 金）
-    const lv = pl.chargeLv, prog = lv >= 2 ? 1 : lv === 1 ? (pl.charge - CH1) / (CH2 - CH1) : pl.charge / CH1, R = 13, sy = fxOpt.round ? 1 : .45;
+    const lv = pl.chargeLv, prog = lv >= 2 ? 1 : lv === 1 ? (pl.charge - CH1) / (CH2 - CH1) : pl.charge / CH1, R = 13, sy = Math.min(1, .45 * fxOpt.syK);
     fillArt(pl.x - R - 1, pl.y - R * sy - 1, pl.x + R + 1, pl.y + R * sy + 1, (x, y) => { const dx = x - pl.x, dy = (y - pl.y) / sy, d = Math.sqrt(dx * dx + dy * dy); if (d > R || d < R - 2.4) return 0;
       let v = Math.atan2(dy, dx) + Math.PI / 2; v = (v % TAU + TAU) % TAU; return v / TAU <= prog ? 2 : 1; }, ['rgba(20,10,40,.55)', CHC[Math.min(2, lv + (lv < 2 ? 1 : 0))]]);
   }
