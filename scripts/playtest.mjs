@@ -1698,6 +1698,8 @@ const pageScript = async () => {
       G.parts = savedParts;
       three.on = false; t3.setThreeVisible(false);
     }
+  });
+
   run('預先畫圖：主角每個姿勢、怪物的一般 / 翻面 / 受傷閃白都在空閒時先畫好，第一次攻擊、翻滾、打中怪那一幀不用當場畫（卡頓記錄器量到的 15~30ms）', () => {
     const { spr, hero, iso, mon } = imp0, { HERO, POSEC } = hero, SPR = mon.SPR;
     if (!spr.warmSprites(1e9)) throw new Error('預算無限還畫不完');
