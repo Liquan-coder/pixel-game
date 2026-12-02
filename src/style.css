@@ -662,15 +662,29 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .cbtns button:disabled{opacity:.5}
 .cbtns .salv{font-size:13px;color:#ffb0b8;border-color:#8a3446;background:#2a1820}.cbtns .salv.arm{background:#6a1d2e;color:#fff}
 .cbtns .gain{white-space:nowrap}.cbtns .gain svg{vertical-align:-2px}
-/* 手機橫放：面板貼到螢幕邊（只讓開瀏海的安全區），兩邊不要各空一大塊 */
-@media (max-height:500px){#invMenu.panel{--mx:max(6px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 2px));--my:max(6px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 4px));padding:6px 8px 8px}}
+/* 角色頁右欄（12-03 B 版）：上面「數值＋負重」跟「能力值」並排，下面套裝（每階說明都寫出來） */
+#invMenu .ctop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:6px;margin-bottom:6px}
+#invMenu .ctop .cbox{margin:0}
+#invMenu .cstat{display:flex;flex-direction:column;gap:6px}
+#invMenu .kv3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}
+#invMenu .kv3 div{display:flex;align-items:baseline;justify-content:space-between;gap:4px;font-size:13px;color:var(--muted);border-bottom:1px solid #2a2338}
+#invMenu .kv3 b{font-weight:400;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
+#invMenu .kv3 .hp b{color:#ff8a8a}#invMenu .kv3 .atk b{color:var(--gold)}#invMenu .kv3 .df b{color:#9ac8ff}
+#invMenu .loadln{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--muted);flex:1}
+#invMenu .loadln b{font-weight:400;font-size:15px;color:#8fd0ff;font-variant-numeric:tabular-nums}#invMenu .loadln em{font-style:normal;font-size:14px}
+#invMenu .attrbox{display:flex;flex-direction:column}
+#invMenu #attrList{grid-template-columns:1fr 1fr;gap:2px 14px}
+#invMenu .attr{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--muted);border-bottom:1px solid #2a2338}
+#invMenu .attr b{font-size:15px;color:var(--text)}#invMenu .attr b em{font-style:normal;font-size:12px}
+/* 手機橫放：面板比電腦版更靠邊，但留一點邊（讓開瀏海），不要貼死 */
+@media (max-height:500px){#invMenu.panel{--mx:max(26px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 8px));--my:max(10px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 4px));padding:6px 8px 8px}}
 /* 面板矮（手機橫放）：看的是面板本身多高（不是整個螢幕），playtest 把面板設小就能測。三個畫面都不用捲 */
 #invMenu{container:inv / size}
 @container inv (max-height:440px){
   #invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
   #invMenu .cwrap{gap:8px}
-  /* 左欄：角色拿掉（反正不會變），只留六格＋藥水 */
-  #invMenu .dollbox{display:none}
+  /* 左欄：角色圖縮成剩下的高度，下面六格＋藥水 */
+  #invMenu .dollbox{height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%}   /* 用絕對定位才量得到格子的高度，整個角色縮進去 */#invMenu .v-swap .dollbox{height:auto}
   #invMenu .cdoll{gap:8px;padding:8px 6px}
   #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
   #invMenu #eqSlots{gap:6px 8px}#invMenu .eqslot small{font-size:10px;max-width:60px}
@@ -680,11 +694,9 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
   #invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
   #invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
   /* 右欄：數字小一點、每階說明和負重說明收起來、能力值只留數字（不畫條） */
-  #invMenu .keystats{gap:4px;margin-bottom:5px}#invMenu .keystats div{padding:2px 4px}#invMenu .keystats small{font-size:10px}#invMenu .keystats b{font-size:16px;line-height:1.15}
-  #invMenu .loadbar{padding:3px 8px;margin:0 0 5px}#invMenu .loadbar .ld{display:none}#invMenu .loadbar .lh b{font-size:14px}
   #invMenu .cbox{padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
-  #invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow>div>small{display:none}#invMenu .setbox .srow b{font-size:12px}
-  #invMenu #attrList{gap:1px 14px}#invMenu .attr{grid-template-columns:auto 1fr auto;font-size:12px}#invMenu .attr .bar2{display:none}
+  #invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:12px}#invMenu .setbox .srow>div>small{font-size:10px;line-height:1.25}#invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}   /* 換裝 / 背包：上面已經有物品卡，套裝每階的說明收起來（角色頁才完整寫） */
+  #invMenu .kv3 b{font-size:16px}#invMenu .kv3 div,#invMenu .attr,#invMenu .loadln{font-size:12px}#invMenu .attr b,#invMenu .loadln b{font-size:13px}#invMenu .ctop{gap:5px;margin-bottom:5px}#invMenu .cstat{gap:5px}
   /* 詳細資訊卡、按鈕 */
   #invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
   #invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}

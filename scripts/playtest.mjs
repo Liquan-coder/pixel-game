@@ -440,6 +440,19 @@ const pageScript = async () => {
       for (const el of P.querySelectorAll('#attrList .attr')) if (el.offsetParent && el.getBoundingClientRect().height > 26) throw new Error(view + '：能力值一行被擠成兩行');
     };
     fits('角色頁');
+    // 角色頁 B 版：右上「數值（生命 / 攻擊 / 防禦 一排）＋負重一行字」跟「能力值 2×3」並排，下面套裝（每階說明都看得到、不寫「金 3/4」）
+    const ci = document.getElementById('cInfo'), kv = ci.querySelectorAll('.kv3 > div'), ld = ci.querySelector('.loadln'), sb = ci.querySelector('.setbox'), ab = ci.querySelector('.attrbox');
+    if (kv.length !== 3 || /魔力/.test(ci.textContent)) throw new Error('數值應該只有生命 / 攻擊 / 防禦三個：' + kv.length);
+    if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+\s*\S+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt')) throw new Error('負重應該是一行字、沒有計量條：' + (ld && ld.textContent));
+    if (ci.querySelector('.bar2') || ab.querySelectorAll('.attr').length !== 6) throw new Error('能力值不畫條、六項');
+    const ag = [...ab.querySelectorAll('.attr')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), dex = ag.find(t => t.startsWith('敏捷'));
+    if (!/^敏捷 ?\d+ \(\+\d+\)$/.test(dex) || ag.some(t => !/^\D+ ?\d+( \(\+\d+\))?$/.test(t))) throw new Error('能力值應該只寫一個數字，飾品加的寫在括號：' + ag.join(' / '));
+    const kb = ci.querySelector('.kv3').closest('.cbox').getBoundingClientRect(), abr = ab.getBoundingClientRect(), sbr = sb.getBoundingClientRect();
+    if (Math.abs(kb.top - abr.top) > 2 || abr.left < kb.right - 1 || sbr.top < Math.max(kb.bottom, abr.bottom) - 1) throw new Error('排版應該是：數值和能力值並排，套裝在下面');
+    if (/[紫金] \d\/4/.test(sb.textContent)) throw new Error('套裝每階不要寫「金 3/4」這種件數');
+    if ([...sb.querySelectorAll('.srow>div>small')].some(e => !e.offsetHeight)) throw new Error('手機上套裝每階的說明也要看得到');
+    { const d = document.getElementById('doll').getBoundingClientRect(), bx = document.querySelector('#invMenu .dollbox').getBoundingClientRect();
+      if (d.height < 60 || d.bottom > bx.bottom + 1 || d.top < bx.top - 1) throw new Error('角色圖要留著、整個放得進框裡（不要被切掉）：' + JSON.stringify([d.top, d.bottom, bx.top, bx.bottom])); }
     document.querySelector('#invMenu [data-eq="t0"]').click(); document.querySelector('#bagGrid .slot[data-i="0"]').click(); fits('換裝（選了別套的戒指）');
     document.querySelector('#invTabs [data-tab="bag"]').click(); G.selItem = G.me.inv.find(t => t.st && t.st.uq).id; menus.renderInv(); fits('背包（選了月影之鈴）');
     P.style.width = ''; P.style.height = ''; lab.remove(); setMenu(null);

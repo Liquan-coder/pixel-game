@@ -17,9 +17,10 @@ import { itemCard } from './card';
 import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, partIdx, ptsOf, setState, setGauge, setEmb, starColor } from '../../data/stars';
 import type { AttrKey } from '../../data/attrs';
 let bagFilter = 'all';
-function keyTile(cls, name, k, now, nxt, fmt = v => String(v)) {        // 三個大數字（有預覽時顯示變化）
-  const d = nxt ? nxt[k] - now[k] : 0;
-  return '<div class="' + cls + '"><small>' + name + '</small><b>' + fmt(nxt ? nxt[k] : now[k]) + '</b>' + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '</span>' : '') + '</div>';
+/** 數值：生命 / 攻擊 / 防禦 一排三個（名字 ＋ 數字，跟能力值同一種寫法） */
+function statBox(now) {
+  const c = (cls: string, n: string, v: number) => '<div class="' + cls + '"><span>' + n + '</span><b>' + v + '</b></div>';
+  return '<div class="kv3">' + c('hp', '生命', now.maxHp) + c('atk', '攻擊', now.atk) + c('df', '防禦', now.def) + '</div>';
 }
 function drawDoll() {                                                   // 中間的角色：站姿 + 拿著現在的武器（3 倍大）
   const cv = $<HTMLCanvasElement>('doll'), g = cv.getContext('2d'), S = 3; g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height);
@@ -52,12 +53,10 @@ function eqWith(it: Item) {
   return out;
 }
 /* 負重條：三個大數字下面一整排。寫「負重 19 / 30 · 普通」+ 這一段的效果；有預覽時顯示換上後的樣子（變重 = 紅字） */
-function loadBar(now, nx) {
-  const v = nx || now, T = LOAD_TIERS[v.loadTier], up = nx && nx.load > now.load + 1e-6, dn = nx && nx.load < now.load - 1e-6, tc = nx && nx.loadTier !== now.loadTier;
-  return '<div class="loadbar"><div class="lh"><small>負重</small><b style="color:' + T.c + '">' + fmtW(v.load) + ' / ' + fmtW(v.loadCap) + ' · ' + T.n + '</b>' +
-    (up || dn ? '<span class="' + (up ? 'down' : 'up') + '">' + (up ? '▲' : '▼') + fmtW(Math.abs(nx.load - now.load)) + '</span>' : '') + '</div>' +
-    '<div class="lt"><i style="width:' + Math.min(100, v.load / v.loadCap * 100) + '%;background:' + T.c + '"></i><u style="left:30%"></u><u style="left:70%"></u></div>' +
-    '<div class="ld">' + (tc ? '<span class="' + (up ? 'down' : 'up') + '">' + LOAD_TIERS[now.loadTier].n + ' → ' + T.n + '：</span>' : '') + T.d + (v.loadTier >= 2 ? '　<small>（耐力越高，能背越重）</small>' : '') + '</div></div>';
+/** 負重：一行字（不畫計量條）；檔位的說明放在滑鼠移上去的提示 */
+function loadLine(now) {
+  const T = LOAD_TIERS[now.loadTier];
+  return '<div class="cbox loadln" title="' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '"><span>負重</span><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b><em style="color:' + T.c + '">' + T.n + '</em></div>';
 }
 /* ---- 新制飾品（data/stars.ts） ---- */
 /* 格子上的記號：左上角 = 套裝圖騰（虹光寫「虹」），右下角 = 部位剪影（不用讀字就知道是戒指還是燈）；空的裝備欄也畫剪影 */
@@ -97,17 +96,15 @@ function setBox(ts: (Item | null)[], nts: (Item | null)[] | null, force?: string
     if (n && !lose && !gainAll && i > 0 && nk !== k) foot = '<em class="' + (nk > k ? 'up' : 'down') + '">換上後：' + (nk ? L[nk - 1] : '這階沒了') + '</em>';
     else if (!n && i === 0 && !s.open) foot = '<em>還差 ' + (4 - s.n) + ' 件【' + S.n + '】</em>';
     else if (!n && i > 0 && s.open && k < 4) foot = '<em>再 1 件' + SQ[q].n + '：' + L[k] + '</em>';
-    return '<div class="srow' + (on ? ' on' : '') + (foot && nk > k ? ' gain' : '') + (lose ? ' lose' : '') + '"><i>' + setGauge(s.set, f, q) + '</i><div><b style="' + (on ? 'color:' + SQ[q].c : '') + '">' + q + ' 階・' + ttl +
-      (i && !n ? '<small>' + SQ[q].n + ' ' + k + '/4</small>' : '') + '</b><small>' + S.t[i] + '</small>' + foot + '</div></div>'; }).join('');
+    return '<div class="srow' + (on ? ' on' : '') + (foot && nk > k ? ' gain' : '') + (lose ? ' lose' : '') + '"><i>' + setGauge(s.set, f, q) + '</i><div><b style="' + (on ? 'color:' + SQ[q].c : '') + '">' + q + ' 階・' + ttl + '</b><small>' + S.t[i] + '</small>' + foot + '</div></div>'; }).join('');
   return '<div class="cbox setbox' + (isNew ? ' snew" style="--sc:' + SET_C[s.set] : '') + '"><div class="lbl">' + (isNew ? '換上後' : '套裝') + '【' + S.n + '】<small class="lvhint">' + (banner || s.n + '/4 件・出自' + S.src + (s.red ? '・<span style="color:' + SQ[4].c + '">緋紅 ' + s.red + '/4</span>' : '')) + '</small></div>' + rows + '</div>';
 }
-/** 能力值：白字 = 自己點的、藍字 = 飾品給的、右邊大字 = 加起來（換裝預覽時寫變化） */
-function attrBox(eq, pvEq) {
-  const a = ptsOf(eq.trinkets), b = pvEq ? ptsOf(pvEq.trinkets) : null;
-  return '<div class="cbox"><div class="lbl">能力值<small class="lvhint">白字自己點的 <span class="pt">+藍字飾品</span></small></div><div id="attrList">' + ATTRS.map(A => {
-    const base = G.me[A.k], add = a[A.k as AttrKey] || 0, d = b ? (b[A.k as AttrKey] || 0) - add : 0, tot = base + add;
-    return '<div class="attr" title="' + A.d + '"><span>' + A.n + '</span><div class="bar2"><i style="width:' + Math.min(100, base / 40 * 100) + '%"></i><i class="ptb" style="left:' + Math.min(100, base / 40 * 100) + '%;width:' + Math.max(0, Math.min(100 - base / 40 * 100, add / 40 * 100)) + '%"></i></div>' +
-      '<small>' + base + (add ? ' <span class="pt">+' + add + '</span>' : '') + '</small><b>' + tot + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '</span>' : '') + '</b></div>'; }).join('') + '</div></div>';
+/** 能力值：2×3，一項一個數字（加起來的）；飾品加的寫在後面括號，藍字 */
+function attrBox(eq) {
+  const a = ptsOf(eq.trinkets);
+  return '<div class="cbox attrbox"><div class="lbl">能力值<small class="lvhint"><span class="pt">(+飾品)</span></small></div><div id="attrList">' + ATTRS.map(A => {
+    const add = a[A.k as AttrKey] || 0;
+    return '<div class="attr" title="' + A.d + '"><span>' + A.n + '</span><b>' + (G.me[A.k] + add) + (add ? ' <em class="pt">(+' + add + ')</em>' : '') + '</b></div>'; }).join('') + '</div></div>';
 }
 /* ================= 角色面板：上面切「角色 / 背包」 =================
    · 角色：左邊角色＋裝備欄，右邊三個大數字、負重、套裝（完整說明）、能力值。不用捲
@@ -216,7 +213,7 @@ export function renderInv() {
   // 右：角色數值 / 比較卡 / 物品說明＋按鈕
   const info = $('cInfo'), keepY = info.querySelector('.cscroll')?.scrollTop || 0, btn = (act: string, label: string, cls = '', dis = false) => '<button type="button" data-act="' + act + '" class="' + cls + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
   let body = '', btns = '';
-  if (view === 'char') body = '<div class="keystats">' + keyTile('hp', '生命', 'maxHp', now, null) + keyTile('atk', '攻擊', 'atk', now, null) + keyTile('df', '防禦', 'def', now, null) + '</div>' + loadBar(now, null) + setBox(eq.trinkets, null) + attrBox(eq, null);
+  if (view === 'char') body = '<div class="ctop"><div class="cstat"><div class="cbox"><div class="lbl">數值</div>' + statBox(now) + '</div>' + loadLine(now) + '</div>' + attrBox(eq) + '</div>' + setBox(eq.trinkets, null);   // 上：數值＋負重 ｜ 能力值；下：套裝
   else if (view === 'bag' && batch) { const B = batchItems(); body = batchCard();
     btns = '<button type="button" id="salvAll" class="salv' + (batchArm ? ' arm' : '') + '"' + (B.length ? '' : ' disabled') + '>' + (!B.length ? '勾選要分解的' : batchArm ? '確定分解 ' + B.length + ' 件？' : '分解 ' + B.length + ' 件 ' + gainHtml(B)) + '</button>'; }
   else if (!sel) body = '<div class="chint">' + (view === 'swap' ? '點中間的東西，看換上後會差多少。' : '點一件看說明、裝備或分解。<br>按住一件 = 批量分解。') + '</div>';
