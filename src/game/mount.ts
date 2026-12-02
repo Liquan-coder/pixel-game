@@ -82,8 +82,9 @@ export function updateMount(pl: Player, dt: number) {
   if (pl.dodge > 0) { G.ghosts.push({ x:pl.x, y:pl.y, flip:pl.flip, life:.22, max:.22, col:'wolf', run:pl.rideRun || 0 }); return; }   // 衝刺的殘影
   if (pl.moving) { const m = Math.min(1, Math.hypot(input.mx, input.my));
     pl.rideRun = ((pl.rideRun || 0) + dt * STRIDE * (.5 + .5 * m)) % 1;
-    if (Math.random() < dt * 30 * m) { const bx = pl.x + (pl.flip ? 1 : -1) * rr(3, 10);   // 腳下踢起的星屑，往後飄
-      G.parts.push({ x:bx, y:pl.y - rr(0, 3), vx:(pl.flip ? 1 : -1) * rr(10, 40), vy:-rr(8, 30), life:rr(.3, .6), max:.6, col:pick(STARC), star:rr(.6, 1.8), drag:3 }); }
+    const bc = Math.cos(pl.face + Math.PI), bs = Math.sin(pl.face + Math.PI);   // 跑的反方向（往上跑 = 往下噴；只有側面圖，靠這個讓往上下跑不像在平移）
+    if (Math.random() < dt * 30 * m) { const d = rr(3, 10);           // 腳下踢起的星屑，往跑的反方向飄
+      G.parts.push({ x:pl.x + bc * d, y:pl.y + bs * d * .5 - rr(0, 3), vx:bc * rr(10, 40), vy:bs * rr(10, 40) * .6 - rr(8, 30), life:rr(.3, .6), max:.6, col:pick(STARC), star:rr(.6, 1.8), drag:3 }); }
     if (Math.random() < dt * 10) { const tx = pl.x + (pl.flip ? 1 : -1) * 11;   // 尾巴拖著的星雲
       G.parts.push({ x:tx + rr(-2, 2), y:pl.y - 10 + rr(-3, 3), vx:(pl.flip ? 1 : -1) * rr(6, 20), vy:-rr(2, 10), life:rr(.4, .8), max:.8, col:pick(['#9a6ae8', '#c8a8ff', '#e8dcff']), star:rr(.6, 1.4), drag:2 }); }
   }
