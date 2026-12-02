@@ -1,3 +1,4 @@
+import { registerStarIcons, SSETS, SUNIQ, SRAIN } from './stars';
 import { G } from '../core/state';
 import { $, pick, ri, rr } from '../core/util';
 import { makeSprite, rotGrid } from '../art/sprite';
@@ -174,6 +175,7 @@ export function fixGear(it: Item): Item | null {
   if (!it) return null;
   if (it.ug && UG[it.ug]) { it.rarity = 4; it.name = UG[it.ug].name; it.slot = AT[UG[it.ug].type] ? 'armor' : 'trinket'; it.aff = {}; it.up = it.up || 0; return it; }
   if (it.slot === 'seal' || it.type === 'seal') return it.fx && WFXD[it.fx] ? it : null;
+  if (it.st) return it.st.part && (it.st.set ? SSETS[it.st.set] : it.st.uq ? SUNIQ[it.st.uq] : SRAIN[it.st.rb]) ? (it.slot = 'trinket', it) : null;   // 新制飾品（data/stars.ts）
   if (AT[it.type]) { if (!it.ak || !ARMORS[it.ak]) { const n = makeArmor({ robe: 'cloth', leather: 'hunter', mail: 'chain' }[it.type]); n.id = it.id; return n; } it.aff = {}; it.up = it.up || 0; return it; }
   if (TT[it.type]) { if (!it.tk || !TRINKETS[it.tk]) { const n = makeTrinket(it.type === 'ring' ? 'hawk' : 'life'); n.id = it.id; return n; } it.aff = {}; return it; }
   return null;
@@ -229,6 +231,7 @@ for (const type of Object.keys(WT)) {
   for (const k in art) { const c = art[k]; ICON[k] = c; const n = Math.max(c.width, c.height) + 4, sq = document.createElement('canvas'); sq.width = sq.height = n * 2;
     const g3 = sq.getContext('2d'); g3.imageSmoothingEnabled = false; g3.drawImage(c, (n - c.width) & ~1, (n - c.height) & ~1, c.width * 2, c.height * 2); try { ICON_URL[k] = sq.toDataURL(); } catch (e) { ICON_URL[k] = ''; } }
 }
+registerStarIcons(ICON, ICON_URL);                                     // 新制飾品的 26 張圖（data/stars.ts，第一次用到才畫）
 export const MERCH_SP = sculpt(46, 54, [                                      // 流浪商人：綠色斗篷、大背包、提著燈
   { sh: SH.box(31, 24, 10, 13, 3), ramp: ['#3a2414', '#5a3c26', '#7a5434', '#9a7048'], tex: .2, grp: 1 },
   { sh: SH.cap(30, 9, 30, 14, 5, 5), ramp: ['#4a3a6a', '#6a5a9a', '#8a7ac4'], grp: 1 },

@@ -259,7 +259,32 @@ body:not(.touch) #controls{display:none}
 .loadbar .up{color:var(--r1)}.loadbar .down{color:var(--hp)}
 .lvhint{font-size:11px;color:var(--muted);letter-spacing:0;margin-left:6px}
 #attrList{display:grid;gap:3px}
-.attr{display:grid;grid-template-columns:42px 1fr 26px;gap:6px;align-items:center;font-size:13px}
+.attr{display:grid;grid-template-columns:34px 1fr 46px 34px;gap:6px;align-items:center;font-size:13px}
+.attr>small{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.attr b span{font-size:10px;margin-left:2px}.attr .up{color:var(--r1)}.attr .down{color:var(--hp)}
+.attr .bar2 i.ptb{background:#6ec6ff}
+/* 新制飾品（data/stars.ts）：藍字 = 飾品給的能力值點數 */
+.pt{color:#6ec6ff}b.pt{font-weight:400}
+.stag{position:absolute;left:1px;top:1px;font-style:normal;font-size:9px;line-height:11px;padding:0 2px;background:#0b0812d0;color:#e8e0f4;border:1px solid #4d4166;pointer-events:none}
+.slot .stag{font-size:8px;line-height:9px}
+.rbow{border-color:transparent!important;background:linear-gradient(#120e1b,#120e1b) padding-box,linear-gradient(120deg,#5ee8ff,#b46cff,#ffcf4a,#5ee8ff) border-box!important;background-size:100% 100%,300% 300%!important;animation:rbow 4s linear infinite}
+@keyframes rbow{to{background-position:0 0,300% 0}}
+/* 套裝：三階各一個圖騰，從下往上亮（跟頭上的異常累積同一套畫法），滿了發光 */
+.setbox{display:grid;gap:4px}
+.setbox .snone{font-size:12px;color:var(--muted);line-height:1.4}
+.srow{display:grid;grid-template-columns:32px 1fr;gap:8px;align-items:center;padding:3px 6px;background:#0004;border:1px solid #4d416655}
+.srow>i{display:grid;place-items:center}
+.srow b{display:block;font-weight:400;font-size:13px;line-height:1.25;color:var(--muted)}
+.srow b small{font-size:10px;color:var(--muted);margin-left:6px}
+.srow>div>small{display:block;font-size:11px;color:#8a7fa0;line-height:1.3}
+.srow em{display:block;font-style:normal;font-size:11px;color:#e8c07a;line-height:1.3}
+.srow em.up{color:var(--r1)}.srow em.down{color:var(--hp)}
+.cscroll.pv .srow>div>small{display:none}.cscroll.pv .srow{padding:1px 6px}.cscroll.pv .srow>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.cscroll.pv .sgauge{height:20px;width:auto}
+.sban{font-size:12px}.sban.down{color:var(--hp)}.sban.up{color:var(--r1)}
+.srow.lose{opacity:.45}.srow.lose b{text-decoration:line-through}
+@media (max-height:520px){.srow>div>small{display:none}}   /* 很矮的螢幕（手機橫放）：每階的說明收起來，右欄才不用捲 */
+.srow.gain{border-color:var(--r1);background:#1c2a1f}
+.sgauge{image-rendering:pixelated}.sgauge.full{filter:drop-shadow(0 0 3px var(--glow)) drop-shadow(0 0 7px var(--glow))}
 .attr .bar2{height:6px;background:#0008;border:1px solid #4d416688;position:relative}
 .attr .bar2 i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#7a64c4,#b49cff)}
 .attr b{font-weight:400;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
@@ -563,3 +588,89 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 }
 .endtitle{font-size:24px;margin-top:26px}
 .endback{margin-top:6px}
+
+/* ==== 角色面板（12-03 改版）：上面切「角色 / 背包」；角色頁點裝備欄 → 換裝（ui/menus/inv.ts） ==== */
+.ctabs{display:flex;align-items:center;gap:6px;min-width:0}
+.ctabs button{background:var(--panel2);border:2px solid var(--line);padding:4px 14px;font-size:16px;color:var(--muted);white-space:nowrap}
+.ctabs button.on{color:var(--gold);border-color:var(--gold);background:#3a2e1c}
+.ctabs small{font-size:12px;margin-left:5px;color:inherit;opacity:.8}
+.crumb{font-size:15px;color:var(--muted);white-space:nowrap;margin-left:6px}.crumb b{font-weight:400;color:var(--text)}
+#invMenu .cwrap{flex:1 1 auto;min-height:0;display:grid;gap:12px}
+#invMenu .cwrap>section{min-height:0;overflow:hidden}
+#invMenu .cwrap.v-char{grid-template-columns:300px minmax(0,1fr)}
+#invMenu .cwrap.v-swap{grid-template-columns:200px minmax(0,1fr) minmax(0,300px)}
+#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,290px)}
+#invMenu .v-char .cmid,#invMenu .v-bag .cdoll,#invMenu .v-bag #swapTabs,#invMenu .v-swap #bagTabs{display:none}
+/* 左：小小的角色（框起來當頭像）＋ 六格排 3×2（武器 戒 墜 / 防具 印 燈）。角色頁和換裝頁同一欄 */
+#invMenu .cdoll{display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px;background:#0003;border:2px solid var(--line)}
+#invMenu .dollbox{position:relative;flex:none;width:100%;height:236px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 88%,#00000088 0,transparent 32%),radial-gradient(ellipse at 50% 45%,#3a2a5a 0%,#1d1828 72%);border:2px solid #4d416688;box-shadow:none}
+#invMenu #doll{width:auto;height:220px;aspect-ratio:171/198;max-width:100%;image-rendering:pixelated}
+#invMenu #eqSlots{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:14px 12px}
+#invMenu [data-eq=weapon]{grid-area:1/1}#invMenu [data-eq=t0]{grid-area:1/2}#invMenu [data-eq=t1]{grid-area:1/3}
+#invMenu [data-eq=armor]{grid-area:2/1}#invMenu [data-eq=t2]{grid-area:2/2}#invMenu [data-eq=t3]{grid-area:2/3}
+#invMenu .v-swap .dollbox{height:176px}#invMenu .v-swap #doll{height:160px}
+#invMenu .v-swap .eqslot small{display:none}
+#invMenu .v-swap .eqslot .ei{width:50px;height:50px}#invMenu .v-swap .eqslot .ei img.ic{width:38px;height:38px}
+/* 六格下面的補給（藥水；之後藍瓶、魔力） */
+#supply{width:100%;display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:10px;border-top:1px dashed #4d416688}
+#invMenu .v-swap #supply{display:none}
+.sup{display:grid;grid-template-columns:24px auto 1fr;align-items:center;column-gap:8px;font-size:13px;color:var(--muted)}
+.sup img{width:24px;height:24px;image-rendering:pixelated;grid-row:span 2}
+.sup b{font-weight:400;font-size:17px;text-align:right;font-variant-numeric:tabular-nums}.sup b small{font-size:12px;color:var(--muted)}
+.supbar{grid-column:2/4;height:4px;background:#0008;position:relative}.supbar u{position:absolute;left:0;top:0;bottom:0}
+/* 裝備欄 */
+#invMenu .eqslot{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;min-height:0;position:relative}
+#invMenu .eqslot .ei{overflow:visible;max-width:none;white-space:normal;line-height:normal;position:relative;width:60px;height:60px;display:grid;place-items:center;border:2px solid var(--line);background:#0d0a14;box-shadow:0 0 0 2px #0008}
+#invMenu .eqslot .ei img.ic{width:44px;height:44px;image-rendering:pixelated;background:none;border:0}
+#invMenu .eqslot.empty .ei{border-style:dashed;background:#0006}
+#invMenu .eqslot .ghost{color:#4d4166}
+#invMenu .eqslot small{font-size:11px;line-height:1.2;max-width:76px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);text-shadow:1px 1px 0 #000}
+#invMenu .eqslot.dim{opacity:.32;filter:grayscale(.7)}
+#invMenu .eqslot.bad::after{right:-4px;top:-6px}
+/* 正在換的那格：白色虛線框一直繞（不跟品質的藍紫金紅撞色）＋ 上面一個 ▼ 在跳 */
+#invMenu .eqslot.hot .ei::after{content:'';position:absolute;inset:-7px;pointer-events:none;
+  background-image:linear-gradient(90deg,#fff 50%,transparent 50%),linear-gradient(90deg,#fff 50%,transparent 50%),linear-gradient(0deg,#fff 50%,transparent 50%),linear-gradient(0deg,#fff 50%,transparent 50%);
+  background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-size:8px 2px,8px 2px,2px 8px,2px 8px;background-position:0 0,0 100%,0 0,100% 0;animation:ants .5s linear infinite}
+@keyframes ants{to{background-position:8px 0,-8px 100%,0 -8px,100% 8px}}
+#invMenu .eqslot .arr{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:400;color:#fff;text-shadow:1px 1px 0 #000;animation:arrbob .6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes arrbob{to{top:-17px}}
+@media (prefers-reduced-motion:reduce){#invMenu .eqslot.hot .ei::after,#invMenu .eqslot .arr{animation:none}}
+/* 套裝記號（格子、裝備欄共用）：左上 = 套裝圖騰，右下 = 部位剪影，底部一點點套裝色 */
+.sem{position:absolute;left:-2px;top:-2px;width:17px;height:17px;display:grid;place-items:center;background:#0b0812;border:2px solid;pointer-events:none;z-index:1}
+.srb{position:absolute;left:-2px;top:-2px;font-style:normal;font-size:10px;line-height:13px;padding:0 2px;background:#0b0812;border:2px solid #c9a6ff;color:#fff;pointer-events:none;z-index:1}
+.spart{position:absolute;right:2px;bottom:2px;color:#d8cdea;opacity:.8;pointer-events:none;filter:drop-shadow(1px 1px 0 #000)}
+.tset{background:linear-gradient(to top,color-mix(in srgb,var(--sc) 26%,transparent),transparent 72%),#0d0a14}
+.slot.tset.pick{background:#3a1d24}
+.rbtxt{background:linear-gradient(90deg,#ff7a9a,#ffd36a,#7affc4,#7ab4ff,#d48aff);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* 中：篩選鈕 + 清單 */
+#invMenu .cmid{display:flex;flex-direction:column}
+.swtabs button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.swtabs button.on{color:#fff;border-color:#fff;background:#2c2640}
+.cpart{flex:none}
+#invMenu #bagGrid{flex:1 1 auto;min-height:0;overflow-y:auto;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;align-content:start;padding:4px}
+.slot.cur::before{content:'裝備中';position:absolute;left:-2px;right:-2px;bottom:-2px;font-size:10px;line-height:13px;text-align:center;background:#000b;color:var(--muted);pointer-events:none}
+/* 右：數值 / 比較卡 + 按鈕 */
+#invMenu .cinfo{display:flex;flex-direction:column}
+#invMenu .cinfo .cscroll{flex:1 1 auto;min-height:0;overflow-y:auto}
+.seltag{font-size:12px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+#invMenu .cinfo .card.det{margin-bottom:6px}#invMenu .card.det .iname{display:flex;font-size:16px}   /* 右欄直接放詳細資訊卡：以前上面有標題卡所以藏起來的名字，現在要顯示 */
+.chint{font-size:13px;color:var(--muted);line-height:1.7;padding:10px 4px}
+.setbox.snew{border-color:var(--sc);background:color-mix(in srgb,var(--sc) 8%,#0006)}
+.cbtns{flex:none;display:flex;gap:8px;margin-top:8px}
+.cbtns button{flex:1;padding:9px 6px;font-size:15px;background:var(--panel2);border:2px solid var(--line);color:var(--text);white-space:nowrap}
+.cbtns .go{flex:2;border-color:var(--gold);color:var(--gold);background:#3a2e1c}
+.cbtns button:disabled{opacity:.5}
+.cbtns .salv{font-size:13px;color:#ffb0b8;border-color:#8a3446;background:#2a1820}.cbtns .salv.arm{background:#6a1d2e;color:#fff}
+.cbtns .gain{white-space:nowrap}.cbtns .gain svg{vertical-align:-2px}
+/* 矮螢幕（手機橫放）：格子、角色縮小 */
+@media (max-height:500px){
+  #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
+  #invMenu .dollbox{height:120px}#invMenu #doll{height:110px}#invMenu .v-swap .dollbox{height:96px}#invMenu .v-swap #doll{height:88px}#invMenu #eqSlots{gap:6px 8px}#invMenu .cdoll{gap:8px;padding:6px}#invMenu .eqslot small{font-size:10px}
+  #invMenu .cwrap.v-char{grid-template-columns:230px minmax(0,1fr)}
+  #invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}
+  #invMenu .cwrap.v-swap{grid-template-columns:150px minmax(0,1fr) minmax(0,250px)}#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,250px)}
+  .ctabs button{padding:2px 10px;font-size:14px}.cbtns button{padding:6px 4px;font-size:13px}.cbtns{margin-top:5px}
+  #invMenu .v-swap #eqSlots{gap:8px 5px}
+  #invMenu .loadbar .ld{display:none}#invMenu .srow{padding:1px 6px}#invMenu .srow .sgauge{height:20px;width:auto}#invMenu .setbox{gap:2px}
+  #invMenu .v-char .keystats b{font-size:15px}#invMenu .attr{font-size:11px}
+}

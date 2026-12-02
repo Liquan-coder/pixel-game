@@ -3,7 +3,8 @@ import { G } from '../core/state';
 import { $ } from '../core/util';
 import { WT, armorStats, effOf, makeWeapon } from '../data/items';
 import { ACLS, A_WEIGHT, W_WEIGHT, loadCap, loadTier } from '../data/gear';
-import { ATTRS, ATTR_BASE, CRIT_BASE, perks, soft, weaponAtk } from '../data/attrs';
+import { ATTRS, ATTR_BASE, CRIT_BASE, attrOf, perks, soft, weaponAtk } from '../data/attrs';
+import { ptsOf } from '../data/stars';
 import type { Player } from '../types';
 
 /* ================= STATE ================= */
@@ -52,27 +53,29 @@ export const curEq = (pl: Player) => ({ weapon:pl.weapon, armor:pl.armor, trinke
 export const DR_CAP = .4;                                               // 防禦減傷最多 40%（穿再重也不會變成打不痛）
 /* 依照裝備算出所有屬性（換裝預覽也用這個）
    生命主要靠「體魄」；防具只加一點生命和防禦；飾品 / 防具效果（tfx）各管一件事；獨特武器還有固定詞綴（a） */
-export function calcStats(pl: Player, eq) {
+export function calcStats(pl0: Player, eq) {
+  const pl = { ...pl0, ptsAdd: ptsOf(eq.trinkets) } as Player, at = (k: 'vit' | 'end' | 'str' | 'dex' | 'int') => soft(attrOf(pl, k));   // 飾品給的能力值點數（data/stars.ts）也算進去
   const a: Record<string, number> = { ...(eq.weapon && eq.weapon.aff) };
   const T: Record<string, number> = {}, add = (e: Record<string, number>) => { for (const k in e) T[k] = (T[k] || 0) + e[k]; };
   add(effOf(eq.armor)); for (const t of eq.trinkets || []) add(effOf(t));
   const P = perks(pl); add({ heal: P.heal, retal: P.retal, charge: P.charge, chargeDmg: P.chargeDmg, dodgeSave: P.dodgeSave, fxBuild: P.fxBuild });   // 能力值的流派副效果（data/attrs.ts 的 PERK）
   if (T.lifesteal) a.lifesteal = (a.lifesteal || 0) + T.lifesteal;
   const A = armorStats(eq.armor), C = A ? ACLS[A.cls] : null;
-  const def = (A ? A.def : 0) + Math.round(.5 * soft(pl.end));
-  return { maxHp: Math.round((100 + 22 * soft(pl.vit) + (a.hp || 0) + (A ? A.hp : 0)) * (1 + (T.hpPct || 0) / 100)), maxSt: Math.round(80 + 8 * soft(pl.end)) + (T.stam || 0),
+  const def = (A ? A.def : 0) + Math.round(.5 * at('end'));
+  return { maxHp: Math.round((100 + 22 * at('vit') + (a.hp || 0) + (A ? A.hp : 0)) * (1 + (T.hpPct || 0) / 100)), maxSt: Math.round(80 + 8 * at('end')) + (T.stam || 0),
     crit: Math.round(5 + (a.crit || 0) + (T.crit || 0) + P.crit), critMul: Math.round((CRIT_BASE + P.critDmg) * 100) / 100, ls: (a.lifesteal || 0) / 100,
-    aspd: 1 + ((a.speed || 0) + (T.aspd || 0)) / 100 + Math.min(.15, .006 * soft(pl.dex)),
-    cdr: Math.min(.5, ((a.cdr || 0) + (T.cdr || 0) + (C ? C.cdr : 0)) / 100 + Math.min(.15, .006 * soft(pl.int))),
+    aspd: 1 + ((a.speed || 0) + (T.aspd || 0)) / 100 + Math.min(.15, .006 * at('dex')),
+    cdr: Math.min(.5, ((a.cdr || 0) + (T.cdr || 0) + (C ? C.cdr : 0)) / 100 + Math.min(.15, .006 * at('int'))),
     def, defRed: Math.min(DR_CAP, def / (def + 60)), atk: Math.round(weaponAtk(pl, eq.weapon) * (1 + (T.atkPct || 0) / 100)), tfx: T, acls: A ? A.cls : '',
     ...loadOf(pl, eq) };
 }
 /* 負重（data/gear.ts）：武器 + 防具的重量、上限、第幾段（0 輕盈 / 1 普通 / 2 沉重 / 3 超重） */
 export function loadOf(pl: Player, eq) {
-  const A = armorStats(eq.armor), load = (eq.weapon ? W_WEIGHT[eq.weapon.type] || 4 : 0) + (A ? A_WEIGHT[A.cls] || 0 : 0), cap = loadCap(pl.end);
+  const A = armorStats(eq.armor), load = (eq.weapon ? W_WEIGHT[eq.weapon.type] || 4 : 0) + (A ? A_WEIGHT[A.cls] || 0 : 0), cap = loadCap(attrOf({ ...pl, ptsAdd: ptsOf(eq.trinkets) } as Player, 'end'));
   return { load, loadCap: cap, loadTier: loadTier(load, cap) };
 }
 export function recalc(pl: Player) {
+  pl.ptsAdd = ptsOf(pl.trinkets);                                      // 飾品給的能力值點數（data/stars.ts）
   const st = calcStats(pl, curEq(pl));
   pl.maxHp = st.maxHp; pl.maxSt = st.maxSt; pl.crit = st.crit; pl.critMul = st.critMul; pl.ls = st.ls; pl.aspd = st.aspd; pl.cdr = st.cdr; pl.def = st.def; pl.defRed = st.defRed; pl.atkPow = st.atk; pl.tfx = st.tfx; pl.acls = st.acls; pl.load = st.load; pl.loadCap = st.loadCap; pl.loadTier = st.loadTier;
   pl.hp = Math.min(pl.hp, pl.maxHp); pl.st = Math.min(pl.st, pl.maxSt);

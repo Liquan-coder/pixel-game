@@ -51,7 +51,7 @@ const pageScript = async () => {
   const { startGame, revealHere } = await imp('main');
   const menus = await imp('ui/menus');
   const shop = await imp('ui/shop');
-  const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
+  const await0 = { chests: await imp('world/chests'), towns: await imp('world/towns'), quest: await imp('game/quest'), story: await imp('data/story'), map: await imp('world/map'), forge: await imp('data/forge'), fx: await imp('game/weaponFx'), items: await imp('data/items'), uq: await imp('data/uniques'), enemies: await imp('game/enemies'), status: await imp('game/status'), bt: await imp('game/bossTuning'), ai3: await imp('world/bossAI3'), puz2: await imp('world/puz2'), coll: await imp('game/collision'), pause: await imp('ui/pause'), puz: await imp('world/puzzles'), mech: await imp('world/bossMech'), statues: await imp('world/statues'), sight: await imp('world/sight'), ending: await imp('world/ending'), secrets: await imp('world/secrets'), stars: await imp('data/stars'), attrs: await imp('data/attrs'), cb: await imp('game/combat'), dboss: await imp('world/dungeonBoss') };
 
   const imp0 = { pu: await imp('game/playerUpdate'), ai4: await imp('world/bossAI4'), status: await imp('game/status'), combat: await imp('game/combat'), dgb: await imp('world/dungeonBoss'), rig: await imp('art/bossRig'), anim: await imp('render/bossAnim'), save: await imp('game/save'), map: await imp('render/map'), dg: await imp('world/dungeons'), mount: await imp('game/mount'), input: await imp('ui/interact'), inp: await imp('ui/input'), hud: await imp('ui/hud'), title: await imp('ui/title'), iso: await imp('render/isoState'), t3: await imp('render/three3d'), ch: await imp('world/chunks'), pl: await imp('game/player'), cvs: await imp('core/canvas'), gnd: await imp('render/groundAt'), ta: await imp('world/tileArt'), wmap: await imp('world/map'), gen: await imp('world/gen'), props3d: await imp('render/props3d'), gg: await imp('render/gpuGround'), spr: await imp('art/sprite'), hero: await imp('art/hero'), mon: await imp('art/monsters') };
   const step = (n, opts = {}) => {
@@ -386,19 +386,21 @@ const pageScript = async () => {
     if (WU.pickUp(G.me, drop()) || G.me.inv.length !== 100) throw new Error('背包滿 100 件了還撿得起來');
     G.me.inv = G.me.inv.slice(0, 3); menus.toggleInv(); document.querySelector('#bagTabs [data-f="all"]').click(); if (document.querySelectorAll('#bagGrid .slot').length !== 100) throw new Error('只有 3 件時，背包沒有畫出 100 格：' + document.querySelectorAll('#bagGrid .slot').length);
     setMenu(null); G.me.inv = Array.from({ length: 100 }, () => I.makeWeapon('sword'));
-    menus.toggleInv(); if (document.getElementById('invCount').textContent !== '100/100') throw new Error('標題沒寫 100/100：' + document.getElementById('invCount').textContent);
+    menus.toggleInv(); if (document.getElementById('invCount').textContent !== '100/100') throw new Error('「背包」分頁沒寫 100/100：' + document.getElementById('invCount').textContent);
+    document.querySelector('#invTabs [data-tab="bag"]').click();
     if (document.querySelectorAll('#bagGrid .slot[data-i]').length !== 100) throw new Error('背包格子沒畫出 100 件');
     setMenu(null); G.me.inv = []; G.drops = [];
   });
 
-  run('分解：點一件 → 右上角分解（魂晶 + 金幣）；按住 0.6 秒 → 批量分解；點身上的裝備 → 脫下', () => {
-    const I = ITEMS, sb = () => document.querySelector('#salvAll'); setMenu(null);
+  run('分解：背包頁點一件 → 分解（魂晶 + 金幣）；按住 0.6 秒 → 批量分解；換裝頁選身上那件 → 脫下', () => {
+    const I = ITEMS, sb = () => document.querySelector('#salvAll'), act = k => document.querySelector('#cInfo [data-act="' + k + '"]'); setMenu(null);
     G.me.inv = [I.makeWeapon('axe'), I.makeWeapon('sword', 2), I.makeArmor('chain'), I.makeSeal('bleed')]; G.me.souls = 0; G.me.gold = 0;
-    menus.toggleInv(); document.querySelector('#bagTabs [data-f="all"]').click();
-    if (!sb().hidden) throw new Error('沒選東西時，右上角的分解應該是空的');
-    G.selItem = G.me.inv[0].id; menus.renderInv();
-    if (document.querySelector('#cInfo .sacts')) throw new Error('選中卡還有按鈕（裝備 / 分解 / 取消）');
-    if (sb().hidden || !sb().textContent.includes('分解')) throw new Error('選了背包的武器，右上角沒有出現分解');
+    menus.toggleInv(); if (!document.querySelector('#cWrap.v-char')) throw new Error('打開應該是「角色」分頁');
+    document.querySelector('#invTabs [data-tab="bag"]').click(); document.querySelector('#bagTabs [data-f="all"]').click();
+    if (!document.querySelector('#cWrap.v-bag')) throw new Error('點「背包」分頁沒有切過去');
+    if (sb()) throw new Error('沒選東西時，不應該有分解按鈕');
+    document.querySelector('#bagGrid .slot[data-i="0"]').click();
+    if (!sb() || !sb().textContent.includes('分解') || !act('equip')) throw new Error('選了背包的武器，右邊沒有「分解」和「裝備」');
     sb().click(); if (G.me.inv.length !== 3 || !(G.me.souls > 0)) throw new Error('一般武器按一下沒有分解');
     if (!(G.me.gold > 0)) throw new Error('分解沒有拿到金幣');
     G.selItem = G.me.inv[0].id; menus.renderInv(); sb().click(); if (G.me.inv.length !== 3) throw new Error('強化過的武器按一下就分解了（要再確認一次）');
@@ -409,13 +411,15 @@ const pageScript = async () => {
     if (document.querySelectorAll('#bagGrid .slot.pick').length !== 2) throw new Error('批量模式沒有勾起 2 件');
     const s0 = G.me.souls; sb().click(); if (G.me.inv.length !== 2) throw new Error('批量按一次就分解了（要再確認一次）');
     sb().click(); if (G.me.inv.length || !(G.me.souls > s0)) throw new Error('批量分解沒有生效：剩 ' + G.me.inv.length + ' 件');
-    if (!sb().hidden) throw new Error('分解完右上角應該變回空的');
-    // 點身上的裝備：防具 / 飾品 → 右上角變「脫下」；武器 → 空的（不能空手）
-    const arm = I.makeArmor('chain'); G.me.armor = arm; recalc(G.me); menus.renderInv();
-    document.querySelector('#invMenu [data-eq="armor"]').click();
-    if (sb().hidden || sb().textContent !== '脫下') throw new Error('點身上的防具，右上角沒有變「脫下」：' + sb().textContent);
-    sb().click(); if (G.me.armor || !G.me.inv.includes(arm)) throw new Error('按「脫下」沒有把防具放回背包');
-    document.querySelector('#invMenu [data-eq="weapon"]').click(); if (!sb().hidden) throw new Error('點武器右上角應該是空的（不能空手，不用寫脫下）：' + sb().textContent);
+    if (sb()) throw new Error('分解完分解按鈕應該不見');
+    // 角色頁點防具欄 → 換裝，選著身上那件 → 「脫下」；武器 → 沒有脫下（不能空手）
+    const arm = I.makeArmor('chain'); G.me.armor = arm; recalc(G.me);
+    document.querySelector('#invTabs [data-tab="char"]').click(); document.querySelector('#invMenu [data-eq="armor"]').click();
+    if (!document.querySelector('#cWrap.v-swap') || G.selItem !== arm.id) throw new Error('點防具欄沒有進換裝、選著身上那件');
+    if (!act('off') || act('off').textContent !== '脫下') throw new Error('換裝頁選著身上的防具，沒有「脫下」');
+    act('off').click(); if (G.me.armor || !G.me.inv.includes(arm)) throw new Error('按「脫下」沒有把防具放回背包');
+    document.querySelector('#invMenu [data-eq="weapon"]').click(); if (act('off')) throw new Error('選著武器不應該有「脫下」（不能空手）');
+    act('back').click(); if (!document.querySelector('#cWrap.v-char')) throw new Error('按「返回」沒有回到角色頁');
     setMenu(null);
   });
 
@@ -423,10 +427,10 @@ const pageScript = async () => {
     const I = ITEMS, F = await0.forge, P = PLAYER; setMenu(null);
     // 刻印：背包裡不能自己裝；鐵匠花星砂敲上去（按兩次）→ 武器有效果、改名；之後拆不下來、也不能換
     G.me.weapon = makeItem('sword', 0, 0); G.me.inv = [I.makeSeal('bleed'), I.makeSeal('burn')]; recalc(G.me);
-    const slot = k => document.querySelector('#invMenu [data-eq="' + k + '"]');   // 中間的裝備欄（選了東西之後點它 = 放進去）
-    menus.toggleInv(); G.selItem = G.me.inv[0].id; menus.renderInv();
-    if (document.querySelector('#cInfo [data-act="equip"]')) throw new Error('背包裡的刻印還有「裝上」按鈕');
-    slot('weapon').click(); if (G.me.weapon.fx) throw new Error('點武器欄還是自己裝上了刻印');
+    const slot = k => document.querySelector('#invMenu [data-eq="' + k + '"]');   // 角色頁的裝備欄（點了 = 進換裝，只列能放進這格的東西）
+    menus.toggleInv(); document.querySelector('#invTabs [data-tab="bag"]').click(); G.selItem = G.me.inv[0].id; menus.renderInv();
+    if (document.querySelector('#cInfo [data-act="equip"]')) throw new Error('背包裡的刻印還有「裝備」按鈕');
+    if (G.me.weapon.fx) throw new Error('刻印自己裝上去了');
     setMenu(null); const C = F.SEAL_COST; G.me.mats = { [C.mat]: C.n + 1 };
     shop.openShop(await0.towns.NPCS.find(n => n.smith)); document.querySelector('#sealTab').click(); document.querySelector('#shopMenu [data-sw="' + G.me.weapon.id + '"]').click();
     const go = () => document.querySelector('#shopMenu [data-stamp]');
@@ -436,19 +440,62 @@ const pageScript = async () => {
     if (document.querySelector('#shopMenu [data-sw="' + G.me.weapon.id + '"]:not([disabled])')) throw new Error('已經刻過的武器在鐵匠那裡還能選');
     if (I.attachSeal(G.me.weapon, G.me.inv[0]) || G.me.weapon.fx !== 'bleed') throw new Error('已經有刻印的武器還能換刻印');
     G.me.mats = {}; const w2 = makeItem('axe', 0, 0); if (F.stampSeal(G.me, w2, G.me.inv[0]) || w2.fx) throw new Error('沒有星砂也能刻');
-    setMenu(null); menus.toggleInv(); G.selItem = G.me.weapon.id; menus.renderInv();
-    if (document.querySelector('#cInfo [data-act="unseal"]')) throw new Error('有刻印的武器還有「拆下刻印」');
-    // 飾品：一開始 2 格，第 3 件要換掉一件
-    const rb0 = [...RB.rbDead], bd0 = G.bossDead; RB.rbDead.clear(); G.bossDead = false;   // 還沒打倒主線 Boss → 2 格
-    if (menus.tSlots() !== 2) throw new Error('一開始飾品欄應該是 2 格：' + menus.tSlots());
-    RB.rbDead.add('queen'); RB.rbDead.add('general'); if (menus.tSlots() !== 3) throw new Error('打倒 2 隻主線 Boss 應該變 3 格');
-    RB.rbDead.clear(); for (const id of rb0) RB.rbDead.add(id); G.bossDead = bd0; const n = menus.tSlots();
-    G.me.inv = [...Array(n).fill(0).map(() => I.makeTrinket('hawk')), I.makeTrinket('might')]; G.me.trinkets = [null, null, null, null];
-    for (let k = 0; k < n; k++) { G.selItem = G.me.inv[0].id; menus.renderInv(); slot('t' + k).click(); }
-    if (G.me.trinkets.filter(Boolean).length !== n) throw new Error('飾品沒有裝滿 ' + n + ' 格');
-    G.selItem = G.me.inv[0].id; menus.renderInv(); slot('t0').click();                // 滿了：點有東西的那一格 → 換下來，舊的回背包
+    setMenu(null); menus.toggleInv(); slot('weapon').click();
+    if (G.selItem !== G.me.weapon.id || document.querySelector('#cInfo [data-act="unseal"]')) throw new Error('有刻印的武器還有「拆下刻印」（或點武器欄沒有選著它）');
+    // 飾品：4 個固定部位（星戒 / 星墜 / 星印 / 星燈，data/stars.ts），一開始就全開；選了飾品只有它自己的部位會發亮，放上去 = 換下舊的
+    const ST = await0.stars;
+    if (menus.tSlots() !== 4) throw new Error('飾品欄應該一開始就是 4 格：' + menus.tSlots());
+    G.me.inv = [I.makeTrinket('hawk'), I.makeTrinket('might'), I.makeTrinket('life')]; G.me.trinkets = [null, null, null, null];   // 兩個戒指 + 一個項鍊
+    const listed = () => [...document.querySelectorAll('#bagGrid .slot[data-i]')].map(e => G.me.inv[+e.dataset.i].tk).sort().join();
+    const pick = tk => document.querySelector('#bagGrid .slot[data-i="' + G.me.inv.findIndex(t => t.tk === tk) + '"]').click(), put = () => document.querySelector('#cInfo [data-act="equip"]').click();
+    menus.renderInv(); slot('t0').click();                                            // 點星戒欄 → 換裝：中間只剩戒指
+    if (!document.querySelector('#cWrap.v-swap') || listed() !== 'hawk,might') throw new Error('點星戒欄，清單應該只有兩個戒指：' + listed());
+    document.querySelector('#swapTabs [data-sw="t0"]').click();                       // 點正在篩的那顆（✕）→ 全部飾品
+    if (listed() !== 'hawk,life,might') throw new Error('取消篩選後應該看得到全部飾品：' + listed());
+    document.querySelector('#swapTabs [data-sw="t0"]').click(); pick('hawk');
+    if ([...document.querySelectorAll('#eqSlots .eqslot.hot')].map(e => e.dataset.eq).join() !== 't0') throw new Error('選了戒指，正在換的應該只有星戒那格');
+    put(); document.querySelector('#swapTabs [data-sw="t1"]').click(); pick('life'); put();
+    if (G.me.trinkets[0]?.tk !== 'hawk' || G.me.trinkets[1]?.tk !== 'life') throw new Error('戒指 / 項鍊沒有放進星戒 / 星墜：' + JSON.stringify(G.me.trinkets.map(t => t && t.tk)));
+    slot('t0').click(); pick('might'); put();                                         // 同部位：換下舊的，舊的回背包
     if (G.me.trinkets[0]?.tk !== 'might' || G.me.inv[0]?.tk !== 'hawk') throw new Error('換飾品失敗：' + JSON.stringify(G.me.trinkets.map(t => t && t.tk)));
+    if (G.selItem !== G.me.trinkets[0].id || !document.querySelector('#cWrap.v-swap')) throw new Error('換上之後應該留在換裝頁、選著剛換上的那件');
     if (G.me.atkPow <= P.calcStats(G.me, { weapon: G.me.weapon, armor: G.me.armor, trinkets: [] }).atk) throw new Error('力之戒沒有加攻擊');
+    // 新制飾品：能力值點數（藍字）算進能力值、武器需求；套裝 4 件才啟動，每件金讓 3 階多亮一截；虹光不算套裝
+    const dex0 = G.me.dex; G.me.trinkets = [ST.makeStar('shadow', 'ring', 3), ST.makeStar('shadow', 'pendant', 3), ST.makeStar('shadow', 'crest', 3), ST.makeStar('shadow', 'relic', 2)]; recalc(G.me);
+    const pts = ST.ptsOf(G.me.trinkets);
+    if (!(pts.dex > 0) || G.me.dex !== dex0 || await0.attrs.attrOf(G.me, 'dex') !== dex0 + pts.dex) throw new Error('飾品點數沒有算進敏捷（白字不能變、實際值要加上去）：' + JSON.stringify(pts));
+    const sst = ST.setState(G.me.trinkets); if (!sst.open || sst.k.join() !== '4,4,3') throw new Error('疾影 金金金紫 應該是 1 階開、紫 4/4、金 3/4：' + JSON.stringify(sst));
+    if (ST.setState([...G.me.trinkets.slice(0, 3), ST.makeStarUnique('shadowbell')]).k[2] !== 4) throw new Error('月影之鈴（獨特）應該算金、補滿 3 階');
+    if (ST.setState([G.me.trinkets[0], ST.makeStarRain('twinwolf'), G.me.trinkets[2], G.me.trinkets[3]]).open) throw new Error('戴了虹光，套裝應該關閉（剩 3 件）');
+    if (!ST.setState([G.me.trinkets[0], G.me.trinkets[1], ST.makeStarRain('starcore'), G.me.trinkets[3]]).open) throw new Error('萬能星核應該算進套裝');
+    const bell = ST.makeStarUnique('shadowbell'); G.me.inv = [bell]; recalc(G.me); menus.toggleInv(); menus.toggleInv(); slot('t0').click(); document.querySelector('#swapTabs [data-sw="all"]').click(); G.selItem = bell.id; menus.renderInv();   // 關掉再開 = 回到角色頁 → 點星戒 → 全部飾品 → 選月影之鈴
+    if (!document.querySelector('#cInfo .srow.gain') || !document.querySelector('#cInfo .sgauge.full')) throw new Error('選了第 4 件金，套裝區沒有寫「換上後」或圖騰沒有亮滿：' + document.getElementById('cWrap').className + ' ' + document.querySelector('#cInfo').textContent.slice(0, 300));
+    if ([...document.querySelectorAll('#eqSlots .eqslot.hot')].map(e => e.dataset.eq).join() !== 't3') throw new Error('月影之鈴是星燈，正在換的應該是星燈那格');
+    if (/Lv|詳細屬性/.test(document.querySelector('#invMenu').textContent)) throw new Error('角色面板不能出現等級或趴數表');
+    const sring = ST.makeStar('star', 'ring', 1); G.me.inv = [sring, bell]; G.selItem = sring.id; menus.renderInv();   // 選到別套 → 套裝區直接秀新那套（不是寫「現在的會失效」）
+    const nb = document.querySelector('#cInfo .setbox.snew'); if (!nb || !/換上後【星詠】/.test(nb.textContent) || /消失/.test(nb.textContent) || nb.querySelectorAll('.srow').length !== 3) throw new Error('選了星詠的戒指，套裝區應該秀星詠 1/4 的三階效果：' + (nb && nb.textContent));
+    if (!document.querySelector('#cInfo .card.det') || document.querySelector('#cInfo .keystats, #cInfo .pvlist')) throw new Error('換裝右欄應該直接顯示詳細資訊（不用按 ?），不要「換上後」的數值對比');
+    if (!document.querySelector('#bagGrid .slot .sem')) throw new Error('換裝清單的格子沒有套裝圖騰');
+    { const mk = (set, q) => ST.makeStar(set, 'ring', q), mix = [mk('bone', 1), mk('star', 1), mk('shadow', 1), mk('star', 3), mk('bone', 2), ST.makeStarRain('starcore'), mk('shadow', 2)];
+      G.me.inv = mix; slot('t0').click(); if (G.me.inv.some(t => t.st.rb === 'starcore' && t.st.part !== 'ring')) G.me.inv = mix.filter(t => !t.st.rb);   // 萬能星核不是星戒就不算
+      menus.renderInv(); const got = [...document.querySelectorAll('#bagGrid .slot[data-i], #bagGrid .slot[data-worn]')].map(e => { const t = e.dataset.worn ? G.me.trinkets[0] : G.me.inv[+e.dataset.i]; return (t.st.rb ? 'rb' : t.st.set) + t.st.q; });
+      if (document.querySelector('#bagGrid .sgrp')) throw new Error('換裝清單不要一列一套，要像背包一樣平鋪');
+      if (got.join() !== 'shadow3,shadow2,shadow1,star3,star1,bone2,bone1' && got.join() !== 'shadow3,shadow2,shadow1,star3,star1,bone2,bone1,rb3') throw new Error('換裝清單要同套裝排在一起（身上那套最前面）、再照品階：' + got.join()); }
+    menus.toggleInv(); menus.toggleInv(); if (document.getElementById('doll').getBoundingClientRect().height > 240) throw new Error('角色頁的角色要縮小（不能超過 240 高）：' + document.getElementById('doll').getBoundingClientRect().height);
+    { const p0 = G.me.pot, m0 = G.potMax; G.me.pot = 2; G.potMax = 3; menus.renderInv(); const sup = document.getElementById('supply');   // 左欄六格下面：藥水（之後藍瓶、魔力也排這裡）
+      if (!sup || sup.offsetParent === null || !/藥水\s*2\s*\/\s*3/.test(sup.textContent)) throw new Error('角色頁左欄沒有顯示藥水 2 / 3：' + (sup && sup.textContent)); G.me.pot = p0; G.potMax = m0; }
+    const wolf = ST.makeStarRain('twinwolf'); G.me.inv = [wolf, bell]; slot('t1').click(); G.selItem = wolf.id; menus.renderInv();   // 虹光換掉一件 → 標題列一句話講完，三階一起變暗
+    if (!/只剩 3 件，套裝效果全部消失/.test(document.querySelector('#cInfo .setbox .lbl').textContent) || document.querySelectorAll('#cInfo .srow.lose').length !== 3) throw new Error('換上虹光，套裝區沒有寫「只剩 3 件，套裝效果全部消失」');
+    G.me.inv = [...Array(60)].map(() => I.makeTrinket('hawk')); G.selItem = null; document.querySelector('#invTabs [data-tab="bag"]').click(); const bg = document.getElementById('bagGrid'); bg.scrollTop = 200; const y0 = bg.scrollTop;
+    G.selItem = G.me.inv[50].id; menus.renderInv(); if (y0 > 0 && bg.scrollTop !== y0) throw new Error('點背包的東西，背包跳回最上面了：' + y0 + ' → ' + bg.scrollTop);
+    G.me.inv = [bell]; slot('t3').click(); G.selItem = bell.id; menus.renderInv();
+    const sc = document.querySelector('#cInfo .cscroll'); if (sc.scrollHeight > sc.clientHeight + 1) throw new Error('換裝時右欄要捲才看得完：' + sc.scrollHeight + ' / ' + sc.clientHeight);
+    document.querySelector('#cInfo [data-act="back"]').click(); const sc2 = document.querySelector('#cInfo .cscroll');
+    if (sc2.scrollHeight > sc2.clientHeight + 1) throw new Error('角色頁右欄（數值、套裝完整說明、能力值）要捲才看得完：' + sc2.scrollHeight + ' / ' + sc2.clientHeight);
+    { const d2 = serialize(); applySave(d2); const t = G.me.trinkets;                // 存檔 → 讀檔：新制飾品照部位回到原本那一格
+      if (t.map(x => x && x.st && x.st.part).join() !== 'ring,pendant,crest,relic' || !G.me.inv.some(x => x.st && x.st.uq === 'shadowbell')) throw new Error('新制飾品存檔讀回來不對：' + JSON.stringify(t.map(x => x && x.st))); }
+    setMenu(null); menus.toggleInv();
+    G.me.trinkets = [null, null, null, null]; G.me.inv = []; recalc(G.me);
     // 防具：重甲不會被擊退、強化 +1 防禦變高
     G.me.armor = I.makeArmor('chain'); G.me.str = 12; G.me.end = 10; recalc(G.me);
     const d0 = G.me.def, ac = F.upCost(0, G.me.armor); G.me.mats = { [ac.mat]: ac.n }; G.me.gold = ac.gold; if (!F.doUpgrade(G.me, G.me.armor)) throw new Error('防具不能強化'); recalc(G.me);
@@ -1093,7 +1140,7 @@ const pageScript = async () => {
     // 介面：升級畫面（幸運那一行 + 加點後的變化）和武器卡都不寫暴擊傷害
     G.me.weapon = I.makeWeapon('dagger'); recalc(G.me); const s0 = G.me.souls; G.me.souls = 1e6; menus.restAt(CAMPS[0]); document.querySelector('#campMenu [data-stat=luk]').click();
     const camp = document.getElementById('campMenu').innerHTML; setMenu(null);
-    menus.toggleInv(); G.selItem = G.me.weapon.id; menus.renderInv(); const inv = document.getElementById('invMenu')?.innerHTML || document.body.innerHTML; menus.toggleInv();
+    menus.toggleInv(); document.querySelector('#invMenu [data-eq="weapon"]').click(); const inv = document.getElementById('invMenu')?.innerHTML || document.body.innerHTML; menus.toggleInv();
     for (const [n, h] of [['升級畫面', camp], ['背包', inv]]) if (/暴擊傷害|×\d\.\d/.test(h)) throw new Error(n + '還看得到暴擊傷害');
     setMenu(null); G.me.souls = s0; G.me.weapon = keep.w; G.me.luk = keep.luk; recalc(G.me);
   });

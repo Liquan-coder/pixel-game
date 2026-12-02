@@ -10,7 +10,7 @@ import { nearestPlayer } from './player';
 import { burst, dropGold, dropMat, dropPot, dropSouls, killFx, quakeFx, shake } from './worldUpdate';
 import { oreForLevel } from '../data/forge';
 import { mobFx } from '../data/ailments';
-import { soft } from '../data/attrs';
+import { attrOf, soft } from '../data/attrs';
 import { showBanner, toast } from '../ui/hud';
 import { flags } from './quest';
 import { save } from './save';
@@ -139,7 +139,7 @@ export function killEnemy(e, by) {                                     // by = �
   sfx.kill();
   dropGold(e.x, e.y, Math.round((3 + tier(e.lv) * 1.6) * rr(.7, 1.3) * (e.elite ? 8 : MOB_PAY) * (e.sp ? 1 : .3)));
   /* 掉落：小怪主要給魂晶、礦石、藥水；武器很少（主要從地城、Boss、寶箱拿） */
-  if (e.sp || e.elite) { const luk = by ? soft(by.luk) : 0, n = e.elite ? 2 + (Math.random() < .5 ? 1 : 0) : Math.random() < .25 + .008 * luk ? 1 : 0;   // 強化素材：這個地區的素材（幸運越高越常掉）
+  if (e.sp || e.elite) { const luk = by ? soft(attrOf(by, 'luk')) : 0, n = e.elite ? 2 + (Math.random() < .5 ? 1 : 0) : Math.random() < .25 + .008 * luk ? 1 : 0;   // 強化素材：這個地區的素材（幸運越高越常掉）
     if (n) dropMat(e.x, e.y, oreForLevel(e.lv), n, by);
     if (e.elite && Math.random() < .25) dropMat(e.x, e.y, 'umat', 1, by); }   // 精英怪：25% 掉一顆黯星石（獨特武器強化）。以前 4%，但那時候坐營火就會復活、可以一直刷
   if (by && by.pot < G.potMax && Math.random() < (e.elite ? .6 : e.sp ? .07 : 0)) dropPot(e.x, e.y, by);                          // 藥水：只有喝過才會掉（補一瓶）

@@ -17,6 +17,8 @@ export const ATTRS: { k: AttrKey; n: string; d: string }[] = [         // d：�
   { k: 'int', n: '智識', d: '魔法武器的傷害、技能冷卻、刻印效果' },
   { k: 'luk', n: '幸運', d: '暴擊率、掉素材' },
 ];
+/** 實際的能力值 = 自己點的（白字）+ 飾品給的（藍字，recalc 算好放在 pl.ptsAdd；data/stars.ts）。武器需求、傷害、所有副效果都用這個 */
+export const attrOf = (pl: Player, k: AttrKey) => (pl[k] ?? ATTR_BASE) + ((pl.ptsAdd && pl.ptsAdd[k]) || 0);
 export const ATTR_NAME: Record<AttrKey, string> = Object.fromEntries(ATTRS.map(a => [a.k, a.n])) as any;
 
 /* 遞減曲線：從 5 點開始算（先 ÷ LV_K），每點的價值 → 前 37 點 1、再 50 點 0.6、之後 0.2（以 LV_K = 2.5 算） */
@@ -33,7 +35,7 @@ export function soft(v: number) { const x = Math.max(0, v - ATTR_BASE) / LV_K; r
      幸運 → 暴擊流：暴擊率 +0.8%（最多 +25%）、暴擊傷害 +0.03（暴擊傷害不給玩家看：介面上只有暴擊率） */
 export const PERK = { heal: 1.5, retal: 2, charge: 2, chargeDmg: 1.5, dodgeSave: 1.5, dodgeCap: 30, fxBuild: 1.5, crit: .8, critCap: 25, critDmg: .03 };
 export function perks(pl: Player) {
-  const s = (k: AttrKey) => soft(pl[k] ?? ATTR_BASE);
+  const s = (k: AttrKey) => soft(attrOf(pl, k));
   return { heal: PERK.heal * s('vit'), retal: PERK.retal * s('end'), charge: PERK.charge * s('str'), chargeDmg: PERK.chargeDmg * s('str'),
     dodgeSave: Math.min(PERK.dodgeCap, PERK.dodgeSave * s('dex')), fxBuild: PERK.fxBuild * s('int'),
     crit: Math.min(PERK.critCap, PERK.crit * s('luk')), critDmg: PERK.critDmg * s('luk') };
@@ -75,11 +77,11 @@ export function reqOf(it: Item): Partial<Record<AttrKey, number>> {
   for (const k in R) out[k] = R[k] + (it.ug ? 3 : 0);
   return scaleReq(out);
 }
-export function unmet(pl: Player, it: Item | null): AttrKey[] { if (!it) return []; const r = reqOf(it); return (Object.keys(r) as AttrKey[]).filter(k => (pl[k] ?? ATTR_BASE) < r[k]); }
+export function unmet(pl: Player, it: Item | null): AttrKey[] { if (!it) return []; const r = reqOf(it); return (Object.keys(r) as AttrKey[]).filter(k => attrOf(pl, k) < r[k]); }
 export const meets = (pl: Player, it: Item | null) => unmet(pl, it).length === 0;
 
 /* 武器的實際攻擊力：基礎攻擊 ×（1 + Σ 係數 × 6% × 遞減點數）。需求不夠的話只剩 60%（正常玩不會發生：不夠就不能裝備） */
-const scaleBonus = (pl: Player, w: Item) => { const S = scaleOf(w); let b = 0; for (const k in S) b += S[k] * .06 * soft(pl[k] ?? ATTR_BASE); return b; };
+const scaleBonus = (pl: Player, w: Item) => { const S = scaleOf(w); let b = 0; for (const k in S) b += S[k] * .06 * soft(attrOf(pl, k as AttrKey)); return b; };
 export function weaponAtk(pl: Player, w: Item) { return Math.round(w.atk * (1 + scaleBonus(pl, w)) * (meets(pl, w) ? 1 : .6)); }
 /* 給卡片看的「基礎 + 加成」（像法環的 128 + 34）：base = 武器本身（含強化），bonus = 你的能力值多給的。
    例：法杖 base 10、智識 S，智識 5 點 → 10 + 0；智識 20 點 → 10 + 10 */

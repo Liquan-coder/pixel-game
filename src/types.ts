@@ -14,6 +14,7 @@ export interface Item {
   ug?: string;                    // 獨特防具 / 飾品的編號（data/uniques.ts 的 UG）
   ak?: string;                    // 一般防具的編號（data/gear.ts 的 ARMORS）
   tk?: string;                    // 一般飾品的編號（data/gear.ts 的 TRINKETS）
+  st?: { set?: string; part: string; q: number; uq?: string; rb?: string };   // 新制飾品（data/stars.ts）：套裝、部位、品質（1 藍 2 紫 3 金 4 緋紅）、探索獨特、虹光
   fx?: string;                    // 刻印效果：裝在一般武器上，或刻印道具本身（game/weaponFx.ts）
   rarity: number;                 // 只決定顏色：0 一般、2 地區 / 飾品、3 刻印、4 獨特
   name: string;
@@ -48,6 +49,7 @@ export interface Player {
   // 裝備
   inv: Item[];
   weapon: Item; armor: Item | null; trinkets: (Item | null)[];   // 飾品欄 4 格（開放幾格見 menus.ts 的 tSlots）
+  ptsAdd?: Partial<Record<'vit' | 'end' | 'str' | 'dex' | 'int' | 'luk', number>>;   // 飾品給的能力值點數（recalc 填；data/attrs.ts 的 attrOf 會加上去）
 
   // recalc() 依照裝備算出來的
   def: number; defRed: number; crit: number; ls: number; aspd: number; cdr: number; atkPow?: number;

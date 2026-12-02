@@ -1,3 +1,4 @@
+import { partIdx } from '../data/stars';
 import { G } from '../core/state';
 import { AT, TT, WT, fixGear, fixWeapon, makeUnique, slotOf } from '../data/items';
 import { migrateAttrs } from '../data/attrs';
@@ -58,7 +59,8 @@ export function applySave(d) {
   if ((d.v || 0) < 10) { const n = rbDead.size + (d.bossDead ? 1 : 0); if (n) G.me.mats.umat = (G.me.mats.umat || 0) + n; }   // v10：舊存檔打過的 Boss 補發黯星石（每隻一顆）
   G.me.gold = Math.max(0, d.gold || 0); G.me.tears = d.tears | 0; G.me.freePts = d.freePts | 0; G.me.armor = d.armor && AT[d.armor.type] ? fix(d.armor) : null;
   const ts = Array.isArray(d.trinkets) ? d.trinkets : [d.trinket];       // 舊存檔只有一個飾品欄
-  G.me.trinkets = [0, 1, 2, 3].map(i => ts[i] && TT[ts[i].type] ? fix(ts[i]) : null);
+  G.me.trinkets = [null, null, null, null];                              // 4 個固定部位（data/stars.ts）：照部位放回去；舊存檔同一個部位戴了兩件 → 多的放回背包
+  for (const t of ts.filter(t => t && (TT[t.type] || t.st)).map(fix).filter(Boolean)) { const i = partIdx(t); if (G.me.trinkets[i]) G.me.inv.push(t); else G.me.trinkets[i] = t; }
   G.potMax = d.potMax || 3; G.bossDead = !!d.bossDead; G.uid = Math.max(G.uid, d.uid || 1);
   /* v7：地圖往南擴大，「起始營火」搬到新平原的最南邊；舊存檔裡的 start 其實是現在的 west（西丘營火） */
   const camp = (id: string) => d.v < 7 && id === 'start' ? 'west' : id;

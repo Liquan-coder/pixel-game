@@ -5,10 +5,11 @@ import { scaleOf, atkSplit, ATTR_NAME, grade, reqOf, unmet } from '../../data/at
 import { fxOf, WFXD } from '../../game/weaponFx';
 import { UQ, UQSIG, UG } from '../../data/uniques';
 import { G } from '../../core/state';
+import { PARTS, SSETS, partIdx, starColor, starPts, starQName, starDesc } from '../../data/stars';
 /* ---- 物品卡：名字、類型、主要數值、效果、需求、背景故事 ---- */
 const effHtml = (e: Record<string, number>) => effLines(e).map(t => '<div class="aff">' + t + '</div>').join('');
 export function itemCard(it, cmp?, cls = '') {
-  const R = RAR[it.rarity], sl = slotOf(it), c = cmp && cmp !== it ? cmp : null;
+  const R = { c: starColor(it) || RAR[it.rarity].c }, sl = slotOf(it), c = cmp && cmp !== it ? cmp : null;
   const dv = (a, b) => { const d = a - b; return d > 0 ? ' <span class="up">▲' + d + '</span>' : d < 0 ? ' <span class="down">▼' + (-d) + '</span>' : ''; };
   let head = SLOTN[sl], main = '', tail = '';
   if (sl === 'weapon') { const W = WT[it.type], S = scaleOf(it), fx = fxOf(it), U = it.uq && UQ[it.uq];
@@ -25,6 +26,13 @@ export function itemCard(it, cmp?, cls = '') {
     head += ' · ' + C.n + ' · 強化 +' + (it.up || 0) + '/' + A_UP_MAX + ' · 重量 ' + A_WEIGHT[A.cls];
     main = '防禦 ' + A.def + (B ? dv(A.def, B.def) : '') + ' · 生命 +' + A.hp + (B ? dv(A.hp, B.hp) : '');
     tail = '<div class="sk" style="color:var(--muted)">' + C.d + '</div>' + effHtml(effOf(it)); }
+  else if (sl === 'trinket' && it.st) {                                      // 新制飾品：最大的字是能力值點數，下面寫套裝、專屬效果、一句氛圍
+    const p = starPts(it), ks = Object.keys(p), D = starDesc(it), S = it.st.set && SSETS[it.st.set];
+    head = starQName(it) + ' · ' + PARTS[partIdx(it)].n + (S ? ' · 【' + S.n + '】套裝' : ' · 不算任何套裝');
+    main = ks.length === 6 ? '全能力值 <span class="pt">+3</span>' : ks.map(k => ATTR_NAME[k] + ' <span class="pt">+' + p[k] + '</span>').join('　');
+    tail = (D.d ? '<div class="sk"><b style="color:' + R.c + '">' + (it.st.rb ? '虹光' : '專屬') + '</b>：' + D.d + '</div>' : '') +
+      (S ? '<div class="sk" style="color:var(--muted)">湊滿 4 件【' + S.n + '】啟動套裝；每件紫讓 2 階更強、每件金讓 3 階更強</div>' : '<div class="sk" style="color:var(--muted)">戴了它，這一格就不算套裝</div>') +
+      (D.flav ? '<div class="sk lore">' + D.flav + '<br><small>來源：' + (it.st.uq ? '探索地牢' : it.st.rb ? '星隙秘境（極少見）' : S.src) + '</small></div>' : ''); }
   else if (sl === 'trinket') { main = effLines(effOf(it))[0] || ''; tail = effHtml(Object.fromEntries(Object.entries(effOf(it)).slice(1))); }
   else { const F = WFXD[it.fx]; main = '<b style="color:' + F.c + '">' + F.n + '</b>：' + F.d; tail = '<div class="sk" style="color:var(--muted)">裝到一般武器上才有效果，可以隨時拆下來換到別把。獨特武器不能裝。</div>'; }
   const UGd = it.ug && UG[it.ug]; if (UGd) tail += '<div class="sk lore">' + UGd.lore + '<br><small>來源：' + UGd.from + '</small></div>';

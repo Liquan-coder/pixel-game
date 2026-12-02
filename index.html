@@ -69,17 +69,19 @@
   </div>
 
   <div id="invMenu" class="panel char" hidden>
-    <div class="ph"><h2>角色<small id="invCount">0/24</small></h2><div class="phr"><button type="button" class="sbtn salv" id="salvAll" hidden></button><span class="chip cg" id="invGold"></span><span class="chip cs" id="invSouls"></span><button class="sbtn" type="button" data-close>關閉</button></div></div>
-    <div class="cwrap">
-      <section class="cinfo" id="cInfo"></section>
+    <div class="ph"><div class="ctabs" id="invTabs"><button type="button" data-tab="char" class="on">角色</button><button type="button" data-tab="bag">背包<small id="invCount">0/100</small></button><span class="crumb" id="invCrumb"></span></div><div class="phr"><span class="chip cg" id="invGold"></span><span class="chip cs" id="invSouls"></span><button class="sbtn" type="button" data-close>關閉</button></div></div>
+    <div class="cwrap v-char" id="cWrap">
       <section class="cdoll">
-        <div class="dollbox"><canvas id="doll" width="171" height="198"></canvas><div class="dolllv" id="dollLv"></div></div>
+        <div class="dollbox"><canvas id="doll" width="171" height="198"></canvas></div>
         <div id="eqSlots"></div>
+        <div id="supply"></div>
       </section>
-      <section class="cbag">
+      <section class="cbag cmid">
         <div class="bagtabs" id="bagTabs"><button type="button" data-f="all" class="on">全部</button><button type="button" data-f="weapon">武器</button><button type="button" data-f="armor">防具</button><button type="button" data-f="trinket">飾品</button><button type="button" data-f="seal">刻印</button><button type="button" data-f="mat">素材</button></div>
+        <div class="bagtabs swtabs" id="swapTabs"></div>
         <div id="bagGrid"></div>
       </section>
+      <section class="cinfo" id="cInfo"></section>
     </div>
   </div>
 
