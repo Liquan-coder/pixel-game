@@ -1010,8 +1010,12 @@ const pageScript = async () => {
       if (Math.abs(G.me.rollD - wantDur) > .001) throw new Error('負重第 ' + t + ' 段的翻滾時間應該是 ' + wantDur + '：' + G.me.rollD); step(60); }
     recalc(G.me);
     step(30);
-    // 完美閃避：翻滾後 0.18 秒內被打 → 沒受傷、體力退回、下一擊必定暴擊
-    G.me.st = G.me.maxSt; G.me.iframe = 0; G.me.dodgeReady = 0; G.me.drink = 0; G.me.dash = null; C.tryDodge(G.me); const st2 = G.me.st, hp2 = G.me.hp; G.hitCtx = e.hc; hurtPlayer(G.me, 10, e.x, e.y); G.hitCtx = null;
+    // 完美閃避不是預設的：沒有效果時，剛翻滾被打只是普通閃過（不退體力、沒有必定暴擊）
+    G.me.tfx = {}; G.me.critNext = 0; G.me.st = G.me.maxSt; G.me.iframe = 0; G.me.dodgeReady = 0; G.me.drink = 0; G.me.dash = null; C.tryDodge(G.me); { const st0 = G.me.st, hp0 = G.me.hp; G.hitCtx = e.hc; hurtPlayer(G.me, 10, e.x, e.y); G.hitCtx = null;
+      if (G.me.hp !== hp0) throw new Error('翻滾的無敵時間被打到了'); if (G.me.st !== st0 || G.me.critNext) throw new Error('沒有完美閃避的效果，卻觸發了完美閃避'); }
+    step(40, { god: true });
+    // 完美閃避（tfx.perfectDodge）：翻滾後 0.18 秒內被打 → 沒受傷、體力退回、下一擊必定暴擊
+    G.me.tfx = { perfectDodge: 1 }; G.me.st = G.me.maxSt; G.me.iframe = 0; G.me.dodgeReady = 0; G.me.drink = 0; G.me.dash = null; C.tryDodge(G.me); const st2 = G.me.st, hp2 = G.me.hp; G.hitCtx = e.hc; hurtPlayer(G.me, 10, e.x, e.y); G.hitCtx = null;
     if (G.me.hp !== hp2 || G.me.st <= st2 || !(G.me.critNext > G.time)) throw new Error('完美閃避沒有觸發');
     G.me.crit = 0; const n0 = G.nums.length; damageEnemy(G.me, e, 1, G.me.x, G.me.y); if (!G.nums.slice(n0).some(n => n.big) || G.me.critNext) throw new Error('完美閃避後的下一擊沒有暴擊');
     step(40, { god: true });

@@ -2,7 +2,8 @@
    基礎（每個人都有）
      · 翻滾要付得起體力才滾得出去；滾 0.3 秒（前 0.26 秒無敵），滾完要站穩一下才能動（負重越重越久，data/gear.ts 的 roll）；
        還沒站穩時按的翻滾記 0.3 秒，時間到自動滾
-     · 完美閃避：翻滾開始後 0.18 秒內本來會被打中（後面那段無敵只是普通閃過） → 時間變慢一下、體力退回、1.5 秒內下一擊必定暴擊
+   完美閃避（不是預設的：要有 tfx.perfectDodge，或戴著殘影之紗；之後給敏捷流派之類的用）
+     · 翻滾開始後 0.18 秒內本來會被打中（後面那段無敵只是普通閃過） → 時間變慢一下、體力退回、1.5 秒內下一擊必定暴擊
    流派核心（獨特飾品，data/uniques.ts 的 UG，放在野外地標旁的寶箱：world/secrets.ts 的 FIELD）
      閃避 afterimage  殘影之紗：完美閃避時原地留下殘影，0.5 秒後爆炸
      反傷 rage        怒棘之心：被打中累積怒氣，下一擊一次打回去
@@ -45,7 +46,9 @@ export function dodgeStarted(pl: Player, cost: number, cd: number) {
 
 /* ---------- 完美閃避（hurtPlayer 遇到無敵時間時呼叫）---------- */
 let tipPd = false;
+export const hasPerfectDodge = (pl: Player) => !!(T(pl).perfectDodge || T(pl).afterimage);   // 沒有的話翻滾只是普通的無敵
 export function iframeHit(pl: Player) {
+  if (!hasPerfectDodge(pl)) return;
   if (pl.dead || pl.pdDone || G.time - (pl.dodgeAt ?? -9) > PD_WIN) return;
   pl.pdDone = true;
   pl.st = Math.min(pl.maxSt, pl.st + (pl.dodgeCost || 20));             // 體力退回
