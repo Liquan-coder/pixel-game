@@ -730,13 +730,15 @@ export function houseWallArt(h) { const k = h.w + ',' + h.h + ',' + h.roof + ','
    · e = 森林邊上：小一點；d = 森林深處（上下左右都是樹）：大一點、多用深綠 → 中間比較暗、有份量
    · 樹不站在格子正中央：前後左右偏一點（objOffX / objOffY，3D 擺立牌的時候用），就不會排成整齊的橫排
    · 大小用 sz 畫（形狀放大、像素一樣大），不是把圖拉伸 */
-const BLOSSOM = ['#6a2448', '#8e3462', '#b44c80', '#d878a4', '#f2a4c8', '#ffd8ea'];
+/* 花樹（粉紅樹冠）：12/3 使用者：要一群一起出現、放在有點特別的地方，不要零星撒在一般森林裡 → 先不放，等有那種地點再用
+   畫法：hdTreeRound(seed, BLOSSOM, SRAMP.bark, sz) */
+export const BLOSSOM = ['#6a2448', '#8e3462', '#b44c80', '#d878a4', '#f2a4c8', '#ffd8ea'];
 type Pool = { e: HTMLCanvasElement[]; d: HTMLCanvasElement[] };
 const BROAD: Pool = { e: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, .9), hdTreeRound(2, SRAMP.leaf, SRAMP.bark, .95), hdTreeRound(3, SRAMP.leaf, SRAMP.bark), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, .95)],
   d: [hdTreeRound(1, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(3, SRAMP.leaf, SRAMP.bark, 1.1), hdTreeRound(12, SRAMP.leafD, SRAMP.bark, 1.05), hdTreeRound(19, SRAMP.leafD, SRAMP.bark, 1.15)] };
 const PINES: Pool = { e: [hdPine2(4, .9), hdPine2(7, .95), hdPine2(9)], d: [hdPine2(5, 1.1), hdPine2(6, 1.15), hdPine2(8, 1.05)] };
-/* pine = 雜訊小於多少就是松樹林（平原一半一半、迷霧森林幾乎都是松樹）；bloom = 闊葉林邊上偶爾一棵花樹 */
-const FOREST: Record<number, { pine: number; bloom?: HTMLCanvasElement }> = { 0: { pine: .45, bloom: hdTreeRound(5, BLOSSOM, SRAMP.bark, .9) }, 1: { pine: .85 } };
+/* pine = 雜訊小於多少就是松樹林（平原一半一半、迷霧森林幾乎都是松樹） */
+const FOREST: Record<number, { pine: number }> = { 0: { pine: .45 }, 1: { pine: .85 } };
 function patch(x: number, y: number) {                                  // 很慢變化的雜訊（約 9 格一個起伏）：決定這一塊是哪種林子
   const fx = x / 9, fy = y / 9, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
   const a = hash2(ix * 7 + 101, iy * 13 + 7), b = hash2(ix * 7 + 108, iy * 13 + 7), c = hash2(ix * 7 + 101, iy * 13 + 20), d = hash2(ix * 7 + 108, iy * 13 + 20);
@@ -769,7 +771,6 @@ function treePick(tx: number, ty: number, r: number, h: number): { c: HTMLCanvas
   if (!F) { const set = SCN.trees[r], v = Math.floor(h * set.length); return { c: set[v], k: '' + v, jx: Math.round((h - .5) * 8) }; }
   const deep = isTreeT(tx, ty - 1) && isTreeT(tx, ty + 1) && isTreeT(tx - 1, ty) && isTreeT(tx + 1, ty);
   let pine = patch(tx, ty) < F.pine; if (hash2(tx * 5 + 3, ty * 11 + 1) < .12) pine = !pine;   // 少數混別種
-  if (!pine && !deep && F.bloom && hash2(tx * 3 + 1, ty * 7 + 2) < .03) return { c: F.bloom, k: 'b', jx: 0 };
   const P = pine ? PINES : BROAD, set = deep ? P.d : P.e, v = Math.floor(h * set.length);
   return { c: set[v], k: (pine ? 'p' : 'r') + (deep ? 'd' : 'e') + v, jx: 0 };
 }
