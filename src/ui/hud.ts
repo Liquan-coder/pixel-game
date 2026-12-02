@@ -6,8 +6,6 @@ import { fightingRB, nearZone } from '../world/regionBoss';
 import { curEq, held, level } from '../game/player';
 import { itemCard } from './menus';
 import { interactTarget, type IKind } from './interact';
-import { SCALE } from '../core/canvas';
-import { view } from '../render/render';
 import { SNAME } from '../game/status';
 import { mountHud } from '../game/mount';
 
@@ -38,9 +36,8 @@ export function updateHUD() {
   if (hudCache.sec !== sec) { if (hudCache.sec && !sec) { const h = $('skillHud'); h.classList.remove('ready'); void h.offsetWidth; h.classList.add('ready'); }   // 冷卻好了閃一下
     hudCache.sec = sec; $('skillHud').classList.toggle('cool', !!sec); for (const id of ['skillHudSec', 'bSkillSec']) { $(id).hidden = !sec; $(id).textContent = sec; } }
   const pk = !G.paused && G.started ? G.pick : null, pkKey = pk ? pk.item.id + ':' + (curEq(G.me)[slotOf(pk.item)]?.id ?? '') : '';
-  if (hudCache.pick !== pkKey) { hudCache.pick = pkKey; $('pickBox').hidden = !pk;
+  if (hudCache.pick !== pkKey) { hudCache.pick = pkKey; $('pickBox').hidden = !pk;   // 卡片固定在畫面右邊中間（style.css），不跟著裝備移動
     if (pk) $('pickCard').innerHTML = itemCard(pk.item, curEq(G.me)[slotOf(pk.item)]); }   // 跟身上同部位的裝備比較（▲▼）
-  if (pk) placePickBox(pk);
   const it = interactTarget(), ik = it ? it.kind + ':' + (it.text || '') : '';             // 攻擊鍵現在會做什麼：撿起 / 休息 / 打開…
   if (hudCache.act !== ik) { hudCache.act = ik;
     $('actHint').hidden = !it; if (it) { $('actTxt').textContent = it.text || HINT[it.kind]; $('actHint').dataset.k = it.kind; }   // 畫面下方一行小提示，不是按鈕
@@ -68,13 +65,6 @@ function pushToast(el, col) {
   restartTimer(el);
 }
 function restartTimer(el) { clearTimeout(el._t); el._t = setTimeout(() => el.remove(), TOAST_MS); }
-function placePickBox(d) {
-  const box = $('pickBox'), w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-  const sx = (d.x - view.x) * SCALE, sy = (d.y - 8 - view.y) * SCALE, gap = 12 * SCALE;   // 裝備在螢幕上的位置（CSS 像素）
-  const left = sx + gap;                                               // 卡片固定放在裝備的右邊（太靠右邊緣時下面的 clamp 會把它推回畫面內）
-  const x = Math.round(clamp(left, 8, vw - w - 8)), y = Math.round(clamp(sy - h / 2, 8, vh - h - 8));
-  const k = x + ',' + y; if (hudCache.pickPos !== k) { hudCache.pickPos = k; box.style.left = x + 'px'; box.style.top = y + 'px'; }
-}
 // loot = 撿到東西的提示（武器、金幣、魂晶）：黑底、字大一點；其他提示只有字
 /* 金幣／魂晶的像素圖示：直接複製畫面上方 HUD 那兩顆 SVG，角色面板、商店的數字前面都用同一套 */
 export const hudIcon = (t: '金幣' | '魂晶') => document.querySelector('.souls span[title="' + t + '"] svg')?.outerHTML ?? '';
