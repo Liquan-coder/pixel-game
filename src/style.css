@@ -714,7 +714,9 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:14px}#invMenu .setbox .srow>div>small{font-size:13px;line-height:1.3;color:#ddd4ea}#invMenu .setbox .srow:not(.on)>div>small{color:#8a7fa0}
 #invMenu .setbox .srow em{font-size:12px}#invMenu .setbox>.lbl{font-size:13px}
 #invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}
-#invMenu .v-swap .setbox.snew .lbl+.srow>div>small{display:block;font-size:11px;line-height:1.25;color:#ddd4ea}
+#invMenu .v-swap .setbox.snew .lbl+.srow>div>small{display:block;font-size:11px;line-height:1.3;margin-top:1px;color:#ddd4ea}
+#invMenu .v-swap .setbox.snew .lbl+.srow:not(.on) b{color:#b7acd0}
+#invMenu .v-swap .setbox.snew .lbl+.srow:not(.on)>div>small{color:#8f84a8}
 /* 面板矮（手機橫放或 780×360）：看容器本身高度，自動微縮套裝行距與內距，保證零捲動 */
 @container inv (max-height:385px){
   #invMenu .ctop{margin-bottom:4px}#invMenu #attrList{gap:2px 16px}
@@ -756,4 +758,15 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .v-swap .sA .ssrc,#invMenu .v-bag .sA .ssrc{display:none}
 #invMenu .v-swap .sA :is(.sst,.snot,.sban),#invMenu .v-bag .sA :is(.sst,.snot,.sban){order:9;white-space:normal;font-size:11px}
 #invMenu .v-swap .sA .snm,#invMenu .v-bag .sA .snm{font-size:14px}
-#invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:1px;padding-top:3px;padding-bottom:3px}#invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:0 6px 0 2px}#invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-6px}
+#invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:5px;padding-top:5px;padding-bottom:6px;margin-bottom:0}
+#invMenu :is(.v-swap,.v-bag) .setbox.sA .lbl{padding-bottom:5px;margin-bottom:3px;border-bottom:1px solid #3a315088}
+#invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:2px 6px 2px 2px}
+#invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-11px}
+#invMenu .cscroll>.cbox:last-child{margin-bottom:0}
+@container inv (max-height:385px){
+  #invMenu :is(.v-swap,.v-bag) .card.det{margin-bottom:4px;padding:3px 7px}
+  #invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:3px;padding-top:3px;padding-bottom:4px}
+  #invMenu :is(.v-swap,.v-bag) .setbox.sA .lbl{padding-bottom:3px;margin-bottom:2px}
+  #invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:1px 6px 1px 2px}
+  #invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-8px}
+}
