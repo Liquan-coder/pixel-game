@@ -446,9 +446,10 @@ const pageScript = async () => {
     // 角色頁 B 版：右上「數值（生命 / 攻擊 / 防禦 一排）＋負重標籤與精簡效果」跟「能力值 2×3」並排，下面套裝（每階說明都看得到、不寫「金 3/4」）
     const ci = document.getElementById('cInfo'), kv = ci.querySelectorAll('.kv3 > div'), ld = ci.querySelector('.loadln'), sb = ci.querySelector('.setbox'), ab = ci.querySelector('.attrbox');
     if (kv.length !== 3 || /魔力/.test(ci.textContent)) throw new Error('數值應該只有生命 / 攻擊 / 防禦三個：' + kv.length);
-    if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+\s*\S+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt, .ltier')) throw new Error('負重應該是數字＋狀態標籤＋一行效果、沒有計量條和四格按鈕：' + (ld && ld.textContent));
-    { const tag = ld.querySelector('.ltag'), desc = ld.querySelector('.ld');
-      if (!tag || tag.textContent.trim() !== '輕盈' || !desc || !desc.offsetHeight) throw new Error('負重要有檔位標籤和直接可見的效果說明：' + ld.textContent); }
+    if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt')) throw new Error('負重應該是數字＋檔位、沒有計量條：' + (ld && ld.textContent));
+    { const tp = [...ld.querySelectorAll('.ltier > i')], on = ld.querySelector('.ltier > i.on');   // 四個檔位：純文字（不像按鈕：沒有框、沒有底色、游標不是手指），現在那個亮
+      if (tp.map(e => e.textContent).join() !== '輕盈,普通,沉重,超重' || !on || on.textContent !== '輕盈') throw new Error('負重下面要有四個檔位，現在那個亮起來：' + tp.map(e => e.textContent + (e.classList.contains('on') ? '*' : '')).join());
+      for (const e of tp) { const cs = getComputedStyle(e); if (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderBottomWidth) || cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.cursor === 'pointer') throw new Error('負重的檔位不能長得像按鈕（框 / 底色 / 手指游標）：' + e.textContent); } }
     if (document.querySelector('#invMenu .cdoll').getBoundingClientRect().width > P.getBoundingClientRect().width * .24) throw new Error('左欄太寬：' + document.querySelector('#invMenu .cdoll').getBoundingClientRect().width);
     if (ci.querySelector('.bar2') || ab.querySelectorAll('.attr').length !== 6) throw new Error('能力值不畫條、六項');
     const ag = [...ab.querySelectorAll('.attr')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), dex = ag.find(t => t.startsWith('敏捷'));

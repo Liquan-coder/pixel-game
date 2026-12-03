@@ -670,13 +670,16 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .kv3 div{display:flex;align-items:baseline;justify-content:space-between;gap:4px;padding:1px 6px;background:#0005;border:1px solid #322a44;font-size:12px;color:var(--muted)}
 #invMenu .kv3 b{font-weight:400;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums}
 #invMenu .kv3 .hp b{color:#ff8a8a}#invMenu .kv3 .atk b{color:var(--gold)}#invMenu .kv3 .df b{color:#9ac8ff}
-#invMenu .loadln{display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:12px;color:var(--muted);flex:1}
+#invMenu .loadln{display:flex;flex-direction:column;justify-content:center;gap:0;font-size:12px;color:var(--muted);flex:1}
 #invMenu .loadln .lh{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#invMenu .loadln .lval{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #invMenu .loadln b{font-weight:400;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
-/* 負重檔位：純狀態膠囊標籤（避免像可點按鈕），底下直接一行白話效果讓手機也看得到 */
-#invMenu .loadln .ltag{font-style:normal;font-size:11px;line-height:1.25;padding:1px 7px;border-radius:9px;background:color-mix(in srgb,var(--tc) 18%,#0006);border:1px solid var(--tc);color:var(--tc);white-space:nowrap}
-#invMenu .loadln .ld{font-size:11px;line-height:1.25;color:#a99db8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 負重檔位：四個純文字（沒有框、沒有底色 → 不像能點的按鈕），中間用 › 表示越來越重；現在那個用檔位色＋◆ 發光 */
+#invMenu .ltier{display:flex;align-items:baseline;gap:0;font-size:12px;line-height:1.3;pointer-events:none}
+#invMenu .ltier i{font-style:normal;color:#5d5270;white-space:nowrap}
+#invMenu .ltier i+i::before{content:'›';color:#3e3550;margin:0 6px}
+#invMenu .ltier i.on{color:var(--tc);text-shadow:0 0 6px color-mix(in srgb,var(--tc) 70%,transparent)}
+#invMenu .ltier i.on::after{content:'◆';font-size:9px;margin-left:3px;vertical-align:1px}
+#invMenu .loadln .ld{font-size:11px;line-height:1.2;color:#a99db8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #invMenu .attrbox{display:flex;flex-direction:column;justify-content:center}
 #invMenu .attrbox .lbl{margin-bottom:4px}
 #invMenu #attrList{grid-template-columns:1fr 1fr;gap:3px 22px}

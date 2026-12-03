@@ -54,11 +54,12 @@ function eqWith(it: Item) {
 }
 /** 負重各檔的精簡一句話說明（直接顯示在面板裡，手機不用 hover 也看得到；完整說明放 title） */
 const LOAD_SHORT = ['走路 +6% · 翻滾輕快', '移動與翻滾正常', '走路 −12% · 體力回 −20% · 翻滾偏慢', '走路 −30% · 體力回 −40% · 翻滾笨重'];
-/** 負重：重量數字＋檔位標籤（非按鈕），下面直接寫精簡效果，不畫計量條 */
+/** 負重：數字 ＋ 四個檔位（輕盈 › 普通 › 沉重 › 超重，純文字、不像按鈕，現在那個用檔位色＋◆ 亮起來）＋ 一行白話效果（手機不能 hover）。不畫計量條 */
 function loadLine(now) {
   const T = LOAD_TIERS[now.loadTier];
   return '<div class="cbox loadln" title="' + T.n + '：' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '">' +
-    '<div class="lh"><span>負重</span><span class="lval"><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b><em class="ltag" style="--tc:' + T.c + '">' + T.n + '</em></span></div>' +
+    '<div class="lh"><span>負重</span><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b></div>' +
+    '<div class="ltier">' + LOAD_TIERS.map((L, i) => '<i' + (i === now.loadTier ? ' class="on" style="--tc:' + L.c + '"' : '') + '>' + L.n + '</i>').join('') + '</div>' +
     '<div class="ld">' + (LOAD_SHORT[now.loadTier] || T.d) + '</div></div>';
 }
 /* ---- 新制飾品（data/stars.ts） ---- */
