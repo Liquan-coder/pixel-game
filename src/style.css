@@ -596,15 +596,15 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 .crumb{font-size:15px;color:var(--muted);white-space:nowrap;margin-left:6px}.crumb b{font-weight:400;color:var(--text)}
 #invMenu .cwrap{flex:1 1 auto;min-height:0;display:grid;gap:12px}
 #invMenu .cwrap>section{min-height:0;overflow:hidden}
-#invMenu .cwrap.v-char{grid-template-columns:300px minmax(0,1fr)}
+#invMenu .cwrap.v-char{grid-template-columns:236px minmax(0,1fr)}
 #invMenu .cwrap.v-swap{grid-template-columns:200px minmax(0,1fr) minmax(0,300px)}
 #invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,290px)}
 #invMenu .v-char .cmid,#invMenu .v-bag .cdoll,#invMenu .v-bag #swapTabs,#invMenu .v-swap #bagTabs{display:none}
 /* 左：小小的角色（框起來當頭像）＋ 六格排 3×2（武器 戒 墜 / 防具 印 燈）。角色頁和換裝頁同一欄 */
 #invMenu .cdoll{display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px;background:#0003;border:2px solid var(--line)}
-#invMenu .dollbox{position:relative;flex:none;width:100%;height:236px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 88%,#00000088 0,transparent 32%),radial-gradient(ellipse at 50% 45%,#3a2a5a 0%,#1d1828 72%);border:2px solid #4d416688;box-shadow:none}
-#invMenu #doll{width:auto;height:220px;aspect-ratio:171/198;max-width:100%;image-rendering:pixelated}
-#invMenu #eqSlots{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:14px 12px}
+#invMenu .dollbox{position:relative;flex:none;width:100%;height:190px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 88%,#00000088 0,transparent 32%),radial-gradient(ellipse at 50% 45%,#3a2a5a 0%,#1d1828 72%);border:2px solid #4d416688;box-shadow:none}
+#invMenu #doll{width:auto;height:176px;aspect-ratio:171/198;max-width:100%;image-rendering:pixelated}
+#invMenu #eqSlots{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:12px 10px}
 #invMenu [data-eq=weapon]{grid-area:1/1}#invMenu [data-eq=t0]{grid-area:1/2}#invMenu [data-eq=t1]{grid-area:1/3}
 #invMenu [data-eq=armor]{grid-area:2/1}#invMenu [data-eq=t2]{grid-area:2/2}#invMenu [data-eq=t3]{grid-area:2/3}
 #invMenu .v-swap .dollbox{height:176px}#invMenu .v-swap #doll{height:160px}
@@ -670,8 +670,13 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .kv3 div{display:flex;align-items:baseline;justify-content:space-between;gap:4px;font-size:13px;color:var(--muted);border-bottom:1px solid #2a2338}
 #invMenu .kv3 b{font-weight:400;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
 #invMenu .kv3 .hp b{color:#ff8a8a}#invMenu .kv3 .atk b{color:var(--gold)}#invMenu .kv3 .df b{color:#9ac8ff}
-#invMenu .loadln{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--muted);flex:1}
-#invMenu .loadln b{font-weight:400;font-size:15px;color:#8fd0ff;font-variant-numeric:tabular-nums}#invMenu .loadln em{font-style:normal;font-size:14px}
+#invMenu .loadln{display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;color:var(--muted);flex:1}
+#invMenu .loadln .lh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#invMenu .loadln b{font-weight:400;font-size:17px;color:var(--text);font-variant-numeric:tabular-nums}
+/* 四個檔位：現在那個用檔位的顏色填滿（深色字），其他暗暗的 */
+#invMenu .ltier{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+#invMenu .ltier i{font-style:normal;text-align:center;font-size:12px;line-height:1.5;color:#5d5270;border:1px solid #3a3150;background:#0004}
+#invMenu .ltier i.on{background:var(--tc);border-color:var(--tc);color:#120f19;box-shadow:0 0 6px var(--tc)}
 #invMenu .attrbox{display:flex;flex-direction:column}
 #invMenu #attrList{grid-template-columns:1fr 1fr;gap:2px 14px}
 #invMenu .attr{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--muted);border-bottom:1px solid #2a2338}
@@ -687,16 +692,16 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
   #invMenu .dollbox{height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%}   /* 用絕對定位才量得到格子的高度，整個角色縮進去 */#invMenu .v-swap .dollbox{height:auto}
   #invMenu .cdoll{gap:8px;padding:8px 6px}
   #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
-  #invMenu #eqSlots{gap:6px 8px}#invMenu .eqslot small{font-size:10px;max-width:60px}
+  #invMenu #eqSlots{gap:5px 6px}#invMenu .eqslot small{font-size:10px;max-width:50px}
   #invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}#invMenu .v-swap #eqSlots{gap:8px 5px}
-  #invMenu .cwrap.v-char{grid-template-columns:200px minmax(0,1fr)}
+  #invMenu .cwrap.v-char{grid-template-columns:170px minmax(0,1fr)}
   #invMenu .cwrap.v-swap{grid-template-columns:148px minmax(0,1fr) minmax(0,260px)}
   #invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
   #invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
   /* 右欄：數字小一點、每階說明和負重說明收起來、能力值只留數字（不畫條） */
   #invMenu .cbox{padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
   #invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:12px}#invMenu .setbox .srow>div>small{font-size:10px;line-height:1.25}#invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}   /* 換裝 / 背包：上面已經有物品卡，套裝每階的說明收起來（角色頁才完整寫） */
-  #invMenu .kv3 b{font-size:16px}#invMenu .kv3 div,#invMenu .attr,#invMenu .loadln{font-size:12px}#invMenu .attr b,#invMenu .loadln b{font-size:13px}#invMenu .ctop{gap:5px;margin-bottom:5px}#invMenu .cstat{gap:5px}
+  #invMenu .kv3 b{font-size:16px}#invMenu .kv3 div,#invMenu .attr,#invMenu .loadln{font-size:12px}#invMenu .attr b{font-size:13px}#invMenu .loadln b{font-size:14px}#invMenu .loadln{gap:3px}#invMenu .ltier i{font-size:11px;line-height:1.35}#invMenu .ctop{gap:5px;margin-bottom:5px}#invMenu .cstat{gap:5px}
   /* 詳細資訊卡、按鈕 */
   #invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
   #invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}

@@ -444,6 +444,9 @@ const pageScript = async () => {
     const ci = document.getElementById('cInfo'), kv = ci.querySelectorAll('.kv3 > div'), ld = ci.querySelector('.loadln'), sb = ci.querySelector('.setbox'), ab = ci.querySelector('.attrbox');
     if (kv.length !== 3 || /魔力/.test(ci.textContent)) throw new Error('數值應該只有生命 / 攻擊 / 防禦三個：' + kv.length);
     if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+\s*\S+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt')) throw new Error('負重應該是一行字、沒有計量條：' + (ld && ld.textContent));
+    { const tp = [...ld.querySelectorAll('.ltier > i')], on = ld.querySelector('.ltier > i.on');
+      if (tp.map(e => e.textContent).join() !== '輕盈,普通,沉重,超重' || !on || on.textContent !== '輕盈') throw new Error('負重下面要有四個檔位，現在那個亮起來：' + tp.map(e => e.textContent + (e.classList.contains('on') ? '*' : '')).join()); }
+    if (document.querySelector('#invMenu .cdoll').getBoundingClientRect().width > P.getBoundingClientRect().width * .24) throw new Error('左欄太寬：' + document.querySelector('#invMenu .cdoll').getBoundingClientRect().width);
     if (ci.querySelector('.bar2') || ab.querySelectorAll('.attr').length !== 6) throw new Error('能力值不畫條、六項');
     const ag = [...ab.querySelectorAll('.attr')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), dex = ag.find(t => t.startsWith('敏捷'));
     if (!/^敏捷 ?\d+ \(\+\d+\)$/.test(dex) || ag.some(t => !/^\D+ ?\d+( \(\+\d+\))?$/.test(t))) throw new Error('能力值應該只寫一個數字，飾品加的寫在括號：' + ag.join(' / '));

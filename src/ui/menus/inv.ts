@@ -53,10 +53,11 @@ function eqWith(it: Item) {
   return out;
 }
 /* 負重條：三個大數字下面一整排。寫「負重 19 / 30 · 普通」+ 這一段的效果；有預覽時顯示換上後的樣子（變重 = 紅字） */
-/** 負重：一行字（不畫計量條）；檔位的說明放在滑鼠移上去的提示 */
+/** 負重：數字 ＋ 下面四個檔位（輕盈 / 普通 / 沉重 / 超重），現在那個用檔位的顏色亮起來；不畫計量條。檔位說明放在滑鼠提示 */
 function loadLine(now) {
   const T = LOAD_TIERS[now.loadTier];
-  return '<div class="cbox loadln" title="' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '"><span>負重</span><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b><em style="color:' + T.c + '">' + T.n + '</em></div>';
+  return '<div class="cbox loadln" title="' + T.n + '：' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '"><div class="lh"><span>負重</span><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b></div>' +
+    '<div class="ltier">' + LOAD_TIERS.map((L, i) => '<i' + (i === now.loadTier ? ' class="on" style="--tc:' + L.c + '"' : '') + '>' + L.n + '</i>').join('') + '</div></div>';
 }
 /* ---- 新制飾品（data/stars.ts） ---- */
 /* 格子上的記號：左上角 = 套裝圖騰（虹光寫「虹」），右下角 = 部位剪影（不用讀字就知道是戒指還是燈）；空的裝備欄也畫剪影 */
