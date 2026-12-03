@@ -683,27 +683,25 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .attr b{font-size:15px;color:var(--text)}#invMenu .attr b em{font-style:normal;font-size:12px}
 /* 手機橫放：面板比電腦版更靠邊，但留一點邊（讓開瀏海），不要貼死 */
 @media (max-height:500px){#invMenu.panel{--mx:max(26px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 8px));--my:max(10px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 4px));padding:6px 8px 8px}}
-/* 面板矮（手機橫放）：看的是面板本身多高（不是整個螢幕），playtest 把面板設小就能測。三個畫面都不用捲 */
-#invMenu{container:inv / size}
-@container inv (max-height:440px){
-  #invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
-  #invMenu .cwrap{gap:8px}
-  /* 左欄：角色圖縮成剩下的高度，下面六格＋藥水 */
-  #invMenu .dollbox{height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%}   /* 用絕對定位才量得到格子的高度，整個角色縮進去 */#invMenu .v-swap .dollbox{height:auto}
-  #invMenu .cdoll{gap:8px;padding:8px 6px}
-  #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
-  #invMenu #eqSlots{gap:5px 6px}#invMenu .eqslot small{font-size:10px;max-width:50px}
-  #invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}#invMenu .v-swap #eqSlots{gap:8px 5px}
-  #invMenu .cwrap.v-char{grid-template-columns:170px minmax(0,1fr)}
-  #invMenu .cwrap.v-swap{grid-template-columns:148px minmax(0,1fr) minmax(0,260px)}
-  #invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
-  #invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
-  /* 右欄：數字小一點、每階說明和負重說明收起來、能力值只留數字（不畫條） */
-  #invMenu .cbox{padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
-  #invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:12px}#invMenu .setbox .srow>div>small{font-size:10px;line-height:1.25}#invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}   /* 換裝 / 背包：上面已經有物品卡，套裝每階的說明收起來（角色頁才完整寫） */
-  #invMenu .kv3 b{font-size:16px}#invMenu .kv3 div,#invMenu .attr,#invMenu .loadln{font-size:12px}#invMenu .attr b{font-size:13px}#invMenu .loadln b{font-size:14px}#invMenu .loadln{gap:3px}#invMenu .ltier i{font-size:11px;line-height:1.35}#invMenu .ctop{gap:5px;margin-bottom:5px}#invMenu .cstat{gap:5px}
-  /* 詳細資訊卡、按鈕 */
-  #invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
-  #invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}
-}
+/* 緊湊版（12-03 使用者決定電腦、手機都用這個，手機截圖 b1 那樣）：左欄窄、角色圖填滿剩下的高度，右欄數字小一點。三個畫面都不用捲 */
+#invMenu.panel.char{width:min(880px,calc(100% - 2 * var(--mx)));height:min(410px,calc(100% - 2 * var(--my)))}   /* 電腦也跟手機橫放一樣的比例（約 2.1 : 1），不要拉高後角色變超大、右邊一大片空 */
+#invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
+#invMenu .cwrap{gap:8px}
+/* 左欄：角色圖縮成剩下的高度，下面六格＋藥水 */
+#invMenu .dollbox{height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%}   /* 用絕對定位才量得到格子的高度，整個角色縮進去 */#invMenu .v-swap .dollbox{height:auto}
+#invMenu .cdoll{gap:8px;padding:8px 6px}
+#invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
+#invMenu #eqSlots{gap:5px 6px}#invMenu .eqslot small{font-size:10px;max-width:50px}
+#invMenu .v-swap .eqslot .ei{width:40px;height:40px}#invMenu .v-swap .eqslot .ei img.ic{width:30px;height:30px}#invMenu .v-swap #eqSlots{gap:8px 5px}
+#invMenu .cwrap.v-char{grid-template-columns:170px minmax(0,1fr)}
+#invMenu .cwrap.v-swap{grid-template-columns:148px minmax(0,1fr) minmax(0,260px)}
+#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
+#invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
+/* 右欄：數字小一點、每階說明和負重說明收起來、能力值只留數字（不畫條） */
+#invMenu .cbox{padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
+#invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:12px}#invMenu .setbox .srow>div>small{font-size:10px;line-height:1.25}#invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}   /* 換裝 / 背包：上面已經有物品卡，套裝每階的說明收起來（角色頁才完整寫） */
+#invMenu .kv3 b{font-size:16px}#invMenu .kv3 div,#invMenu .attr,#invMenu .loadln{font-size:12px}#invMenu .attr b{font-size:13px}#invMenu .loadln b{font-size:14px}#invMenu .loadln{gap:3px}#invMenu .ltier i{font-size:11px;line-height:1.35}#invMenu .ctop{gap:5px;margin-bottom:5px}#invMenu .cstat{gap:5px}
+/* 詳細資訊卡、按鈕 */
+#invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
+#invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}
 }
