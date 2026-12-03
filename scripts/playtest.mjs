@@ -464,10 +464,11 @@ const pageScript = async () => {
     if (sb.querySelector('.sgauge') || sb.querySelectorAll('.srow.on > i.snode').length !== 3) throw new Error('三階用左邊的線＋節點串起來（不再用每階一個圖騰）');
     if (!/^1 階・翻滾省力/.test(sb.querySelector('.srow b').textContent)) throw new Error('1 階要寫名字（翻滾省力）：' + sb.querySelector('.srow b').textContent);
     { const d = document.getElementById('doll').getBoundingClientRect(), bx = document.querySelector('#invMenu .dollbox').getBoundingClientRect();
-      if (d.height < 60 || d.bottom > bx.bottom + 1 || d.top < bx.top - 1) throw new Error('角色圖要留著、整個放得進框裡（不要被切掉）：' + JSON.stringify([d.top, d.bottom, bx.top, bx.bottom])); }
+      if (d.height < 60 || d.bottom > bx.bottom + 1 || d.top < bx.top - 1 || Math.abs(d.width / d.height - 171 / 198) > .03) throw new Error('角色圖要留著、維持原本比例放進框裡（不要被壓扁或切掉）：' + JSON.stringify([d.width, d.height, bx.width, bx.height])); }
     document.querySelector('#invMenu [data-eq="t0"]').click(); document.querySelector('#bagGrid .slot[data-i="0"]').click(); fits('換裝（選了別套的戒指）');
-    { const arr = P.querySelector('.eqslot.hot .arr')?.getBoundingClientRect(), bx = P.querySelector('.dollbox').getBoundingClientRect();
+    { const arr = P.querySelector('.eqslot.hot .arr')?.getBoundingClientRect(), bx = P.querySelector('.dollbox').getBoundingClientRect(), d = document.getElementById('doll').getBoundingClientRect();
       if (!arr || arr.top < bx.bottom - 1) throw new Error('換裝頁的 ▼ 箭頭壓到角色框了：' + JSON.stringify([arr && arr.top, bx.bottom]));
+      if (Math.abs(d.width / d.height - 171 / 198) > .03) throw new Error('換裝頁的角色圖被壓扁了：' + JSON.stringify([d.width, d.height]));
       const s1 = P.querySelector('.setbox.snew .srow > div > small');
       if (!s1 || !s1.offsetHeight) throw new Error('換裝頁預覽別套飾品時，至少要看得到 1 階效果說明'); }
     document.querySelector('#invTabs [data-tab="bag"]').click(); G.selItem = G.me.inv.find(t => t.st && t.st.uq).id; menus.renderInv(); fits('背包（選了月影之鈴）');

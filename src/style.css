@@ -694,7 +694,7 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
 #invMenu .cwrap{gap:8px}
 /* 左欄：角色圖縮成剩下的高度，下面六格＋藥水（border-box 避免內容微溢位） */
-#invMenu .dollbox{box-sizing:border-box;height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%}   /* 用絕對定位才量得到格子的高度，整個角色縮進去 */#invMenu .v-swap .dollbox{height:auto}
+#invMenu .dollbox{box-sizing:border-box;height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;width:auto;height:auto;max-width:100%;max-height:100%}   /* 同時限制寬高上限、兩邊 auto 才不會在窄框（換裝頁）被壓扁 */#invMenu .v-swap .dollbox{height:auto}
 #invMenu .cdoll{box-sizing:border-box;gap:6px;padding:7px 5px}
 #invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
 #invMenu #eqSlots{gap:4px 5px}#invMenu .eqslot small{font-size:10px;max-width:54px;letter-spacing:-.02em}
@@ -731,7 +731,8 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}
 
 /* ---- 套裝框 A 版（12-03）：套裝圖騰＋名字＋4 個部位剪影；三階用左邊一條線串起來，開到哪亮到哪 ---- */
-#invMenu .setbox.sA .lbl{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:2px;color:var(--text)}
+#invMenu .setbox.sA .lbl{display:flex;align-items:center;gap:7px;font-size:13px;padding-bottom:5px;margin-bottom:4px;border-bottom:1px solid #3a315088;color:var(--text)}
+#invMenu .setbox.sA.on .lbl{border-bottom-color:color-mix(in srgb,var(--sc) 32%,#3a3150)}
 #invMenu .sA .lbl .semb{flex:none}
 #invMenu .sA.on .lbl .semb{filter:drop-shadow(0 0 4px var(--sc))}
 #invMenu .sA .snm{color:var(--sc);font-size:15px}
@@ -746,7 +747,11 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 /* 每一階：左邊節點（亮 = 開了），右邊標題（品質色）＋說明 */
 #invMenu .setbox.sA .srow{grid-template-columns:20px 1fr;gap:6px;background:none;border:0;border-left:2px solid transparent;padding:2px 8px 2px 2px;position:relative}
 #invMenu .setbox.sA .srow.on{background:linear-gradient(90deg,color-mix(in srgb,var(--sc) 13%,transparent),transparent 75%);border-left-color:var(--sc)}
-#invMenu .sA .srow.on b{color:var(--qc)}#invMenu .sA .srow:not(.on) b{color:#6e6482}
+#invMenu .sA .srow.on b{color:var(--qc)}#invMenu .sA .srow:not(.on) b{color:#7c7292}
+#invMenu .sA .srow.on>div>small{color:#c9bfd8;margin-top:2px}#invMenu .sA .srow:not(.on)>div>small{color:#786e90;margin-top:1px}
+#invMenu .v-char .setbox.sA{gap:8px;padding:7px 10px 8px}
+#invMenu .v-char .setbox.sA .srow{padding:3px 8px 3px 3px}
+#invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-17px}
 #invMenu .sA .snode{position:relative;align-self:stretch}
 #invMenu .sA .snode::before{content:'';position:absolute;left:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#15111f;border:2px solid #4d4166;z-index:1}
 #invMenu .sA .srow.on .snode::before{background:var(--sc);border-color:#eafff9;box-shadow:0 0 7px var(--sc)}
@@ -764,9 +769,20 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-11px}
 #invMenu .cscroll>.cbox:last-child{margin-bottom:0}
 @container inv (max-height:385px){
+  #invMenu .v-char .setbox.sA{gap:4px;padding:4px 8px 5px}
+  #invMenu .v-char .setbox.sA .lbl{padding-bottom:3px;margin-bottom:2px}
+  #invMenu .v-char .setbox.sA .srow{padding:2px 7px 2px 2px}
+  #invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-11px}
   #invMenu :is(.v-swap,.v-bag) .card.det{margin-bottom:4px;padding:3px 7px}
   #invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:3px;padding-top:3px;padding-bottom:4px}
   #invMenu :is(.v-swap,.v-bag) .setbox.sA .lbl{padding-bottom:3px;margin-bottom:2px}
   #invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:1px 6px 1px 2px}
   #invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-8px}
+}
+@container inv (max-height:355px){
+  #invMenu .v-char .setbox.sA{gap:2px;padding:3px 7px 3px}
+  #invMenu .v-char .setbox.sA .lbl{padding-bottom:2px;margin-bottom:1px}
+  #invMenu .v-char .setbox.sA .srow{padding:1px 6px 1px 2px}
+  #invMenu .v-char .sA .srow>div>small{margin-top:0}
+  #invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-8px}
 }
