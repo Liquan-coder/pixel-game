@@ -436,16 +436,19 @@ const pageScript = async () => {
       const pr = P.getBoundingClientRect();
       for (const el of P.querySelectorAll('.cwrap>section, .cscroll, .cdoll'))
         if (el.offsetParent && el.id !== 'bagGrid' && el.scrollHeight > el.clientHeight + 1) throw new Error(view + '：' + (el.id || el.className) + ' 要捲才看得完（' + el.scrollHeight + ' / ' + el.clientHeight + '）');
+      for (const el of P.querySelectorAll('.cwrap>section, .cdoll'))
+        if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) throw new Error(view + '：' + el.className + ' 水平超出（' + el.scrollWidth + ' / ' + el.clientWidth + '）');
       for (const el of P.querySelectorAll('.cwrap>section')) if (el.offsetParent && el.getBoundingClientRect().right > pr.right + 1) throw new Error(view + '：' + el.className + ' 超出面板右邊');
       for (const el of P.querySelectorAll('#attrList .attr')) if (el.offsetParent && el.getBoundingClientRect().height > 26) throw new Error(view + '：能力值一行被擠成兩行');
     };
+    if (Math.abs(P.getBoundingClientRect().height - 360) > 1) throw new Error('角色面板應該用 border-box，實際高度不是 360：' + P.getBoundingClientRect().height);
     fits('角色頁');
-    // 角色頁 B 版：右上「數值（生命 / 攻擊 / 防禦 一排）＋負重一行字」跟「能力值 2×3」並排，下面套裝（每階說明都看得到、不寫「金 3/4」）
+    // 角色頁 B 版：右上「數值（生命 / 攻擊 / 防禦 一排）＋負重標籤與精簡效果」跟「能力值 2×3」並排，下面套裝（每階說明都看得到、不寫「金 3/4」）
     const ci = document.getElementById('cInfo'), kv = ci.querySelectorAll('.kv3 > div'), ld = ci.querySelector('.loadln'), sb = ci.querySelector('.setbox'), ab = ci.querySelector('.attrbox');
     if (kv.length !== 3 || /魔力/.test(ci.textContent)) throw new Error('數值應該只有生命 / 攻擊 / 防禦三個：' + kv.length);
-    if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+\s*\S+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt')) throw new Error('負重應該是一行字、沒有計量條：' + (ld && ld.textContent));
-    { const tp = [...ld.querySelectorAll('.ltier > i')], on = ld.querySelector('.ltier > i.on');
-      if (tp.map(e => e.textContent).join() !== '輕盈,普通,沉重,超重' || !on || on.textContent !== '輕盈') throw new Error('負重下面要有四個檔位，現在那個亮起來：' + tp.map(e => e.textContent + (e.classList.contains('on') ? '*' : '')).join()); }
+    if (!ld || !/負重\s*[\d.]+\s*\/\s*[\d.]+\s*\S+/.test(ld.textContent) || ci.querySelector('.loadbar, .lt, .ltier')) throw new Error('負重應該是數字＋狀態標籤＋一行效果、沒有計量條和四格按鈕：' + (ld && ld.textContent));
+    { const tag = ld.querySelector('.ltag'), desc = ld.querySelector('.ld');
+      if (!tag || tag.textContent.trim() !== '輕盈' || !desc || !desc.offsetHeight) throw new Error('負重要有檔位標籤和直接可見的效果說明：' + ld.textContent); }
     if (document.querySelector('#invMenu .cdoll').getBoundingClientRect().width > P.getBoundingClientRect().width * .24) throw new Error('左欄太寬：' + document.querySelector('#invMenu .cdoll').getBoundingClientRect().width);
     if (ci.querySelector('.bar2') || ab.querySelectorAll('.attr').length !== 6) throw new Error('能力值不畫條、六項');
     const ag = [...ab.querySelectorAll('.attr')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), dex = ag.find(t => t.startsWith('敏捷'));
@@ -454,9 +457,18 @@ const pageScript = async () => {
     if (Math.abs(kb.top - abr.top) > 2 || abr.left < kb.right - 1 || sbr.top < Math.max(kb.bottom, abr.bottom) - 1) throw new Error('排版應該是：數值和能力值並排，套裝在下面');
     if (/[紫金] \d\/4/.test(sb.textContent)) throw new Error('套裝每階不要寫「金 3/4」這種件數');
     if ([...sb.querySelectorAll('.srow>div>small')].some(e => !e.offsetHeight)) throw new Error('手機上套裝每階的說明也要看得到');
+    // 套裝 A 版：標題是套裝自己的圖騰（不用格子框）＋ 4 個部位剪影（戴著的亮）；左邊一條線串起三階，開到哪亮到哪；1 階寫名字不寫「已啟動」
+    if (!sb.classList.contains('on') || !/套裝啟動中/.test(sb.querySelector('.lbl').textContent)) throw new Error('湊滿 4 件，套裝框要整個亮起來、寫「套裝啟動中」');
+    if (!sb.querySelector('.lbl .semb') || sb.querySelectorAll('.sparts svg').length !== 4 || sb.querySelectorAll('.sparts svg.on').length !== 4) throw new Error('標題要有套裝圖騰＋4 個部位剪影（戴著的亮）');
+    if (sb.querySelector('.sgauge') || sb.querySelectorAll('.srow.on > i.snode').length !== 3) throw new Error('三階用左邊的線＋節點串起來（不再用每階一個圖騰）');
+    if (!/^1 階・翻滾省力/.test(sb.querySelector('.srow b').textContent)) throw new Error('1 階要寫名字（翻滾省力）：' + sb.querySelector('.srow b').textContent);
     { const d = document.getElementById('doll').getBoundingClientRect(), bx = document.querySelector('#invMenu .dollbox').getBoundingClientRect();
       if (d.height < 60 || d.bottom > bx.bottom + 1 || d.top < bx.top - 1) throw new Error('角色圖要留著、整個放得進框裡（不要被切掉）：' + JSON.stringify([d.top, d.bottom, bx.top, bx.bottom])); }
     document.querySelector('#invMenu [data-eq="t0"]').click(); document.querySelector('#bagGrid .slot[data-i="0"]').click(); fits('換裝（選了別套的戒指）');
+    { const arr = P.querySelector('.eqslot.hot .arr')?.getBoundingClientRect(), bx = P.querySelector('.dollbox').getBoundingClientRect();
+      if (!arr || arr.top < bx.bottom - 1) throw new Error('換裝頁的 ▼ 箭頭壓到角色框了：' + JSON.stringify([arr && arr.top, bx.bottom]));
+      const s1 = P.querySelector('.setbox.snew .srow > div > small');
+      if (!s1 || !s1.offsetHeight) throw new Error('換裝頁預覽別套飾品時，至少要看得到 1 階效果說明'); }
     document.querySelector('#invTabs [data-tab="bag"]').click(); G.selItem = G.me.inv.find(t => t.st && t.st.uq).id; menus.renderInv(); fits('背包（選了月影之鈴）');
     P.style.width = ''; P.style.height = ''; lab.remove(); setMenu(null);
     Object.assign(G.me, { trinkets: keep.t, inv: keep.inv, weapon: keep.w, armor: keep.a }); recalc(G.me);
@@ -508,7 +520,7 @@ const pageScript = async () => {
     if (ST.setState([G.me.trinkets[0], ST.makeStarRain('twinwolf'), G.me.trinkets[2], G.me.trinkets[3]]).open) throw new Error('戴了虹光，套裝應該關閉（剩 3 件）');
     if (!ST.setState([G.me.trinkets[0], G.me.trinkets[1], ST.makeStarRain('starcore'), G.me.trinkets[3]]).open) throw new Error('萬能星核應該算進套裝');
     const bell = ST.makeStarUnique('shadowbell'); G.me.inv = [bell]; recalc(G.me); menus.toggleInv(); menus.toggleInv(); slot('t0').click(); document.querySelector('#swapTabs [data-sw="all"]').click(); G.selItem = bell.id; menus.renderInv();   // 關掉再開 = 回到角色頁 → 點星戒 → 全部飾品 → 選月影之鈴
-    if (!document.querySelector('#cInfo .srow.gain') || !document.querySelector('#cInfo .sgauge.full')) throw new Error('選了第 4 件金，套裝區沒有寫「換上後」或圖騰沒有亮滿：' + document.getElementById('cWrap').className + ' ' + document.querySelector('#cInfo').textContent.slice(0, 300));
+    if (!document.querySelector('#cInfo .srow.gain') || !/換上後：星弧全開/.test(document.querySelector('#cInfo .srow.gain').textContent)) throw new Error('選了第 4 件金，套裝區沒有寫「換上後」或圖騰沒有亮滿：' + document.getElementById('cWrap').className + ' ' + document.querySelector('#cInfo').textContent.slice(0, 300));
     if ([...document.querySelectorAll('#eqSlots .eqslot.hot')].map(e => e.dataset.eq).join() !== 't3') throw new Error('月影之鈴是星燈，正在換的應該是星燈那格');
     if (/Lv|詳細屬性/.test(document.querySelector('#invMenu').textContent)) throw new Error('角色面板不能出現等級或趴數表');
     const sring = ST.makeStar('star', 'ring', 1); G.me.inv = [sring, bell]; G.selItem = sring.id; menus.renderInv();   // 選到別套 → 套裝區直接秀新那套（不是寫「現在的會失效」）

@@ -14,7 +14,7 @@ import { MAT_KEYS, ORE_URL, MATS } from '../../data/forge';
 import { sfx } from '../../core/audio';
 import { save } from '../../game/save';
 import { itemCard } from './card';
-import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, partIdx, ptsOf, setState, setGauge, setEmb, starColor } from '../../data/stars';
+import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, partIdx, ptsOf, setState, setEmb, starColor } from '../../data/stars';
 import type { AttrKey } from '../../data/attrs';
 let bagFilter = 'all';
 /** 數值：生命 / 攻擊 / 防禦 一排三個（名字 ＋ 數字，跟能力值同一種寫法） */
@@ -52,12 +52,14 @@ function eqWith(it: Item) {
   else if (sl === 'trinket') out.trinkets[partIdx(it)] = it;
   return out;
 }
-/* 負重條：三個大數字下面一整排。寫「負重 19 / 30 · 普通」+ 這一段的效果；有預覽時顯示換上後的樣子（變重 = 紅字） */
-/** 負重：數字 ＋ 下面四個檔位（輕盈 / 普通 / 沉重 / 超重），現在那個用檔位的顏色亮起來；不畫計量條。檔位說明放在滑鼠提示 */
+/** 負重各檔的精簡一句話說明（直接顯示在面板裡，手機不用 hover 也看得到；完整說明放 title） */
+const LOAD_SHORT = ['走路 +6% · 翻滾輕快', '移動與翻滾正常', '走路 −12% · 體力回 −20% · 翻滾偏慢', '走路 −30% · 體力回 −40% · 翻滾笨重'];
+/** 負重：重量數字＋檔位標籤（非按鈕），下面直接寫精簡效果，不畫計量條 */
 function loadLine(now) {
   const T = LOAD_TIERS[now.loadTier];
-  return '<div class="cbox loadln" title="' + T.n + '：' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '"><div class="lh"><span>負重</span><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b></div>' +
-    '<div class="ltier">' + LOAD_TIERS.map((L, i) => '<i' + (i === now.loadTier ? ' class="on" style="--tc:' + L.c + '"' : '') + '>' + L.n + '</i>').join('') + '</div></div>';
+  return '<div class="cbox loadln" title="' + T.n + '：' + T.d + (now.loadTier >= 2 ? '（耐力越高，能背越重）' : '') + '">' +
+    '<div class="lh"><span>負重</span><span class="lval"><b>' + fmtW(now.load) + ' / ' + fmtW(now.loadCap) + '</b><em class="ltag" style="--tc:' + T.c + '">' + T.n + '</em></span></div>' +
+    '<div class="ld">' + (LOAD_SHORT[now.loadTier] || T.d) + '</div></div>';
 }
 /* ---- 新制飾品（data/stars.ts） ---- */
 /* 格子上的記號：左上角 = 套裝圖騰（虹光寫「虹」），右下角 = 部位剪影（不用讀字就知道是戒指還是燈）；空的裝備欄也畫剪影 */
@@ -70,7 +72,7 @@ const PART_SVG: Record<string, string> = {
   weapon: '<path d="M12.5 1.5 L14.5 3.5 L6 12 L4 10Z" fill="currentColor"/><path d="M3 9 L7 13 M2.5 13.5 L4.5 11.5" stroke="currentColor" stroke-width="1.6"/>',
 };
 const PKEY = ['ring', 'pendant', 'crest', 'relic'];
-const partSvg = (k: string, sz = 12, cls = 'spart') => '<svg class="' + cls + '" width="' + sz + '" height="' + sz + '" viewBox="0 0 16 16">' + PART_SVG[k] + '</svg>';
+const partSvg = (k: string, sz = 12, cls = 'spart', c = '') => '<svg class="' + cls + '"' + (c ? ' style="color:' + c + '"' : '') + ' width="' + sz + '" height="' + sz + '" viewBox="0 0 16 16">' + PART_SVG[k] + '</svg>';
 function setMarks(it: Item) {
   if (slotOf(it) !== 'trinket') return '';
   const s = it.st, emb = !s ? '' : s.rb ? '<em class="srb">虹</em>' : '<em class="sem" style="border-color:' + SET_C[s.set] + '">' + setEmb(s.set, 1.2) + '</em>';
@@ -79,26 +81,29 @@ function setMarks(it: Item) {
 /** 有套裝的格子：底部帶一點點套裝色（框的顏色還是品質） */
 const setCls = (it: Item | null) => it && it.st && it.st.set ? ' tset' : '';
 const setVar = (it: Item | null) => it && it.st && it.st.set ? ';--sc:' + SET_C[it.st.set] : '';
-/** 左欄的套裝：三階各一個圖騰（從下往上亮，跟頭上的異常累積一樣），旁邊直接寫現在是什麼樣子、下一件會變怎樣
- *  換裝預覽：套裝會整個失效 / 啟動 → 上面一句話講完（三階一起變暗 / 變亮），不每列重複；只有某一階變了 → 那一列寫「換上後：…」 */
+/** 套裝框（A 版）：標題 = 套裝圖騰 ＋ 名字 ＋ 4 個部位剪影（戴著的照品質色亮起來）＋ 狀態；
+ *  下面三階用左邊一條線串起來，開到哪一階、線和節點就亮到哪；湊滿 4 件整個框帶套裝色
+ *  換裝預覽：套裝會整個失效 / 啟動 → 標題右邊一句話講完；只有某一階變了 → 那一列寫「換上後：…」 */
 function setBox(ts: (Item | null)[], nts: (Item | null)[] | null, force?: string, isNew = false) {   // force + isNew：換到別套 → 標題寫「換上後」，內容是新那套湊了幾件
   const s = setState(ts, force), n = nts ? setState(nts) : null;
   if (!s.set) return '<div class="cbox setbox"><div class="lbl">套裝</div><div class="snone">同一套的星戒、星墜、星印、星燈湊齊 4 件，套裝就會啟動</div></div>';
   const S = SSETS[s.set], same = n && n.set === s.set;
   const lose = n && s.open && !(same && n.open), gainAll = n && !s.open && same && n.open;
-  const banner = lose ? '<span class="sban down">換上後只剩 ' + (same ? n.n : s.n - 1) + ' 件，套裝效果全部消失</span>'   // 放在標題列右邊，不另外佔一行
-    : gainAll ? '<span class="sban up">換上後湊滿 4 件，套裝啟動 ✦</span>' : '';
+  const stat = lose ? '<span class="sban down">換上後只剩 ' + (same ? n.n : s.n - 1) + ' 件，套裝效果全部消失</span>'
+    : gainAll ? '<span class="sban up">換上後湊滿 4 件，套裝啟動 ✦</span>'
+    : s.open ? '<span class="sst">✦ 套裝啟動中</span>' : '<span class="snot">' + s.n + ' / 4 件・再 ' + (4 - s.n) + ' 件啟動</span>';
+  const parts = '<span class="sparts">' + PKEY.map((k, i) => { const q = s.qs[i]; return q ? partSvg(k, 15, 'on', SQ[q].c) : partSvg(k, 15, 'off'); }).join('') + '</span>';
   const rows = [0, 1, 2].map(i => {
     const k = s.k[i], q = i + 1, L = i === 1 ? S.lv2 : S.lv3;
-    const on = i === 0 ? s.open : k > 0, f = i === 0 ? (s.open ? 1 : s.n / 4) : k / 4;
-    const ttl = i === 0 ? (s.open ? '已啟動' : s.n + ' / 4 件') : k ? L[k - 1] : '還沒開';
+    const on = i === 0 ? s.open : k > 0;
+    const ttl = i === 0 ? S.h1 : L[Math.max(0, k - 1)];
     const nk = n && same && n.open && i > 0 ? n.k[i] : k;
     let foot = '';
     if (n && !lose && !gainAll && i > 0 && nk !== k) foot = '<em class="' + (nk > k ? 'up' : 'down') + '">換上後：' + (nk ? L[nk - 1] : '這階沒了') + '</em>';
-    else if (!n && i === 0 && !s.open) foot = '<em>還差 ' + (4 - s.n) + ' 件【' + S.n + '】</em>';
     else if (!n && i > 0 && s.open && k < 4) foot = '<em>再 1 件' + SQ[q].n + '：' + L[k] + '</em>';
-    return '<div class="srow' + (on ? ' on' : '') + (foot && nk > k ? ' gain' : '') + (lose ? ' lose' : '') + '"><i>' + setGauge(s.set, f, q) + '</i><div><b style="' + (on ? 'color:' + SQ[q].c : '') + '">' + q + ' 階・' + ttl + '</b><small>' + S.t[i] + '</small>' + foot + '</div></div>'; }).join('');
-  return '<div class="cbox setbox' + (isNew ? ' snew" style="--sc:' + SET_C[s.set] : '') + '"><div class="lbl">' + (isNew ? '換上後' : '套裝') + '【' + S.n + '】<small class="lvhint">' + (banner || s.n + '/4 件・出自' + S.src + (s.red ? '・<span style="color:' + SQ[4].c + '">緋紅 ' + s.red + '/4</span>' : '')) + '</small></div>' + rows + '</div>';
+    return '<div class="srow' + (on ? ' on' : '') + (foot && nk > k ? ' gain' : '') + (lose ? ' lose' : '') + '" style="--qc:' + SQ[q].c + '"><i class="snode"></i><div><b>' + q + ' 階・' + ttl + '</b><small>' + S.t[i] + '</small>' + foot + '</div></div>'; }).join('');
+  return '<div class="cbox setbox sA' + (s.open && !lose ? ' on' : '') + (isNew ? ' snew' : '') + '" style="--sc:' + SET_C[s.set] + '"><div class="lbl">' + setEmb(s.set, 2) + '<span class="snm">' + (isNew ? '換上後【' + S.n + '】' : S.n) + '</span>' +
+    '<small class="ssrc">出自' + S.src + (s.red ? '・<span style="color:' + SQ[4].c + '">緋紅 ' + s.red + '/4</span>' : '') + '</small>' + parts + stat + '</div>' + rows + '</div>';
 }
 /** 能力值：2×3，一項一個數字（加起來的）；飾品加的寫在後面括號，藍字 */
 function attrBox(eq) {
