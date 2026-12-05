@@ -8,6 +8,10 @@ import { itemCard } from './menus';
 import { interactTarget, type IKind } from './interact';
 import { SNAME } from '../game/status';
 import { mountHud } from '../game/mount';
+import { SCALE } from '../core/canvas';
+import { view } from '../render/render';
+import { three, iso } from '../render/isoState';
+import { ovX, ovY } from '../render/three3d';
 
 /* ================= HUD / UI ================= */
 const hudCache: Record<string, unknown> = {};
@@ -36,8 +40,9 @@ export function updateHUD() {
   if (hudCache.sec !== sec) { if (hudCache.sec && !sec) { const h = $('skillHud'); h.classList.remove('ready'); void h.offsetWidth; h.classList.add('ready'); }   // 冷卻好了閃一下
     hudCache.sec = sec; $('skillHud').classList.toggle('cool', !!sec); for (const id of ['skillHudSec', 'bSkillSec']) { $(id).hidden = !sec; $(id).textContent = sec; } }
   const pk = !G.paused && G.started ? G.pick : null, pkKey = pk ? pk.item.id + ':' + (curEq(G.me)[slotOf(pk.item)]?.id ?? '') : '';
-  if (hudCache.pick !== pkKey) { hudCache.pick = pkKey; $('pickBox').hidden = !pk;   // 卡片固定在畫面右邊中間（style.css），不跟著裝備移動
+  if (hudCache.pick !== pkKey) { hudCache.pick = pkKey; $('pickBox').hidden = !pk;
     if (pk) $('pickCard').innerHTML = itemCard(pk.item, curEq(G.me)[slotOf(pk.item)]); }   // 跟身上同部位的裝備比較（▲▼）
+  if (pk) placePickBox(pk);                                              // 卡片放在那件裝備旁邊（鏡頭會動，所以每幀算）
   const it = interactTarget(), ik = it ? it.kind + ':' + (it.text || '') : '';             // 攻擊鍵現在會做什麼：撿起 / 休息 / 打開…
   if (hudCache.act !== ik) { hudCache.act = ik;
     $('actHint').hidden = !it; if (it) { $('actTxt').textContent = it.text || HINT[it.kind]; $('actHint').dataset.k = it.kind; }   // 畫面下方一行小提示，不是按鈕
@@ -56,6 +61,16 @@ export function updateHUD() {
   if (hudCache.boss !== bk) { hudCache.boss = bk; $('bossBar').hidden = !fb; if (fb) $('bossBar').querySelector('.bname').textContent = bk; }
   if (fb) setScale('bossHp', fb.hp / fb.maxHp);
   mountHud();                                                           // 解鎖星狼後，按鍵說明加一句（game/mount.ts）
+}
+/* 撿東西的資訊卡：放在裝備的右邊，右邊放不下就放左邊；上下推回畫面內 */
+function placePickBox(d) {
+  const box = $('pickBox'), w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  const T3 = three.on && !iso.on;                                       // 3D：照鏡頭的透視算（斜的鏡頭不能用 2D 的「減掉畫面左上角」）
+  const sx = (T3 ? ovX(d.x, d.y) : d.x - view.x) * SCALE, sy = (T3 ? ovY(d.x, d.y) : d.y - view.y) * SCALE - 8 * SCALE;   // 裝備在螢幕上的位置（CSS 像素），往上一點對齊圖示
+  const gap = 10 * SCALE, right = sx + gap, left = sx - gap - w;
+  const x = Math.round(right + w <= vw - 8 ? right : left >= 8 ? left : clamp(right, 8, vw - w - 8));
+  const y = Math.round(clamp(sy - h / 2, 8, vh - h - 8));
+  const k = x + ',' + y; if (hudCache.pickPos !== k) { hudCache.pickPos = k; box.style.left = x + 'px'; box.style.top = y + 'px'; }
 }
 /* ---- 畫面上方的播報：最多疊 5 行，每行 2 秒後消失；金幣、魂晶短時間內連續撿到會合併成一行一直往上加 ---- */
 const TOAST_MAX = 5, TOAST_MS = 2000;

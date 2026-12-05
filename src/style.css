@@ -73,7 +73,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .toast.bump b{display:inline-block;animation:bump .18s steps(2)}
 @keyframes bump{from{transform:scale(1.35)}}
 /* 腳邊裝備的屬性卡：貼在裝備旁邊（位置由 hud.ts 的 placePickBox 每幀算） */
-#pickBox{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:min(220px,40vw);display:flex;flex-direction:column;gap:5px;pointer-events:none}
+#pickBox{position:absolute;left:0;top:0;width:min(220px,40vw);display:flex;flex-direction:column;gap:5px;pointer-events:none}
 #pickCard .card{background:#0b0814e6;font-size:11px;line-height:1.35;padding:5px 8px}
 #pickCard .card .iname{font-size:13px;gap:6px}
 #pickCard .card .iname img{width:22px;height:22px}

@@ -171,6 +171,9 @@ const pageScript = async () => {
     const it = makeItem(WT.sword ? 'sword' : Object.keys(WT)[0], 1); const n0 = G.me.inv.length;
     G.drops.push({ x:G.me.x + 4, y:G.me.y, z:0, vz:0, vx:0, vy:0, item:it, t:0, warned:false }); step(1);
     if (document.getElementById('bAtkTxt').textContent !== '撿起') throw new Error('靠近裝備時攻擊鍵沒變「撿起」：' + document.getElementById('bAtkTxt').textContent);
+    const pbL = () => document.getElementById('pickBox').getBoundingClientRect().left, l0 = pbL();   // 資訊卡跟著裝備走，不是固定在畫面邊邊
+    G.drops[G.drops.length - 1].x = G.me.x - 6; step(1); const l1 = pbL(); G.drops[G.drops.length - 1].x = G.me.x + 4; step(1);
+    if (!(l1 < l0 - 10)) throw new Error('裝備往左移，資訊卡沒跟著往左：' + Math.round(l0) + ' → ' + Math.round(l1));
     pressed.atk = true; readInput(); const sw = pressed.atk; step(1);
     if (sw) throw new Error('撿東西那一下還是揮刀了');
     if (G.me.inv.length !== n0 + 1) throw new Error('按攻擊鍵沒撿起裝備');

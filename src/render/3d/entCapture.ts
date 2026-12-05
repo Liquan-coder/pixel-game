@@ -94,8 +94,8 @@ function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: numbe
     fx + rx * sx3 + ux * sy3, fy + ry * sx3 + uy * sy3, fz + rz * sx3 + uz * sy3,
   );
   B.uv.push(u0, 1 - v0, u1, 1 - v0, u1, 1 - v1, u0, 1 - v1);
-  // 材質開了 premultipliedAlpha：頂點色也要先乘上透明度，半透明和發光（lighter）淡出才會正確
-  const a = col[3] * ctx.globalAlpha, r = col[0] * a, g = col[1] * a, b = col[2] * a;
+  // 頂點色不先乘透明度：材質開了 premultipliedAlpha，shader 自己會乘一次（先乘的話半透明會變成 a² 那麼暗，掉落物光柱變灰就是這樣）
+  const a = col[3] * ctx.globalAlpha, r = col[0], g = col[1], b = col[2];
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
   B.n++;
 }
@@ -172,7 +172,7 @@ export function add3DRect(wx: number, wy: number, w: number, h: number, col: str
     fx + ux, fy + uy, fz + uz,
   );
   B.uv.push(0, 1, 1, 1, 1, 0, 0, 0);
-  const a = c[3] * alpha, r = c[0] * a, g = c[1] * a, b = c[2] * a;
+  const a = c[3] * alpha, r = c[0], g = c[1], b = c[2];                 // 不先乘透明度（同 addQuad）
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);
   B.n++;
 }
@@ -190,12 +190,12 @@ export function add3DStar(wx: number, wy: number, s: number, col: string, alpha 
     B.col.push(cr, cg, cb2, ca, cr, cg, cb2, ca, cr, cg, cb2, ca, cr, cg, cb2, ca);
     B.n++;
   };
-  const al = c[3] * alpha, r = c[0] * al, g = c[1] * al, b = c[2] * al, L = (2 * a + 1) * q;
+  const al = c[3] * alpha, r = c[0], g = c[1], b = c[2], L = (2 * a + 1) * q;
   push(-a * q, 0, L, q, r, g, b, al);
   if (a >= 1) {
     push(0, a * q, q, L, r, g, b, al);
     if (a >= 3) push(-q, q, 3 * q, 3 * q, r, g, b, al);
-    push(0, 0, q, q, alpha, alpha, alpha, alpha, .003);                // 白色中心（稍微往前一點蓋在十字上）
+    push(0, 0, q, q, 1, 1, 1, alpha, .003);                // 白色中心（稍微往前一點蓋在十字上）
   }
 }
 /* 每個 pool 格子複用同一組頂點緩衝（不夠大才 2 倍擴充），法線固定面向鏡頭，不用每幀 new BufferAttribute 或重算法線 */
