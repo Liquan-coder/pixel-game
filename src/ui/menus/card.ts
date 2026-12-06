@@ -44,7 +44,8 @@ export function itemCard(it, cmp?, cls = '') {
   else { const F = WFXD[it.fx]; main = '<b style="color:' + F.c + '">' + F.n + '</b> · ' + F.d; tail = '<div class="sk dim">可交予鐵匠銘刻於一般武器</div>'; }
   const UGd = it.ug && UG[it.ug]; if (UGd) tail += '<div class="sk lore">' + UGd.lore + '<br><small>來源：' + UGd.from + '</small></div>';
   const A2 = sl === 'armor' && it.ak && ARMORS[it.ak]; if (A2 && A2.d) tail += '<div class="sk lore">' + A2.d + '</div>';
-  return '<div class="card' + (cls ? ' ' + cls : '') + qCls + '" style="--qc:' + R.c + ';border-color:' + R.c + '"><div class="iname" style="color:' + R.c + '"><img alt="" src="' + ICON_URL[it.type] + '">' + itemName(it) + '</div>' +
+  head = head.split(/ · |・/).join('<i class="dm">◆</i>');                     // 標籤分隔：小菱形取代圓點
+  return '<div class="card' + (cls ? ' ' + cls : '') + qCls + '" style="--qc:' + R.c + ';border-color:' + R.c + '"><div class="iname" style="color:' + R.c + '"><img alt="" src="' + ICON_URL[it.type] + '"><span class="nm">' + itemName(it) + '</span></div>' +
     '<div class="rar" style="color:' + R.c + '">' + head + '</div><div class="atk">' + main + '</div>' + reqLine(it) + tail + '</div>';
 }
 export function reqLine(it) {                                                  // 需求：夠的白字、不夠的紅字

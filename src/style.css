@@ -1086,6 +1086,25 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .card.det .atk{margin-top:8px;padding-top:7px;border-top-color:rgba(160,186,232,.14);font-size:15px}
 #invMenu .card.det .sk{margin-top:6px;padding-top:6px;border-top-color:rgba(160,186,232,.11)}
 #invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
+/* 典藏詳情的質感：名字金屬漸層（跟著品質色）、菱形分隔標籤、兩端透明的漸層分隔線＋星芒、圖示框背光凹槽 */
+.card .rar .dm{font-style:normal;display:inline-block;font-size:6px;vertical-align:2px;margin:0 .7em;opacity:.7}
+#invMenu .card.det .rar{letter-spacing:.12em}
+#invMenu .card.det .iname .nm{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--qc) 45%,#fff8e4) 0%,color-mix(in srgb,var(--qc) 70%,#fff8e4) 30%,var(--qc) 60%,color-mix(in srgb,var(--qc) 62%,#2a1c0c) 100%);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 6px color-mix(in srgb,var(--qc) 28%,transparent));
+}
+#invMenu .card.det .iname img{
+  background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--qc) 30%,transparent),rgba(13,16,25,.92) 72%);
+  box-shadow:inset 0 0 8px color-mix(in srgb,var(--qc) 22%,transparent),inset 0 0 0 1px rgba(255,240,200,.07);
+}
+#invMenu .card.det .atk,#invMenu .card.det .sk{border-top:0;position:relative}
+#invMenu .card.det .atk::before,#invMenu .card.det .sk::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--qc) 40%,rgba(140,115,75,.6)) 50%,transparent)}
+#invMenu .card.det .sk::before{opacity:.55}
+#invMenu .card.det .atk::after{content:'';position:absolute;left:50%;top:0;width:4px;height:4px;transform:translate(-50%,-50%) rotate(45deg);
+  background:color-mix(in srgb,var(--qc) 45%,#fff3cf);box-shadow:0 0 6px color-mix(in srgb,var(--qc) 55%,transparent)}
+.st-main b{text-shadow:0 0 10px color-mix(in srgb,var(--st-num) 22%,transparent)}
 #invMenu .cbtns{flex:none;display:flex;gap:10px;margin-top:10px}
 #invMenu .cbtns button{
   flex:1; padding:8px 10px; font-family:var(--f-disp); font-size:13px; font-weight:500; letter-spacing:.1em;
