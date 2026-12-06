@@ -56,7 +56,7 @@ export function startGame(cont) {
   if (d) applySave(d); else { clearSave(); resetPlayers(); G.coins = []; rbDead.clear(); placeMerchant('start'); G.bossDead = false; G.lost = null; G.lastCamp = 'start'; explored.fill(0); discovered.clear(); redrawMini(); for (const c of CAMPS) c.lit = c.id === 'start'; for (const c of CHESTS) { c.opened = false; c.foe = null; } resetQuest(); }
   if (d) placeFromSave(d); else placeAtCamp(G.me, G.lastCamp); restoreWorld();   // 繼續 → 回到上次站的地方
   G.started = true; $('title').hidden = true; setMenu(null); G.region = ''; save();
-  $('keyHint').hidden = false; setTimeout(() => { $('keyHint').hidden = true; }, 15000);
+  $('keyHint').hidden = false; setTimeout(() => { $('keyHint').hidden = true; }, cont ? 15000 : 180000);   // 電腦版下方的按鍵說明：新遊戲顯示 3 分鐘，繼續遊戲 15 秒（暫停選單裡有「操作說明」）
   if (!cont) setTimeout(() => toast(isTouch ? '左下角搖桿移動，右手按攻擊。點小地圖看世界地圖' : 'WASD 移動，J 攻擊，K 翻滾，M 看地圖', '#f1e7d0'), 2800);
 }
 if (isTouch) $('tkeys').hidden = true;

@@ -12,7 +12,7 @@ import { DUNGEONS, dungeonAt, dungeonHooks } from '../world/dungeons';
 import { CHESTS } from '../world/chests';
 import { drawArtSprite } from '../world/chunks';
 import { drawShadow } from '../render/player';
-import { setMenu, showBanner, toast } from '../ui/hud';
+import { setMenu, showBanner, toast, whenQuiet } from '../ui/hud';
 import { sfx } from '../core/audio';
 import { forgeFlags } from '../data/forge';
 import { save } from './save';
@@ -38,27 +38,34 @@ export function updateQuest() {
   updateStatues();                                                       // 一開始亮的平原（world/statues.ts）
   const got = new Set(CORES.filter(c => c.done(qc)).map(c => c.id));
   if (coresBefore) for (const c of CORES) if (got.has(c.id) && !coresBefore.has(c.id)) {   // 剛拿到一顆星核：記憶碎片收進旅程
-    loreRead.add('mem:' + c.id); toast('取回' + c.name + '（' + cores() + '/' + CORE_N + '）', '#ffe38a', true);
+    loreRead.add('mem:' + c.id); peek(); toast('取回' + c.name + '（' + cores() + '/' + CORE_N + '）', '#ffe38a', true);
     setTimeout(() => showBanner('記憶碎片 ' + MEM_N[c.mem - 1], '在地圖的「旅程」裡閱讀', 2800), 3400); save(); }
   coresBefore = got;
   if (got.size === CORE_N && !flags.has('cores:all')) { flags.add('cores:all'); save(); }   // 七顆都到手：觀星台醒過來（world/ending.ts）
   for (const r of RUMORS) if (!flags.has('rumor:' + r.id) && r.learn(qc)) {                  // 聽到新的傳聞
-    flags.add('rumor:' + r.id); if (r.id !== 'town') toast('傳聞：「' + r.text + '」', '#e8d8b0'); hudKey = ''; }
+    flags.add('rumor:' + r.id); if (r.id !== 'town') toast('傳聞：「' + r.text + '」', '#e8d8b0'); hudKey = ''; peek(); }
   const top = rumorsOpen().slice(-1)[0], held = fragsHeld().length;
-  const k = (top ? top.id : '') + '|' + fold + '|' + (navT ? navT.key : '') + '|' + cores() + '|' + fragCount() + '|' + held;
-  if (k !== hudKey) { hudKey = k; const Q = $('quest'); Q.classList.toggle('fold', fold); Q.classList.toggle('nav', !!navT);
+  const shut = folded();
+  const k = (top ? top.id : '') + '|' + shut + '|' + (navT ? navT.key : '') + '|' + cores() + '|' + fragCount() + '|' + held;
+  if (k !== hudKey) { hudKey = k; const Q = $('quest'); Q.classList.toggle('fold', shut); Q.classList.toggle('nav', !!navT);
     const navEl = navT ? '<em class="qnav">➤ ' + navT.name + '<button class="qnavx" type="button" title="取消導航">✕</button></em>' : '';
     const stat = '<i>' + STAR + cores() + '/' + CORE_N + '</i><i class="qmap">地圖 ' + fragCount() + '/' + STATUE_N + (held ? ' · <span class="qfrag">殘頁 ' + held + ' → 製圖師</span>' : '') + '</i>';
-    Q.title = fold ? '展開' : '';
-    Q.innerHTML = fold ? '<b>◆</b>' + stat + navEl
+    Q.title = shut ? '展開' : '';
+    Q.innerHTML = shut ? '<b>◆</b>' + stat + navEl
       : '<div class="qh"><b>◆ 旅程</b><button class="qfold" type="button" title="收起">－</button></div>'
       + (top ? '<small>「' + top.text + '」</small><i class="qsrc">——' + top.src + '</i>' : '<small>沒有新的傳聞。也許該到處走走，和人說說話。</small>')
       + '<div class="qrow">' + stat + navEl + '</div>'; }
 }
 /* ---- 左上角：可以收起來（不擋畫面），收起來的狀態記在這台裝置上 ---- */
 const STAR = '<svg class="hi" viewBox="0 0 15 15" aria-hidden="true"><path d="M7 0h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM5 3h1v1h-1zM9 3h1v1h-1zM4 4h1v1h-1zM10 4h1v1h-1zM3 5h1v1h-1zM11 5h1v1h-1zM2 6h1v1h-1zM12 6h1v1h-1zM0 7h1v1h-1zM14 7h1v1h-1zM2 8h1v1h-1zM12 8h1v1h-1zM3 9h1v1h-1zM11 9h1v1h-1zM4 10h1v1h-1zM10 10h1v1h-1zM5 11h1v1h-1zM9 11h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM7 14h1v1h-1z" fill="#4a2a08"/><path d="M7 1h1v1h-1zM7 2h1v1h-1zM6 3h2v1h-2zM5 4h3v1h-3zM4 5h4v1h-4zM3 6h4v1h-4zM1 7h5v1h-5zM5 8h2v1h-2zM6 9h1v1h-1z" fill="#ffe38a"/><path d="M8 3h1v1h-1zM8 4h2v1h-2zM8 5h3v1h-3zM8 6h4v1h-4zM3 8h2v1h-2zM4 9h2v1h-2zM5 10h2v1h-2zM6 11h1v1h-1z" fill="#f2c14e"/><path d="M7 6h1v1h-1zM6 7h3v1h-3zM7 8h1v1h-1z" fill="#ffffff"/><path d="M9 7h5v1h-5zM8 8h4v1h-4zM7 9h4v1h-4zM7 10h3v1h-3zM7 11h2v1h-2zM7 12h1v1h-1zM7 13h1v1h-1z" fill="#c0862c"/></svg>';
-let fold = (() => { try { return localStorage.getItem('pw-qfold') === '1'; } catch (e) { return false; } })();
-function setFold(v: boolean) { fold = v; try { localStorage.setItem('pw-qfold', v ? '1' : '0'); } catch (e) { /* 私密模式 */ } hudKey = ''; }
+/* 預設收成一行（◆ 星核・地圖）；點一下展開、按「－」收起，記在這台裝置上。
+   key 換成 pw-qfold2：以前存的「展開」不算，大家先從收起開始 */
+let fold = (() => { try { return localStorage.getItem('pw-qfold2') !== '0'; } catch (e) { return true; } })();
+function setFold(v: boolean) { fold = v; peekUntil = 0; try { localStorage.setItem('pw-qfold2', v ? '1' : '0'); } catch (e) { /* 私密模式 */ } hudKey = ''; }
+/* 拿到新線索（傳聞、星核）：收起來的旅程框自己打開 6 秒給你看，再收回去 */
+let peekUntil = 0, peekT = 0;
+const folded = () => fold && performance.now() >= peekUntil;
+function peek() { whenQuiet(() => { peekUntil = performance.now() + 6000; hudKey = ''; updateQuest(); clearTimeout(peekT); peekT = setTimeout(() => { hudKey = ''; updateQuest(); }, 6050); }); }   // 排在傳聞後面
 /* ---- 導航：在地圖上點一個地方（營火、城鎮、傳聞的圈…）按「導航」，角色旁邊才會出現金色箭頭；走到旁邊自動結束 ---- */
 export let navT: { x: number; y: number; name: string; key: string } | null = null;
 export function setNav(t: typeof navT) { navT = t; hudKey = ''; if (t) sfx.pick(); updateQuest(); }
@@ -66,7 +73,7 @@ $('quest').addEventListener('click', e => {
   const el = e.target as HTMLElement;
   if (el.closest('.qnavx')) setNav(null);
   else if (el.closest('.qfold')) setFold(true);
-  else if (fold) setFold(false);
+  else if (folded()) setFold(false);
   updateQuest();
 });
 /* 角色旁邊的金色小箭頭：只有在導航時出現。走到目標旁邊就結束導航；在地城裡面不顯示（入口在外面） */

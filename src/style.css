@@ -1200,12 +1200,24 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
    手機不管直拿橫放短邊都不到 450，永遠是 1 倍 */
 @media (min-width:1100px) and (min-height:680px){body:not(.touch){--ui:1.2}}
 @media (min-width:1500px) and (min-height:900px){body:not(.touch){--ui:1.4}}
-.hud .stats,.hud .tr,.hud #skillHud,.hud #actHint{zoom:var(--ui,1)}   /* zoom = 整塊連字帶框一起放大 */
+.hud .stats,.hud .tr,.hud #skillHud,.hud #potSlot,.hud #actHint{zoom:var(--ui,1)}   /* zoom = 整塊連字帶框一起放大 */
 /* 一般選單（營火、商店、石碑）：放大後還要塞得進畫面，所以最大高度先除掉倍率。
    暫停選單本來就是大按鈕，不放大；大地圖不放大（它自己算滑鼠位置）；角色選單是滿版的，只放大中間那塊 */
 body:not(.touch) .panel:not(.char):not(.pause):not(#mapMenu){transform:translate(-50%,-50%) scale(var(--ui,1));max-height:calc((100% - 2 * var(--my)) / var(--ui,1))}
 body:not(.touch) #invMenu .cwrap{scale:var(--ui,1)}
 /* 電腦：小地圖跟手機一樣 160×100（原本 128×80 比下面兩顆按鈕還窄），兩顆按鈕撐滿小地圖的寬度、對齊左右邊 */
 body:not(.touch) .hud #mini{width:160px;height:100px}
-body:not(.touch) .hud .srow{align-self:stretch}
-body:not(.touch) .hud .srow .sbtn{flex:1 1 0}
+.hud .srow{align-self:stretch}
+.hud .srow .sbtn{flex:1 1 0}   /* 手機也一樣：兩顆按鈕撐滿小地圖寬度 */
+
+/* 左上角不放藥水：數字看右下（電腦的藥水格、手機的藥水鍵），不要兩個地方都有 */
+.hud #potHud{display:none}
+/* 電腦版藥水格：技能框左邊、底部對齊，按 H 喝。手機有自己的藥水鍵，不顯示 */
+#potSlot{position:absolute;right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:52px;height:52px;display:grid;place-items:center;
+  background:#2e2650e6;border:3px solid #7563b0;box-shadow:inset -3px -4px 0 #0006,0 0 0 2px var(--ink),0 4px 12px #0008;pointer-events:none;text-shadow:1px 1px 0 #000}
+#potSlot svg{width:20px;height:25px;shape-rendering:crispEdges;filter:drop-shadow(1px 1px 0 #000a)}
+#potSlot .key{position:absolute;left:3px;top:1px;font-size:11px;font-weight:400;color:var(--gold)}
+#potSlot span{position:absolute;right:4px;bottom:0;font-size:15px;color:#fff}
+#potSlot.empty svg{opacity:.35}#potSlot.empty span{color:var(--hp)}
+#potSlot.bump{animation:potBump .35s steps(4)}
+.touch #potSlot{display:none}

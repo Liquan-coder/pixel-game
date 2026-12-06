@@ -28,12 +28,15 @@ function setW(id, px) { const k = id + 'W'; if (hudCache[k] !== px) { const grew
 /* 喝藥水：血條發綠光、新補的那段慢慢長出來；左上角的藥水數字跳一下 */
 function replay(el: HTMLElement, cls: string) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el.addEventListener('animationend', () => el.classList.remove(cls), { once: true }); }
 export function flashHp() { replay($('hpBar').parentElement, 'heal'); }
-export function bumpPot() { replay($('potHud'), 'bump'); replay($('bPot'), 'bump'); }
+export function bumpPot() { replay($('potHud'), 'bump'); replay($('bPot'), 'bump'); replay($('potSlot'), 'bump'); }
+/* 電腦版右下的藥水格：圖示直接拿左上角那顆藥水 SVG（左上角的藥水已經藏起來，數字改看這格／手機的藥水鍵） */
+$('potSlot').insertAdjacentHTML('afterbegin', document.querySelector('#potHud svg')?.outerHTML ?? '');
 const HINT: Record<IKind, string> = { pick:'撿起', chest:'打開寶箱', read:'閱讀石碑', door:'進入', shop:'交易', rest:'在營火休息', use:'調查' };   // 沒有 text 時的預設提示
 export function updateHUD() {
   setW('hpBar', hpBarW(G.me.maxHp)); setW('stBar', stBarW(G.me.maxSt));
   setText('lvTxt', String(level(G.me))); setScale('hpBar', G.me.hp / G.me.maxHp); setScale('stBar', G.me.st / G.me.maxSt);
   setText('soulTxt', String(G.me.souls)); setText('potTxt', String(G.me.pot)); setText('potTxt2', G.me.pot + '/' + G.potMax);
+  setText('potSlotN', String(G.me.pot)); if (hudCache.potEmpty !== !G.me.pot) { hudCache.potEmpty = !G.me.pot; $('potSlot').classList.toggle('empty', !G.me.pot); }
   const cd = G.me.skillCd > 0 ? G.me.skillCd / (WT[G.me.weapon.type].scd * (1 - G.me.cdr)) : 0;
   const cdv = Math.round(cd * 50) / 50; if (hudCache.cd !== cdv) { hudCache.cd = cdv; $('bSkill').style.setProperty('--cd', String(cdv)); $('skillHud').style.setProperty('--cd', String(cdv)); }
   const sec = G.me.skillCd > 0 ? (G.me.skillCd >= 1 ? String(Math.ceil(G.me.skillCd)) : G.me.skillCd.toFixed(1)) : '';   // 剩幾秒
@@ -74,7 +77,14 @@ function placePickBox(d) {
 }
 /* ---- 畫面上方的播報：最多疊 5 行，每行 2 秒後消失；金幣、魂晶短時間內連續撿到會合併成一行一直往上加 ---- */
 const TOAST_MAX = 5, TOAST_MS = 2000;
+/* 畫面上方的字排隊：地區名稱還在的時候，一般提示（傳聞、操作說明）先等它消失再出來，不然會疊在一起。撿東西的提示照樣馬上出來 */
+let areaUp = false, quietAt = 0; const waiting: [HTMLElement, string | undefined][] = [], afterQuiet: (() => void)[] = [];
+/* 等上方的字都跑完（地區名稱消失、一般提示也消失）才做 fn：例如旅程框自己打開，不要跟傳聞同時擠在上面 */
+export function whenQuiet(fn: () => void) { if (areaUp) afterQuiet.push(fn); else setTimeout(fn, Math.max(0, quietAt - performance.now())); }
 function pushToast(el, col) {
+  const loot = el.classList.contains('loot');
+  if (areaUp && !loot) { waiting.push([el, col]); return; }
+  if (!loot) quietAt = Math.max(quietAt, performance.now() + TOAST_MS);
   const box = $('toasts'); if (col) el.style.color = col;
   box.appendChild(el); while (box.children.length > TOAST_MAX) box.removeChild(box.firstChild);
   restartTimer(el);
@@ -97,8 +107,9 @@ export function gain(key, label, n, col) {                          // 例：gai
 let areaTimer = 0, bannerTimer = 0;
 export function showArea(n, s) {
   const el = $('areaToast');
-  el.innerHTML = '<b>' + n + '</b><span>' + s + '</span>'; el.classList.add('show');
-  clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  el.innerHTML = '<b>' + n + '</b><span>' + s + '</span>'; el.classList.add('show'); areaUp = true;
+  clearTimeout(areaTimer); areaTimer = setTimeout(() => { el.classList.remove('show');
+    areaTimer = setTimeout(() => { areaUp = false; for (const [e, c] of waiting.splice(0)) pushToast(e, c); for (const f of afterQuiet.splice(0)) whenQuiet(f); }, 700); }, 2600);   // 等淡出（0.7 秒）完再放排隊的字
 }
 export function showBanner(t, sub, ms) {
   $('areaToast').classList.remove('show');                          // 同時出現會疊在一起，大標題優先
