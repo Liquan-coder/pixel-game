@@ -1,4 +1,5 @@
 import { registerStarIcons, SSETS, SRAIN, starEff, fixStarSub } from './stars';
+import { GEAR_ART } from '../art/gearArt';
 import { G } from '../core/state';
 import { $, pick, ri, rr } from '../core/util';
 import { makeSprite, rotGrid } from '../art/sprite';
@@ -232,7 +233,17 @@ for (const type of Object.keys(WT)) {
   for (const k in art) { const c = art[k]; ICON[k] = c; const n = Math.max(c.width, c.height) + 4, sq = document.createElement('canvas'); sq.width = sq.height = n * 2;
     const g3 = sq.getContext('2d'); g3.imageSmoothingEnabled = false; g3.drawImage(c, (n - c.width) & ~1, (n - c.height) & ~1, c.width * 2, c.height * 2); try { ICON_URL[k] = sq.toDataURL(); } catch (e) { ICON_URL[k] = ''; } }
 }
-registerStarIcons(ICON, ICON_URL);                                     // 新制飾品的 26 張圖（data/stars.ts，第一次用到才畫）
+// 48×48 風格 B UI 圖示（防具 3 類、消耗品 3 種、細劍／精靈細劍／精靈雙刀；ICON 保留原尺寸給地上掉落與手持用）
+{
+  const gearUrl: Record<string, string> = {};
+  for (const k of Object.keys(GEAR_ART)) {
+    Object.defineProperty(ICON_URL, k, { enumerable: true, configurable: true, get: () => {
+      if (gearUrl[k] === undefined) { try { gearUrl[k] = GEAR_ART[k]().toDataURL(); } catch { gearUrl[k] = ''; } }
+      return gearUrl[k];
+    } });
+  }
+}
+registerStarIcons(ICON, ICON_URL);                                     // 新制飾品的 20 張圖（data/stars.ts，第一次用到才畫）
 export const MERCH_SP = sculpt(46, 54, [                                      // 流浪商人：綠色斗篷、大背包、提著燈
   { sh: SH.box(31, 24, 10, 13, 3), ramp: ['#3a2414', '#5a3c26', '#7a5434', '#9a7048'], tex: .2, grp: 1 },
   { sh: SH.cap(30, 9, 30, 14, 5, 5), ramp: ['#4a3a6a', '#6a5a9a', '#8a7ac4'], grp: 1 },
