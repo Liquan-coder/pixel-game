@@ -385,7 +385,6 @@ function renderDetModal(now) {
   /* 13 條核心詞條。每行右邊：大字 = 總和；有戴飾品加到的，下面一行小字「原本 +飾品加的（綠色）」
      原本 = 把 4 格飾品拿掉重算一次（能力值、武器、防具都還在），所以每一條都算得準 */
   const base = calcStats(G.me, { ...curEq(G.me), trinkets: [null, null, null, null] });
-  const F = 'font-family:var(--f-disp);font-weight:700';                // 先試 Noto Sans TC 粗體（名稱和數字同一套字）
   const R: Record<string, [string, (s: any) => number, boolean][]> = {   // [名稱, 怎麼從 calcStats 拿數字, 是不是 %]
     輸出: [['攻擊力', s => s.atk, false], ['攻擊速度', s => (s.aspd - 1) * 100, true], ['暴擊率', s => s.crit, true],
       ['技能傷害', s => s.tfx.skillPct || 0, true], ['技能冷卻', s => s.haste * 100, true],   // +100% = 冷卻時間減半（game/player.ts 的 haste）
@@ -396,9 +395,9 @@ function renderDetModal(now) {
   };
   const row = ([n, get, pct]: [string, (s: any) => number, boolean]) => {
     const v = Math.round(get(now)), b0 = Math.round(get(base)), d = v - b0, u = pct ? '%' : '';
-    return '<div class="drow" style="align-items:center;padding:8px 2px"><span style="' + F + ';font-size:14px;color:#eef2fb;letter-spacing:.04em">' + n + '</span>' +
-      '<div style="text-align:right;line-height:1.15"><b style="' + F + ';font-size:18px;color:#ffffff">' + v + u + '</b>' +
-      (d ? '<div style="' + F + ';font-size:12px"><span style="color:#9aa3b8">' + b0 + u + '</span> <span class="det-bonus" style="color:#8fdc6a">' + (d > 0 ? '+' : '') + d + u + '</span></div>' : '') +
+    return '<div class="drow" style="align-items:center;padding:6px 2px"><span>' + n + '</span>' +   // 字體照原本的 .drow（名稱細字、數字 Chakra Petch）
+      '<div style="text-align:right;line-height:1.1"><b>' + v + u + '</b>' +
+      (d ? '<div style="font-family:var(--f-num);font-size:11px;font-weight:500;margin-top:1px"><span style="color:var(--ash)">' + b0 + u + '</span> <span class="det-bonus" style="color:#8fdc6a">' + (d > 0 ? '+' : '') + d + u + '</span></div>' : '') +
       '</div></div>';
   };
   const sec = (h: string) => '<div class="det-sec"><h4>' + h + '</h4>' + R[h].map(row).join('') + '</div>';
