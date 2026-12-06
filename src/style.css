@@ -630,12 +630,6 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .st-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(201,174,116,.1);font-family:var(--f-ui);font-size:11.5px;color:var(--muted)}
 .st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;font-weight:600;color:var(--st-num);font-variant-numeric:tabular-nums}
 .sdice{flex:none;color:var(--gold-dim)}
-/* 專屬效果區：上下各一條兩端透明的線夾住，標題置中，跟詞條列分開 */
-.st-excl{margin-top:9px;padding:2px 0 4px;text-align:center}
-.st-excl .xh{display:flex;align-items:center;gap:8px;font-family:var(--f-disp);font-size:10.5px;letter-spacing:.3em;color:var(--qc)}
-.st-excl .xh i{flex:1;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--qc) 60%,transparent))}
-.st-excl .xh i:last-child{transform:scaleX(-1)}
-.st-excl p{margin:5px 0 0;font-family:var(--f-ui);font-size:12.5px;line-height:1.5;color:var(--text)}
 #invMenu .card.det.tc-uq .iname .nm{   /* 獨特名字：金屬漸層上再掃一道流光 */
   background-image:linear-gradient(115deg,transparent 40%,rgba(255,246,226,.95) 50%,transparent 60%),linear-gradient(180deg,color-mix(in srgb,var(--qc) 45%,#fff8e4) 0%,color-mix(in srgb,var(--qc) 70%,#fff8e4) 30%,var(--qc) 60%,color-mix(in srgb,var(--qc) 62%,#2a1c0c) 100%);
   background-size:250% 100%,100% 100%;animation:uqname 3.6s ease-in-out infinite}

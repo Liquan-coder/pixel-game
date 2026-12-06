@@ -312,9 +312,9 @@ const pageScript = async () => {
     const bad = new Set();
     for (let n = 0; n < 30; n++) for (const s of ST.SSET_KEYS) for (const p of ST.PARTS) for (let q = 1; q <= 4; q++) for (const l of ST.starLines(ST.makeStar(s, p.k, q))) if (!ST.STAT_META[l.k]) bad.add(l.k);
     for (const k of Object.keys(ST.SUNIQ)) for (const l of ST.starLines(ST.makeStarUnique(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
-    { const u = ST.makeStarUnique('queenheart'), C = await imp('ui/menus/card');   // 獨特：自己的顏色（不能跟金品一樣），專屬效果放在獨立的「專屬效果」區
+    { const u = ST.makeStarUnique('queenheart'), C = await imp('ui/menus/card');   // 獨特：自己的顏色（不能跟金品一樣）；不帶專屬效果（使用者 12-06 拔掉）
       if (ST.starColor(u) === ST.SQ[3].c) throw new Error('獨特星飾跟金品同色，分不出來');
-      if (!/st-excl[\s\S]*專屬效果/.test(C.itemCard(u))) throw new Error('獨特星飾的卡片沒有「專屬效果」區'); }
+      if (/專屬效果|虹光效果/.test(C.itemCard(u) + C.itemCard(ST.makeStarRain('twinwolf')))) throw new Error('獨特／虹光星飾不該再有專屬效果'); }
     for (const k of Object.keys(ST.SRAIN)) for (const l of ST.starLines(ST.makeStarRain(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
     for (const [k, t] of Object.entries(GR.TRINKETS)) for (const e of Object.keys(t.eff)) if (!ST.STAT_META[e]) bad.add(k + ':' + e);
     if (bad.size) throw new Error('有飾品用了 13 條以外的詞條：' + [...bad].join(', '));

@@ -38,7 +38,6 @@ export function itemCard(it, cmp?, cls = '') {
     const subs = L.slice(1).map(l => { const M = STAT_META[l.k]; if (!M) return '';
       return '<div class="st-sub' + (M.mech ? ' mech' : '') + '"><span>' + (l.random ? DICE_SVG : '') + '<em class="sn">' + M.n + '</em></span><b>' + M.fmt(l.v) + '</b></div>'; }).join('');   // 主詞條名稱大白字、副詞條名稱小灰字（style.css .st-main / .st-sub）
     tail = subs +
-      (D.d ? '<div class="st-excl"><div class="xh"><i></i><span>' + (it.st.rb ? '虹光效果' : '專屬效果') + '</span><i></i></div><p>' + D.d + '</p></div>' : '') +   // 專屬效果：獨立一區，不跟詞條排在一起
       (D.flav ? '<div class="sk lore">' + D.flav + '</div>' : ''); }
   else if (sl === 'trinket') { main = effLines(effOf(it))[0] || ''; tail = effHtml(Object.fromEntries(Object.entries(effOf(it)).slice(1))); }
   else { const F = WFXD[it.fx]; main = '<b style="color:' + F.c + '">' + F.n + '</b> · ' + F.d; tail = '<div class="sk dim">可交予鐵匠銘刻於一般武器</div>'; }

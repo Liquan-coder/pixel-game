@@ -132,22 +132,22 @@ function rollSub(set: string, q: number): [string, number] | undefined {
   return [k, vals[q >= 4 ? 1 : 0]];
 }
 
-/* 探索獨特飾品（一次性地牢固定取得）：固定主詞條 ＋ 專屬流派機制（無隨機第 2 條） */
-export const SUNIQ: Record<string, { n: string; part: Part; set: string; main: [string, number]; d: string; flav: string }> = {
-  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['aspd', 10],     d: '翻滾穿過敵人時，順手劃出一道月牙斬擊', flav: '聽見鈴聲的人，已經被穿過去了。' },
-  barrowlamp: { n: '守墓人的燈', part: 'relic',   set: 'star',   main: ['skillPct', 20], d: '打倒敵人回血並縮短星技冷卻', flav: '燈油是什麼做的，守墓人從來不說。' },
-  giantheart: { n: '巨人的心臟', part: 'crest',   set: 'bone',   main: ['charge', 30],   d: '蓄滿的重擊放出震波，讓周圍敵人暈眩', flav: '它比你的頭還大，而且還熱著。' },
-  plaguevial: { n: '瘟疫之瓶',   part: 'relic',   set: 'blight', main: ['ailPct', 24],   d: '刻印發作時，傳染給附近最多 4 個敵人', flav: '瓶塞上刻著一行字：「別打開」。' },
-  lastcrown:  { n: '最後的王冠', part: 'pendant', set: 'star',   main: ['hpPct', 15],    d: '生命越少，技能與星技越痛', flav: '王國只剩這頂冠，冠也只剩一半。' },
-  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stRegen', 24], d: '戰鬥中慢慢回復生命與體力', flav: '凝住的不是寶石，是一整座森林的春天。' },
+/* 探索獨特飾品（一次性地牢固定取得）：固定主詞條（無隨機第 2 條；不帶專屬效果，使用者 12-06 拔掉，之後由 Boss 掉的星技補） */
+export const SUNIQ: Record<string, { n: string; part: Part; set: string; main: [string, number]; flav: string }> = {
+  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['aspd', 10], flav: '聽見鈴聲的人，已經被穿過去了。' },
+  barrowlamp: { n: '守墓人的燈', part: 'relic',   set: 'star',   main: ['skillPct', 20], flav: '燈油是什麼做的，守墓人從來不說。' },
+  giantheart: { n: '巨人的心臟', part: 'crest',   set: 'bone',   main: ['charge', 30], flav: '它比你的頭還大，而且還熱著。' },
+  plaguevial: { n: '瘟疫之瓶',   part: 'relic',   set: 'blight', main: ['ailPct', 24], flav: '瓶塞上刻著一行字：「別打開」。' },
+  lastcrown:  { n: '最後的王冠', part: 'pendant', set: 'star',   main: ['hpPct', 15], flav: '王國只剩這頂冠，冠也只剩一半。' },
+  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stRegen', 24], flav: '凝住的不是寶石，是一整座森林的春天。' },
 };
 
-/* 虹光神物（秘境 1%）：全部自帶百搭（計入身上最多套裝），但限戴 1 件；固定雙頂規詞條 ＋ 王牌機制 */
-export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number][]; d: string; flav: string }> = {
-  starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['crit', 9]],  d: '百搭任意套裝，並讓套裝所有效果大幅強化', flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
-  twinwolf:     { n: '雙狼星印',   part: 'pendant', eff: [['hpPct', 20], ['crit', 9]],       d: '進戰召喚冰炎雙星狼協戰，重擊時雙狼同步撲咬', flav: '兩匹狼，一匹記得冬天，一匹記得火。' },
-  infinitering: { n: '無盡星環',   part: 'ring',    eff: [['atkPct', 18], ['cdr', 12]],      d: '星技與武器技能耗體減半，翻滾後重來一輪普攻', flav: '環上的星繞了一圈又回到起點。' },
-  echochime:    { n: '真星殘響鈴', part: 'relic',   eff: [['skillPct', 25], ['ailPct', 20]], d: '刻印發作或星技命中後，1 秒後原地再迴響一次', flav: '你聽見的不是鈴聲，是很久以前的回音。' },
+/* 虹光神物（秘境 1%）：全部自帶百搭（計入身上最多套裝），但限戴 1 件；固定雙頂規詞條（不帶專屬效果） */
+export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number][]; flav: string }> = {
+  starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['crit', 9]], flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
+  twinwolf:     { n: '雙狼星印',   part: 'pendant', eff: [['hpPct', 20], ['crit', 9]], flav: '兩匹狼，一匹記得冬天，一匹記得火。' },
+  infinitering: { n: '無盡星環',   part: 'ring',    eff: [['atkPct', 18], ['cdr', 12]], flav: '環上的星繞了一圈又回到起點。' },
+  echochime:    { n: '真星殘響鈴', part: 'relic',   eff: [['skillPct', 25], ['ailPct', 20]], flav: '你聽見的不是鈴聲，是很久以前的回音。' },
 };
 
 /* ---- 做一件 ---- */
@@ -199,10 +199,10 @@ export function starEff(it: Item | null): Record<string, number> {
 export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : it.st.uq ? UQ_C : SQ[it.st.q]?.c || SQ[1].c;
 export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : it.st.uq ? '獨特' : SQ[it.st.q]?.n || '藍';
 export function starDesc(it: Item) {
-  const s = it.st; if (!s) return { d: '', flav: '' };
-  if (s.uq && SUNIQ[s.uq]) return { d: SUNIQ[s.uq].d, flav: SUNIQ[s.uq].flav };
-  if (s.rb && SRAIN[s.rb]) return { d: SRAIN[s.rb].d, flav: SRAIN[s.rb].flav };
-  return { d: '', flav: s.set && SSETS[s.set] ? SSETS[s.set].flav[s.part as Part] : '' };
+  const s = it.st; if (!s) return { flav: '' };
+  if (s.uq && SUNIQ[s.uq]) return { flav: SUNIQ[s.uq].flav };   // 獨特／虹光不帶專屬效果（使用者 12-06：太強，之後由 Boss 掉的星技補上）
+  if (s.rb && SRAIN[s.rb]) return { flav: SRAIN[s.rb].flav };
+  return { flav: s.set && SSETS[s.set] ? SSETS[s.set].flav[s.part as Part] : '' };
 }
 /** 身上是否已有其他部位戴著虹光（虹光限戴 1 件） */
 export function otherRainbow(ts: (Item | null)[], skipIdx: number): Item | null {
