@@ -18,7 +18,7 @@ import { MAT_KEYS, ORE_URL, MATS } from '../../data/forge';
 import { sfx } from '../../core/audio';
 import { save } from '../../game/save';
 import { itemCard } from './card';
-import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, STAT_META, partIdx, setStates, setState, setEmb, rbEmb, starColor, starDesc, otherRainbow } from '../../data/stars';
+import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, STAT_META, partIdx, setStates, setState, setEmb, rbEmb, starColor, otherRainbow } from '../../data/stars';
 
 const PART_SVG: Record<string, string> = {
   ring: '<circle cx="8" cy="9.6" r="4.1" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="8,1.8 10.2,4.4 8,6.2 5.8,4.4" fill="currentColor"/>',
@@ -98,20 +98,15 @@ export const badge = (it: Item) => (slotOf(it) === 'weapon' || slotOf(it) === 'a
 export const matLine = () => MAT_KEYS.map(k => '<span title="' + MATS[k].d + '" style="color:' + MATS[k].c + '">' + MATS[k].n + ' <b>' + (G.me.mats[k] || 0) + '</b></span>').join('');
 export function startBatch(id: number) { nav = 'bag'; gearSwap = null; tSlot = null; batch = new Set([id]); batchArm = false; G.selItem = null; salvArm = 0; renderInv(); }
 
-/** 匯總身上飾品的所有實戰詞條與專屬效果 */
+/** 匯總身上飾品的所有實戰詞條（獨特／虹光的專屬效果文字不顯示：遊戲裡還沒做） */
 function trinketSummary(ts: (Item | null)[]) {
   const sum: Record<string, number> = {};
-  const mechs: { t: string; d: string; c: string }[] = [];
   for (const t of ts) {
     if (!t) continue;
     const e = effOf(t);
     for (const k in e) sum[k] = (sum[k] || 0) + e[k];
-    if (t.st) {
-      const D = starDesc(t);
-      if (D.d) mechs.push({ t: t.name, d: D.d, c: starColor(t) || '#ddd0ee' });
-    }
   }
-  return { sum, mechs };
+  return { sum };
 }
 
 /** 凹雕典藏格子（換裝 / 行囊共用） */
@@ -290,7 +285,7 @@ function setAuraHtml(s: ReturnType<typeof setStates>[number], ts: (Item | null)[
 
 function trinketOverviewHtml() {
   const ts = G.me.trinkets;
-  const sets = setStates(ts), { sum, mechs } = trinketSummary(ts);
+  const sets = setStates(ts), { sum } = trinketSummary(ts);
   const ks = Object.keys(sum).filter(k => STAT_META[k]);
   const setsHtml = sets.length
     ? sets.map(s => setAuraHtml(s, ts, sets.length > 1)).join('')
@@ -298,8 +293,7 @@ function trinketOverviewHtml() {
   const afHtml = ks.length
     ? '<div class="affix-2col">' + ks.slice(0, 6).map(k => { const M = STAT_META[k]; return '<div class="af-row"><span>' + M.n + '</span><b>' + M.fmt(sum[k]) + '</b></div>'; }).join('') + '</div>'
     : '';
-  const mechHtml = mechs.slice(0, 1).map(m => '<div class="mech-line" style="--mc:' + m.c + '"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('');
-  return '<div class="sec-hd top-hd"><span>星紋共鳴</span></div>' + setsHtml + (afHtml || mechHtml ? '<div class="cx-rule soft"></div>' + afHtml + mechHtml : '');
+  return '<div class="sec-hd top-hd"><span>星紋共鳴</span></div>' + setsHtml + (afHtml ? '<div class="cx-rule soft"></div>' + afHtml : '');
 }
 
 /* ---- 4. 換裝模式：中欄篩選條 ＋ 平鋪格子 ---- */
@@ -344,19 +338,10 @@ function trinketSetPreviewHtml(sel: NonNullable<Sel>, now) {
   const rbConflict = it.st.rb ? otherRainbow(ts, pi) : null;
   if (rbConflict) return '<div class="prev-banner" style="--pc:var(--opal)"><span>虹光限一件 · 已戴 ' + rbConflict.name + '</span><b>須先卸下</b></div>';
 
-  const pvEq = eqWith(it), nxt = calcStats(G.me, pvEq);
-  const oldSets = setStates(ts), newSets = setStates(pvEq.trinkets);
-  const old4 = oldSets.find(s => s.on4)?.set, new4 = newSets.find(s => s.on4)?.set;
-  const dAtk = nxt.atk - now.atk, dHp = nxt.maxHp - now.maxHp;
-  const diffTxt = [dAtk ? '攻 ' + (dAtk > 0 ? '+' : '') + dAtk : '', dHp ? '血 ' + (dHp > 0 ? '+' : '') + dHp : ''].filter(Boolean).join(' · ');
-  let banner = '';
-  if (old4 && !new4) banner = '<div class="prev-banner" style="--pc:var(--crimson-hi)"><span>' + SSETS[old4].n + ' Ⅳ 階將中斷</span>' + (diffTxt ? '<b>' + diffTxt + '</b>' : '') + '</div>';
-  else if (!old4 && new4) banner = '<div class="prev-banner" style="--pc:var(--jade)"><span>' + SSETS[new4].n + ' Ⅳ 階全開 ✦</span>' + (diffTxt ? '<b>' + diffTxt + '</b>' : '') + '</div>';
-  else if (diffTxt) banner = '<div class="prev-banner" style="--pc:var(--gold)"><span>換裝後</span><b>' + diffTxt + '</b></div>';
-
+  const pvEq = eqWith(it), newSets = setStates(pvEq.trinkets);
   const showKey = it.st.set || newSets[0]?.set;
   const target = showKey ? (newSets.find(s => s.set === showKey) || { set: showKey, n: 0, on2: false, on4: false, rb: false, qs: [0, 0, 0, 0], rbIdx: -1 }) : null;
-  return banner + (target ? setAuraHtml(target, pvEq.trinkets, true, '換裝後 · ') : '');
+  return target ? setAuraHtml(target, pvEq.trinkets, true) : '';
 }
 
 function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
@@ -381,7 +366,6 @@ function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
 
 /* ---- 6. 詳細戰鬥屬性彈窗 ---- */
 function renderDetModal(now) {
-  const { mechs } = trinketSummary(G.me.trinkets);
   /* 13 條核心詞條。每行右邊：大字 = 總和；有戴飾品加到的，下面一行小字「原本 +飾品加的（星飾數字色 --st-num）」
      原本 = 把 4 格飾品拿掉重算一次（能力值、武器、防具都還在），所以每一條都算得準 */
   const base = calcStats(G.me, { ...curEq(G.me), trinkets: [null, null, null, null] });
@@ -401,10 +385,9 @@ function renderDetModal(now) {
       '</div></div>';
   };
   const sec = (h: string) => '<div class="det-sec"><h4>' + h + '</h4>' + R[h].map(row).join('') + '</div>';
-  const mech = mechs.length ? '<div class="det-sec"><h4>特殊效果</h4>' + mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('') + '</div>' : '';   // 獨特／虹光星飾的專屬機制
   const col = '<div class="det-col" style="display:flex;flex-direction:column;gap:14px;min-width:0">';   // 左欄 輸出、右欄 異常＋生存（不動 style.css：別的視窗在改）
   const body = $('invDetBody'); body.style.maxHeight = 'calc(100vh - 160px)'; body.style.overflowY = 'auto';   // 小螢幕放不下就捲動
-  body.innerHTML = col + sec('輸出') + mech + '</div>' + col + sec('異常') + sec('生存') + '</div>';
+  body.innerHTML = col + sec('輸出') + '</div>' + col + sec('異常') + sec('生存') + '</div>';
 }
 
 /* ---- 批量分解卡 ---- */
