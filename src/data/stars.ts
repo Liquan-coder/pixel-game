@@ -233,8 +233,7 @@ export function registerStarIcons(ICON: Record<string, HTMLCanvasElement>, ICON_
   for (const t of types) {
     Object.defineProperty(ICON, t, { get: () => draw(t), enumerable: true });
     Object.defineProperty(ICON_URL, t, { enumerable: true, get: () => { if (url[t] !== undefined) return url[t];
-      const c = draw(t), n = Math.max(c.width, c.height) + 4, sq = document.createElement('canvas'); sq.width = sq.height = n * 2;
-      const g = sq.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, (n - c.width) & ~1, (n - c.height) & ~1, c.width * 2, c.height * 2);
-      try { url[t] = sq.toDataURL(); } catch (e) { url[t] = ''; } return url[t]; } });
+      const c = draw(t);   // 48×48 已含安全留白，直接輸出省一次中繼畫布搬運
+      try { url[t] = c.toDataURL(); } catch (e) { url[t] = ''; } return url[t]; } });
   }
 }
