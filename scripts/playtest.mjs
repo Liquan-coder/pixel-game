@@ -328,7 +328,7 @@ const pageScript = async () => {
     const miss = want.split(',').filter(n => !dt.includes(n)); if (miss.length) throw new Error('戰鬥詳情少了：' + miss.join('、'));
     if (!/異常/.test(document.getElementById('invDetBody').textContent)) throw new Error('戰鬥詳情沒有「異常」分組');
     const stRow = [...document.querySelectorAll('#invDetBody .drow')].find(r => r.firstElementChild.textContent === '體力回復速度');
-    if (!stRow || stRow.children[1].textContent !== '+16%') throw new Error('戴著 +16% 體力回復速度的星墜，戰鬥詳情的飾品欄沒有寫 +16%：' + (stRow && stRow.textContent));
+    if (!stRow || stRow.querySelector('.det-bonus')?.textContent !== '+16%') throw new Error('戴著 +16% 體力回復速度的星墜，戰鬥詳情沒有用綠字寫 +16%：' + (stRow && stRow.textContent));
     if (/星飾詞條/.test(document.getElementById('invDetBody').textContent)) throw new Error('戰鬥詳情不該再有「星飾詞條」那區');
     const PL = await imp('game/player'), cs = PL.calcStats(G.me, PL.curEq(G.me));
     if (Math.abs(cs.cdr - (1 - 1 / (1 + cs.haste))) > 1e-9 || cs.haste > 1) throw new Error('技能冷卻應該是「冷卻 ÷ (1 + 趴數)」、最多 +100%：' + cs.haste + ' → ' + cs.cdr);

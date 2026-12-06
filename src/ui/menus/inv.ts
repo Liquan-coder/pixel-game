@@ -381,35 +381,31 @@ function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
 
 /* ---- 6. 詳細戰鬥屬性彈窗 ---- */
 function renderDetModal(now) {
-  const { sum, mechs } = trinketSummary(G.me.trinkets);
-  const T = now.tfx || {}, pc = (v: number) => (Math.round(v) > 0 ? '+' : '') + Math.round(v) + '%';
-  /* 13 條核心詞條，每行只有「名稱｜飾品加了多少（淡灰小字，沒戴就空著）｜總和」，三欄固定寬度對齊
-     總和 = 能力值、裝備、飾品加起來；沒有加成就顯示 0%，玩家才知道這條還能堆 */
-  const by = (k: string) => { const v = sum[k], M = STAT_META[k]; return v && M ? M.fmt(v) : ''; };
-  const row = (n: string, v: string, k: string) => '<div class="drow" style="display:grid;grid-template-columns:1fr 64px 64px;gap:8px">' +
-    '<span>' + n + '</span><span class="capm" style="text-align:right">' + by(k) + '</span><b style="text-align:right">' + v + '</b></div>';
-  const sec = (h: string, body: string) => '<div class="det-sec"><h4>' + h + '</h4>' + body + '</div>';
-  const hPct = Math.round(now.haste * 100), aspdPct = Math.round((now.aspd - 1) * 100);
-  const out = sec('輸出',
-    row('攻擊力', String(now.atk), 'atkPct') +
-    row('攻擊速度', pc(aspdPct), 'aspd') +
-    row('暴擊率', now.crit + '%', 'crit') +
-    row('技能傷害', pc(T.skillPct || 0), 'skillPct') +
-    row('技能冷卻', pc(hPct), 'cdr') +                                   // +100% = 冷卻時間減半（game/player.ts 的 haste）
-    row('蓄力速度', pc(T.charge || 0), 'charge'));
-  const ail = sec('異常',
-    row('異常累積', pc(T.fxBuild || 0), 'fxBuild') +
-    row('異常傷害', pc(T.ailPct || 0), 'ailPct'));
-  const live = sec('生存',
-    row('防禦力', String(now.def), 'def') +
-    row('最大生命', String(now.maxHp), 'hpPct') +
-    row('吸血', pc(now.ls * 100), 'lifesteal') +
-    row('體力回復速度', pc(T.stRegen || 0), 'stRegen') +
-    row('反傷', Math.round(T.thorns || 0) + '%', 'thorns'));
-  const mech = mechs.length ? sec('特殊效果', mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('')) : '';   // 獨特／虹光星飾的專屬機制
+  const { mechs } = trinketSummary(G.me.trinkets);
+  /* 13 條核心詞條。每行右邊：大字 = 總和；有戴飾品加到的，下面一行小字「原本 +飾品加的（綠色）」
+     原本 = 把 4 格飾品拿掉重算一次（能力值、武器、防具都還在），所以每一條都算得準 */
+  const base = calcStats(G.me, { ...curEq(G.me), trinkets: [null, null, null, null] });
+  const F = 'font-family:var(--f-disp);font-weight:700';                // 先試 Noto Sans TC 粗體（名稱和數字同一套字）
+  const R: Record<string, [string, (s: any) => number, boolean][]> = {   // [名稱, 怎麼從 calcStats 拿數字, 是不是 %]
+    輸出: [['攻擊力', s => s.atk, false], ['攻擊速度', s => (s.aspd - 1) * 100, true], ['暴擊率', s => s.crit, true],
+      ['技能傷害', s => s.tfx.skillPct || 0, true], ['技能冷卻', s => s.haste * 100, true],   // +100% = 冷卻時間減半（game/player.ts 的 haste）
+      ['蓄力速度', s => s.tfx.charge || 0, true]],
+    異常: [['異常累積', s => s.tfx.fxBuild || 0, true], ['異常傷害', s => s.tfx.ailPct || 0, true]],
+    生存: [['防禦力', s => s.def, false], ['最大生命', s => s.maxHp, false], ['吸血', s => s.ls * 100, true],
+      ['體力回復速度', s => s.tfx.stRegen || 0, true], ['反傷', s => s.tfx.thorns || 0, true]],
+  };
+  const row = ([n, get, pct]: [string, (s: any) => number, boolean]) => {
+    const v = Math.round(get(now)), b0 = Math.round(get(base)), d = v - b0, u = pct ? '%' : '';
+    return '<div class="drow" style="align-items:center;padding:8px 2px"><span style="' + F + ';font-size:14px;color:#eef2fb;letter-spacing:.04em">' + n + '</span>' +
+      '<div style="text-align:right;line-height:1.15"><b style="' + F + ';font-size:18px;color:#ffffff">' + v + u + '</b>' +
+      (d ? '<div style="' + F + ';font-size:12px"><span style="color:#9aa3b8">' + b0 + u + '</span> <span class="det-bonus" style="color:#8fdc6a">' + (d > 0 ? '+' : '') + d + u + '</span></div>' : '') +
+      '</div></div>';
+  };
+  const sec = (h: string) => '<div class="det-sec"><h4>' + h + '</h4>' + R[h].map(row).join('') + '</div>';
+  const mech = mechs.length ? '<div class="det-sec"><h4>特殊效果</h4>' + mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('') + '</div>' : '';   // 獨特／虹光星飾的專屬機制
   const col = '<div class="det-col" style="display:flex;flex-direction:column;gap:14px;min-width:0">';   // 左欄 輸出、右欄 異常＋生存（不動 style.css：別的視窗在改）
   const body = $('invDetBody'); body.style.maxHeight = 'calc(100vh - 160px)'; body.style.overflowY = 'auto';   // 小螢幕放不下就捲動
-  body.innerHTML = col + out + mech + '</div>' + col + ail + live + '</div>';
+  body.innerHTML = col + sec('輸出') + mech + '</div>' + col + sec('異常') + sec('生存') + '</div>';
 }
 
 /* ---- 批量分解卡 ---- */
