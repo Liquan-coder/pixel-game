@@ -277,11 +277,30 @@ const pageScript = async () => {
     if (!ok) throw new Error('切出去沒有自動暫停');
   });
 
-  await run('角色面板：打開時試驗場工具列藏起來、每個分頁和按鈕都點得動', async () => {
+  await run('角色面板：四分頁、滿版星霧舞台、新制星飾套裝（2/4、2+2、虹光限1件）與按鈕都點得動', async () => {
+    const ST = await imp('data/stars'), keepT = G.me.trinkets.slice(), keepInv = G.me.inv.slice();
     setMenu(null); menus.toggleInv(); step(1);
     if (imp0.hud.openMenu !== 'inv') throw new Error('角色面板打不開');
     if (getComputedStyle(bar()).visibility !== 'hidden') throw new Error('打開選單時，試驗場的工具列還蓋在上面');
-    for (const b of document.querySelectorAll('#invMenu button')) { if (!b.isConnected || b.hasAttribute('data-close')) continue; b.click(); step(1); }
+    const ci = document.getElementById('cInfo');
+    if (ci.querySelectorAll('.big3 .b3-item').length !== 3 || /Lv|魔力/.test(ci.textContent)) throw new Error('屬性頁應該只有生命/攻擊/防禦三個大數值，且不出現 Lv');
+    if ([...ci.querySelectorAll('.ltier > i')].map(x => x.textContent).join(',') !== '輕盈,普通,沉重,超重') throw new Error('負重刻規沒有四段閾值');
+    if (!/金幣/.test(document.getElementById('invGold')?.textContent || '') || !/魂晶/.test(document.getElementById('invSouls')?.textContent || '')) throw new Error('左下沒有顯示金幣與魂晶');
+    for (const k of ['attr', 'gear', 'trinket', 'bag']) { document.querySelector(`#invTabs [data-nav="${k}"]`).click(); step(1); }
+    // 新制星飾：3 金/緋紅 + 1 藍全開 Ⅱ/Ⅳ、2+2 雙星共鳴、虹光百搭但限戴 1 件
+    const st4 = ST.setStates([ST.makeStar('star', 'ring', 4), ST.makeStar('star', 'pendant', 3), ST.makeStar('star', 'crest', 3), ST.makeStar('star', 'relic', 1)]);
+    if (st4.length !== 1 || !st4[0].on2 || !st4[0].on4) throw new Error('混品質 4 件同套應該全開 Ⅱ/Ⅳ');
+    const st22 = ST.setStates([ST.makeStar('star', 'ring', 1), ST.makeStar('star', 'pendant', 1), ST.makeStar('shadow', 'crest', 3), ST.makeStar('shadow', 'relic', 3)]);
+    if (st22.length !== 2 || !st22.every(s => s.on2 && !s.on4)) throw new Error('2+2 應該同時啟動兩套 Ⅱ 階');
+    const wolf = ST.makeStarRain('twinwolf'), inf = ST.makeStarRain('infinitering');
+    G.me.trinkets = [ST.makeStar('star', 'ring', 3), wolf, ST.makeStar('star', 'crest', 3), ST.makeStar('star', 'relic', 1)];
+    G.me.inv = [inf]; recalc(G.me);
+    document.querySelector('#invTabs [data-nav="trinket"]').click();
+    document.querySelector('#ringWrap [data-tslot="0"]').click();
+    document.querySelector('#bagGrid .slot[data-i="0"]').click();
+    const rbPut = document.querySelector('#cInfo [data-act="equip"]');
+    if (!rbPut || !rbPut.disabled) throw new Error('身上已有虹光時，第二件虹光應該被鎖住');
+    G.me.trinkets = keepT; G.me.inv = keepInv; recalc(G.me);
     setMenu(null); step(1);
     if (getComputedStyle(bar()).visibility === 'hidden') throw new Error('關掉選單後，試驗場的工具列沒回來');
   });
@@ -296,11 +315,11 @@ const pageScript = async () => {
     G.me.inv = keep; G.drops = [];
   });
 
-  await run('分解：背包頁點一件 → 分解（魂晶 + 金幣）；按住 0.6 秒 → 批量分解；換裝頁選身上那件 → 脫下', async () => {
+  await run('分解：行囊點一件 → 分解（魂晶 + 金幣）；按住 0.6 秒 → 批量分解；武裝換裝頁選身上防具 → 脫下', async () => {
     const I = ITEMS, keep = { inv: G.me.inv, w: G.me.weapon, a: G.me.armor }, sb = () => document.querySelector('#salvAll'), act = k => document.querySelector('#cInfo [data-act="' + k + '"]'); setMenu(null);
     G.me.inv = [I.makeWeapon('axe'), I.makeWeapon('sword', 2), I.makeArmor('chain'), I.makeSeal('bleed')]; G.me.souls = 0; G.me.gold = 0;
     menus.toggleInv();
-    document.querySelector('#invTabs [data-tab="bag"]').click(); document.querySelector('#bagTabs [data-f="all"]').click();
+    document.querySelector('#invTabs [data-nav="bag"]').click(); document.querySelector('#bagTabs [data-f="all"]').click();
     if (sb()) throw new Error('沒選東西時，不應該有分解按鈕');
     document.querySelector('#bagGrid .slot[data-i="0"]').click();
     if (!sb() || !sb().textContent.includes('分解') || !act('equip')) throw new Error('選了背包的武器，右邊沒有「分解」和「裝備」');
@@ -311,10 +330,10 @@ const pageScript = async () => {
     if (document.querySelectorAll('#bagGrid .slot.pick').length !== 2) throw new Error('批量模式沒有勾起 2 件');
     sb().click(); sb().click(); if (G.me.inv.length) throw new Error('批量分解沒有生效：剩 ' + G.me.inv.length + ' 件');
     const arm = I.makeArmor('chain'); G.me.armor = arm; recalc(G.me);
-    document.querySelector('#invTabs [data-tab="char"]').click(); document.querySelector('#invMenu [data-eq="armor"]').click();
+    document.querySelector('#invTabs [data-nav="gear"]').click(); document.querySelector('#invMenu [data-gear-swap="armor"]').click();
     if (!act('off') || act('off').textContent !== '脫下') throw new Error('換裝頁選著身上的防具，沒有「脫下」');
     act('off').click(); if (G.me.armor || !G.me.inv.includes(arm)) throw new Error('按「脫下」沒有把防具放回背包');
-    document.querySelector('#invMenu [data-eq="weapon"]').click(); if (act('off')) throw new Error('選著武器不應該有「脫下」（不能空手）');
+    document.querySelector('#swapTabs [data-gear-swap="weapon"]').click(); if (act('off')) throw new Error('選著武器不應該有「脫下」（不能空手）');
     setMenu(null); Object.assign(G.me, { inv: keep.inv, weapon: keep.w, armor: keep.a }); recalc(G.me);
   });
 

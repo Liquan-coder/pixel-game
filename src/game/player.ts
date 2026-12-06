@@ -63,10 +63,10 @@ export function calcStats(pl0: Player, eq) {
   const A = armorStats(eq.armor), C = A ? ACLS[A.cls] : null;
   const def = (A ? A.def : 0) + Math.round(.5 * at('end'));
   return { maxHp: Math.round((100 + 22 * at('vit') + (a.hp || 0) + (A ? A.hp : 0)) * (1 + (T.hpPct || 0) / 100)), maxSt: Math.round(80 + 8 * at('end')) + (T.stam || 0),
-    crit: Math.round(5 + (a.crit || 0) + (T.crit || 0) + P.crit), critMul: Math.round((CRIT_BASE + P.critDmg) * 100) / 100, ls: (a.lifesteal || 0) / 100,
+    crit: Math.min(60, Math.round(5 + (a.crit || 0) + (T.crit || 0) + P.crit)), critMul: Math.round((CRIT_BASE + P.critDmg) * 100) / 100, ls: (a.lifesteal || 0) / 100,
     aspd: 1 + ((a.speed || 0) + (T.aspd || 0)) / 100 + Math.min(.15, .006 * at('dex')),
     cdr: Math.min(.5, ((a.cdr || 0) + (T.cdr || 0) + (C ? C.cdr : 0)) / 100 + Math.min(.15, .006 * at('int'))),
-    def, defRed: Math.min(DR_CAP, def / (def + 60)), atk: Math.round(weaponAtk(pl, eq.weapon) * (1 + (T.atkPct || 0) / 100)), tfx: T, acls: A ? A.cls : '',
+    def, defRed: Math.min(DR_CAP, def / (def + 60) + (T.guard || 0) / 100), atk: Math.round(weaponAtk(pl, eq.weapon) * (1 + (T.atkPct || 0) / 100)), tfx: T, acls: A ? A.cls : '',
     ...loadOf(pl, eq) };
 }
 /* 負重（data/gear.ts）：武器 + 防具的重量、上限、第幾段（0 輕盈 / 1 普通 / 2 沉重 / 3 超重） */

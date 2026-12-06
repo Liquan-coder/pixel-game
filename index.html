@@ -11,7 +11,7 @@
 <title>像素荒野</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 </head>
 <body>
 
@@ -69,19 +69,51 @@
   </div>
 
   <div id="invMenu" class="panel char" hidden>
-    <div class="ph"><div class="ctabs" id="invTabs"><button type="button" data-tab="char" class="on">角色</button><button type="button" data-tab="bag">背包<small id="invCount">0/100</small></button><span class="crumb" id="invCrumb"></span></div><div class="phr"><span class="chip cg" id="invGold"></span><span class="chip cs" id="invSouls"></span><button class="sbtn" type="button" data-close>關閉</button></div></div>
-    <div class="cwrap v-char" id="cWrap">
-      <section class="cdoll">
+    <div class="inv-stars" aria-hidden="true"></div>
+    <div class="cwrap v-attr" id="cWrap">
+      <nav class="sidenav" id="invTabs">
+        <div>
+          <div class="nav-brand"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="8,0 10,6 16,8 10,10 8,16 6,10 0,8 6,6"/></svg><span>星野錄</span></div>
+          <div class="nav-list">
+            <button type="button" class="nav-btn on" data-nav="attr"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="8,1 10,6 15,8 10,10 8,15 6,10 1,8 6,6"/></svg><span>屬性</span></button>
+            <button type="button" class="nav-btn" data-nav="gear"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13 2l1 1-7.5 7.5-1-1L13 2zM3 10l3 3-1 1-1.5-1.5L2 14l-.5-.5 1.5-1.5L1.5 10.5 3 10z"/></svg><span>武裝</span></button>
+            <button type="button" class="nav-btn" data-nav="trinket"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><polygon points="8,4 9.2,6.8 12,8 9.2,9.2 8,12 6.8,9.2 4,8 6.8,6.8" fill="currentColor" stroke="none"/></svg><span>星飾</span></button>
+            <button type="button" class="nav-btn" data-nav="bag"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9"/><path d="M5.5 4.5V3.5a2.5 2.5 0 0 1 5 0v1M2.5 8h11"/></svg><span>行囊</span><small id="invCount">0/100</small></button>
+          </div>
+        </div>
+        <div class="nav-foot">
+          <div class="nav-coins"><div class="nc-row gold" id="invGold"></div><div class="nc-row soul" id="invSouls"></div></div>
+        </div>
+      </nav>
+      <section class="cmid-stage" id="midStage">
+        <svg class="astrolabe" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+          <circle cx="120" cy="120" r="112" stroke="currentColor" stroke-width=".8"/>
+          <circle cx="120" cy="120" r="102" stroke="currentColor" stroke-width=".6" stroke-dasharray="2 6"/>
+          <circle cx="120" cy="120" r="74" stroke="currentColor" stroke-width=".7"/>
+          <path d="M120 4V236M4 120H236M40 40L200 200M200 40L40 200" stroke="currentColor" stroke-width=".5" opacity=".45"/>
+          <polygon points="120,14 124,24 120,28 116,24" fill="currentColor"/>
+          <polygon points="120,226 124,216 120,212 116,216" fill="currentColor"/>
+          <polygon points="14,120 24,124 28,120 24,116" fill="currentColor"/>
+          <polygon points="226,120 216,124 212,120 216,116" fill="currentColor"/>
+        </svg>
         <div class="dollbox"><canvas id="doll" width="171" height="198"></canvas></div>
-        <div id="eqSlots"></div>
-        <div id="supply"></div>
+        <div class="hero-sub" id="heroSub"></div>
+        <div class="ring-wrap" id="ringWrap" hidden></div>
       </section>
-      <section class="cbag cmid">
-        <div class="bagtabs" id="bagTabs"><button type="button" data-f="all" class="on">全部</button><button type="button" data-f="weapon">武器</button><button type="button" data-f="armor">防具</button><button type="button" data-f="trinket">飾品</button><button type="button" data-f="seal">刻印</button><button type="button" data-f="mat">素材</button></div>
-        <div class="bagtabs swtabs" id="swapTabs"></div>
+      <section class="cbag cmid" id="bagSec">
+        <div class="swapbar" id="swapTabs" hidden></div>
+        <div class="bagtabs" id="bagTabs"><button type="button" data-f="all" class="on">全部</button><button type="button" data-f="weapon">武器</button><button type="button" data-f="armor">防具</button><button type="button" data-f="trinket">星飾</button><button type="button" data-f="seal">刻印</button><button type="button" data-f="mat">素材</button></div>
         <div id="bagGrid"></div>
       </section>
       <section class="cinfo" id="cInfo"></section>
+      <button class="inv-close" type="button" data-close aria-label="關閉"><svg width="15" height="15" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.4"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
+    </div>
+    <div class="det-overlay" id="invDet" hidden>
+      <div class="det-modal">
+        <div class="det-hd"><h3>戰鬥詳情</h3><button type="button" class="inv-close-sm" data-det-close aria-label="關閉"><svg width="13" height="13" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.3"><path d="M2 2L12 12M12 2L2 12"/></svg></button></div>
+        <div class="cx-rule soft"></div>
+        <div class="det-cols" id="invDetBody"></div>
+      </div>
     </div>
   </div>
 

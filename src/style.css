@@ -1,9 +1,16 @@
 /* Layout: full-screen pixel canvas; HUD pinned to the safe-area corners; menus are framed dusk panels over the world */
 :root{
-  --ink:#100d16; --panel:#1d1828; --panel2:#2a2338; --line:#4d4166; --text:#f1e7d0; --muted:#a99db8;
-  --gold:#f2c14e; --ember:#e8743b; --hp:#d8434e; --st:#62c46e; --soul:#b49cff;
-  --r0:#d9d4ca; --r1:#6fd36f; --r2:#55a8ff; --r3:#c475ff; --r4:#ff9f3a;
-  --font:'DotGothic16','PingFang TC','Heiti TC','Noto Sans TC',system-ui,sans-serif;
+  --ink:#090b12; --panel:#141825; --panel2:#1d2234; --line:rgba(148,176,226,.32); --line-soft:rgba(148,176,226,.14);
+  --text:#f7f8fc; --muted:#a4aec4; --ash:#6e7891;
+  --gold:#ffd257; --gold-hi:#fff0b5; --gold-dim:#9e8030; --ember:#ff8f52;
+  --hp:#ff5868; --crimson-hi:#ff7a88; --st:#5ce08e; --steel:#6fd4ff; --jade:#63e6a8; --opal:#e2d4f8; --soul:#b8a4ff;
+  --r0:#dce2ec; --r1:#63e6a8; --r2:#58b8ff; --r3:#b87eff; --r4:#ffd257;
+  --bg-top:#1b2032; --bg-mid:#131724; --bg-bot:#0d101a; --rail-bg:rgba(10,12,20,.68); --surf:rgba(220,235,255,.048); --surf-hi:rgba(220,235,255,.09);
+  --font:'Noto Sans TC','PingFang TC',system-ui,sans-serif;
+  --f-disp:'Noto Sans TC','PingFang TC',system-ui,sans-serif;
+  --f-num:'Chakra Petch','Noto Sans TC',sans-serif;
+  --f-ui:'Noto Sans TC','PingFang TC',system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
   color-scheme:dark;
 }
 [hidden]{display:none!important}
@@ -16,8 +23,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 .hud{position:absolute;inset:0;pointer-events:none}
 .stats{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto 1fr;justify-items:start;gap:4px 8px;align-items:center}   /* 1fr：任務提示很長時，多的寬度給右欄，血條才會緊貼在 LV 旁邊 */
-.lv{grid-row:span 2;width:40px;height:38px;display:grid;place-content:center;background:var(--panel);border:2px solid var(--line);box-shadow:inset -2px -2px 0 #0006,0 0 0 2px var(--ink);font-size:10px;line-height:1;text-align:center;color:var(--muted);letter-spacing:.1em}
-.lv b{display:block;font-size:17px;color:var(--gold);letter-spacing:0;margin-top:2px}
+.lv{grid-row:span 2;width:40px;height:38px;display:grid;place-content:center;background:linear-gradient(180deg,rgba(23,21,28,.92),rgba(12,11,16,.94));border:1px solid var(--line);box-shadow:0 4px 12px rgba(0,0,0,.65),inset 0 1px 0 rgba(240,223,180,.14);font-family:var(--f-ui);font-size:9px;line-height:1;text-align:center;color:var(--muted);letter-spacing:.14em}
+.lv b{display:block;font-family:var(--f-num);font-weight:700;font-size:19px;color:var(--gold-hi);letter-spacing:0;margin-top:1px}
 /* 生命 / 體力條的長度跟著上限變長（--w 由 hud.ts 設定），但最長不超過螢幕寬的 40%，手機上才不會撞到小地圖 */
 .stats .bar{width:min(var(--w,110px),40vw);transition:width .5s steps(6)}
 .stats .bar.grow{animation:barGrow 1s steps(5)}
@@ -29,31 +36,29 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @keyframes fillHeal{0%,30%{background:#8affa0}100%{background:var(--hp)}}
 #potHud.bump,#bPot.bump{animation:potBump .35s steps(4)}
 @keyframes potBump{0%{transform:scale(1)}30%{transform:scale(1.25)}100%{transform:scale(1)}}
-.bar{position:relative;height:12px;background:#000a;border:2px solid var(--ink);box-shadow:0 0 0 1px var(--line);overflow:hidden}
-.bar i{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--hp);box-shadow:inset 0 2px 0 #ffffff40}
-.bar.st{height:8px}
-.bar.st i{background:var(--st)}
+.bar{position:relative;height:10px;background:rgba(10,9,14,.86);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.6),inset 0 1px 3px rgba(0,0,0,.75);overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(180deg,#d8646d,var(--hp) 55%,#963039);box-shadow:inset 0 1px 0 rgba(255,220,220,.32)}
+.bar.st{height:6px}
+.bar.st i{background:linear-gradient(180deg,#86c993,var(--st) 60%,#497f55)}
 .bar.st.noSt{animation:stEmpty .4s}                               /* 體力不夠翻滾：體力條閃紅（game/builds.ts）。不能叫 .empty：那是「清單是空的」的樣式（grid-column:1/-1 + padding），會把體力條擠到下一排 */
 @keyframes stEmpty{0%,50%{box-shadow:0 0 0 2px #ff4a4a,0 0 8px #ff4a4a}100%{box-shadow:none}}
 /* 異常狀態：生命條下面一排小標籤（冰凍 1、中毒 4…） */
 #statusRow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 #statusRow span{font-size:11px;line-height:1;padding:3px 5px;background:#000b;border:1px solid currentColor;text-shadow:1px 1px 0 #000}
 #statusRow b{font-weight:400;margin-left:3px;color:var(--text);font-variant-numeric:tabular-nums}
-.souls{grid-column:1/-1;font-size:13px;color:#c8b8ff;text-shadow:1px 1px 0 #000;display:flex;gap:4px}
-/* 魂晶 / 金幣 / 藥水：各自一個半透明的暗底，亮的地面（沙地、雪地）上才看得清楚 */
-.souls span{padding:2px 7px 3px;background:#0e0b1499;box-shadow:0 0 0 1px #ffffff12}
-.souls b{color:#fff;font-variant-numeric:tabular-nums}
-.souls span{display:inline-flex;align-items:center;gap:4px}
-/* 左上角的小圖示（魂晶、金幣、藥水、星核） */
-.hi{width:14px;height:14px;flex:none;shape-rendering:crispEdges;filter:drop-shadow(1px 1px 0 #000a);vertical-align:-2px}
+.souls{grid-column:1/-1;font-family:var(--f-num);font-size:14px;color:var(--soul);text-shadow:0 1px 3px #000;display:flex;gap:5px}
+.souls span{padding:2px 8px 2px;background:rgba(14,13,18,.84);border:1px solid rgba(201,174,116,.24);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.souls b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.souls span{display:inline-flex;align-items:center;gap:5px}
+.hi{width:13px;height:13px;flex:none;shape-rendering:crispEdges;filter:drop-shadow(1px 1px 0 #000a);vertical-align:-2px}
 #quest i .hi{width:12px;height:12px;margin-right:4px}
-.souls .gold{color:var(--gold)}
+.souls .gold{color:var(--gold-hi)}
 .tr{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto}
-#mini{cursor:pointer;width:128px;height:80px;image-rendering:pixelated;border:2px solid var(--line);box-shadow:0 0 0 2px var(--ink);background:#000;display:block}
+#mini{cursor:pointer;width:128px;height:80px;image-rendering:pixelated;border:1px solid var(--line);box-shadow:0 6px 20px rgba(0,0,0,.7),0 0 0 1px rgba(0,0,0,.85);background:#09080c;display:block}
 .srow{display:flex;gap:6px}
-.sbtn{background:var(--panel);border:2px solid var(--line);padding:5px 10px;font-size:13px;box-shadow:inset -2px -2px 0 #0006,0 0 0 2px var(--ink)}
-/* 右上角：小地圖（點了開大地圖）、選單 / 角色 —— 手機上做大一點，比較好點 */
-.tr .sbtn{min-height:38px;min-width:52px;padding:6px 12px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}
+.sbtn{background:linear-gradient(180deg,rgba(25,22,31,.92),rgba(14,13,18,.94));border:1px solid var(--line);padding:5px 11px;font-family:var(--f-disp);font-size:13px;letter-spacing:.12em;color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.6),inset 0 1px 0 rgba(240,223,180,.14);transition:border-color .16s,color .16s,background .16s}
+.sbtn:hover{border-color:var(--gold-hi);color:var(--gold-hi)}
+.tr .sbtn{min-height:34px;min-width:52px;padding:5px 12px;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation;white-space:nowrap}
 .touch .tr .sbtn{min-height:44px;min-width:60px;font-size:15px}
 .touch #mini{width:160px;height:100px}
 .pz{display:inline-block;width:12px;height:11px;border-top:3px solid currentColor;border-bottom:3px solid currentColor;box-sizing:border-box;background:linear-gradient(currentColor,currentColor) center/100% 3px no-repeat}   /* ☰ 三條線 */
@@ -74,7 +79,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @keyframes bump{from{transform:scale(1.35)}}
 /* 腳邊裝備的屬性卡：貼在裝備旁邊（位置由 hud.ts 的 placePickBox 每幀算） */
 #pickBox{position:absolute;left:0;top:0;width:min(220px,40vw);display:flex;flex-direction:column;gap:5px;pointer-events:none}
-#pickCard .card{background:#0b0814e6;font-size:11px;line-height:1.35;padding:5px 8px}
+#pickCard .card{background:linear-gradient(180deg,rgba(22,20,28,.95),rgba(12,11,16,.96));font-size:11px;line-height:1.4;padding:6px 9px;box-shadow:0 12px 28px rgba(0,0,0,.8)}
 #pickCard .card .iname{font-size:13px;gap:6px}
 #pickCard .card .iname img{width:22px;height:22px}
 #pickCard .card .rar{font-size:10px}
@@ -92,7 +97,7 @@ body.menu .toast{background:#000d;border:1px solid var(--line);padding:3px 12px}
 
 /* 靠近東西時的小提示（按攻擊鍵互動）：不是按鈕、點不到，淡淡的一行字 */
 #actHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(26px + env(safe-area-inset-bottom,0px));pointer-events:none;display:flex;align-items:center;gap:7px;white-space:nowrap;
-  font-size:13px;color:#efe4ffdd;background:#0b0814b0;border:1px solid #4d416688;padding:3px 10px 3px 8px;text-shadow:1px 1px 0 #000;animation:hintIn .18s ease-out}
+  font-family:var(--f-disp);font-size:13px;letter-spacing:.1em;color:var(--text);background:rgba(14,13,18,.86);border:1px solid var(--line);padding:4px 12px 4px 10px;box-shadow:0 6px 20px rgba(0,0,0,.65);animation:hintIn .18s ease-out}
 /* 前面的小三角形（不寫按哪個鍵）：用邊框畫，每支手機看起來都一樣；營火金色、寶箱 / 掉落物淡黃、其他淡紫 */
 #actHint .arr{width:0;height:0;border-left:5px solid #e8dcff;border-top:4px solid transparent;border-bottom:4px solid transparent;filter:drop-shadow(1px 1px 0 #000);animation:arrNudge 1s ease-in-out infinite}
 #actHint[data-k="rest"] .arr{border-left-color:var(--gold)} #actHint[data-k="chest"] .arr,#actHint[data-k="pick"] .arr{border-left-color:#ffe9a8}
@@ -125,7 +130,7 @@ body.menu .toast{background:#000d;border:1px solid var(--line);padding:3px 12px}
 #keyHint{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);text-shadow:1px 1px 0 #000;pointer-events:none}
 .touch #keyHint{display:none}
 /* 電腦版技能欄：右下角，冷卻時顯示倒數，好了會閃一下 */
-#skillHud{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:76px;height:76px;background:#2e2650e6;border:3px solid #7563b0;box-shadow:inset -3px -4px 0 #0006,0 0 0 2px var(--ink);display:grid;place-items:center;overflow:hidden;pointer-events:none;text-shadow:1px 1px 0 #000}
+#skillHud{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:74px;height:74px;background:linear-gradient(180deg,rgba(24,21,31,.92),rgba(12,11,16,.95));border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.75),inset 0 0 0 3px rgba(10,9,13,.8),inset 0 0 0 4px rgba(201,174,116,.16);display:grid;place-items:center;overflow:hidden;pointer-events:none;text-shadow:0 1px 3px #000}
 #skillHud .cd{position:absolute;inset:0;background:conic-gradient(#000c calc(var(--cd,0)*360deg),transparent 0)}
 #skillHud .nm{position:absolute;left:0;right:0;bottom:4px;font-size:12px;line-height:1.15;text-align:center;padding:0 3px}
 #skillHud.cool .nm{opacity:.45}
@@ -137,12 +142,11 @@ body.menu .toast{background:#000d;border:1px solid var(--line);padding:3px 12px}
 #bSkill .sec{position:absolute;inset:0;display:grid;place-items:center;font-size:18px;color:#fff;text-shadow:1px 1px 0 #000;font-style:normal}
 body:not(.touch) #controls{display:none}
 
-#veil{position:absolute;inset:0;background:#05040a99}
-/* 選單面板：四周留邊、看得到後面的遊戲。標題 / 分頁 / 底部按鈕固定，只有中間的 .pbody 會捲動，整頁永遠不會捲
-   --mx / --my = 左右、上下至少留多少邊（會加上瀏海的安全區） */
+#veil{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(8,7,11,.55) 0%,rgba(4,4,7,.84) 100%);backdrop-filter:blur(2.5px);-webkit-backdrop-filter:blur(2.5px)}
+/* 選單面板（黑曜星典統一框架） */
 .panel{--mx:max(44px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 20px));--my:max(14px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 8px));
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 2 * var(--mx)));max-height:calc(100% - 2 * var(--my));
-  display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:3px solid var(--line);box-shadow:0 0 0 3px var(--ink),8px 8px 0 #0008;padding:12px 14px 12px;touch-action:none}
+  display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(180deg,#17151d 0%,#100f15 60%,#0c0b10 100%);border:1px solid var(--line);box-shadow:0 28px 72px rgba(0,0,0,.88),0 0 0 1px rgba(0,0,0,.9),inset 0 0 0 4px rgba(10,9,13,.85),inset 0 0 0 5px rgba(201,174,116,.14);padding:14px 16px 14px;touch-action:none}
 .panel>*{flex:none}
 .panel.wide{width:min(720px,calc(100% - 2 * var(--mx)))}
 .pbody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;margin-right:-6px;padding-right:6px}
@@ -154,11 +158,11 @@ body:not(.touch) #controls{display:none}
 .mapzoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
 .mapzoom .sbtn{width:38px;height:36px;padding:0;font-size:18px}
 .ph{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
-.ph h2{margin:0;font-size:20px;font-weight:400;letter-spacing:.12em;color:var(--gold)}
-.ph small{color:var(--muted);font-size:13px;margin-left:6px}
+.ph h2{margin:0;font-family:var(--f-disp);font-size:19px;font-weight:600;letter-spacing:.18em;color:var(--gold-hi)}
+.ph small{color:var(--muted);font-size:12px;margin-left:6px}
 .tabs{display:flex;gap:6px;margin-bottom:10px}
-.tabs button{flex:1;background:var(--panel2);border:2px solid var(--line);padding:6px;font-size:14px;color:var(--muted)}
-.tabs button.on{color:var(--text);border-color:var(--gold);background:#3a2e1c}
+.tabs button{flex:1;background:rgba(201,174,116,.05);border:1px solid rgba(201,174,116,.24);padding:6px;font-family:var(--f-disp);font-size:13px;letter-spacing:.12em;color:var(--muted)}
+.tabs button.on{color:var(--gold-hi);border-color:var(--gold);background:linear-gradient(180deg,rgba(201,174,116,.2),rgba(201,174,116,.06))}
 .soulline{display:flex;justify-content:space-between;font-size:14px;padding:8px 10px;background:#0005;border:1px solid var(--line);margin-bottom:8px}
 .soulline b{color:var(--soul);font-weight:400}
 /* 營火升級：一整頁放得下，不用捲。分頁放在標題列；六個能力值排成 2 欄 × 3 列，每一格一行：名字、說明、－ 數字 ＋ */
@@ -207,16 +211,18 @@ body:not(.touch) #controls{display:none}
 .invwrap{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:12px}
 @media (max-width:520px){.invwrap{grid-template-columns:1fr}}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.15em;margin-bottom:4px}
-.card{background:#0006;border:2px solid var(--line);padding:8px 10px;font-size:13px;line-height:1.55}
-.card .iname{font-size:16px;display:flex;align-items:center;gap:8px}
-.card .iname img{width:36px;height:36px;image-rendering:pixelated;background:#0006;border:1px solid var(--line)}
-.card .rar{font-size:12px}
-.card .atk{font-size:15px;margin-top:4px}
-.card .up{color:var(--r1)} .card .down{color:var(--hp)}
-.card .aff{color:#c9e3ff}
-.card .sk{margin-top:5px;padding-top:5px;border-top:1px dashed #4d416688;color:var(--muted)}
-.card .sk b{color:#cdbfff;font-weight:400}
-.card .sk.lore{color:#d8c8a8;font-style:italic}.card .sk.lore small{font-style:normal;color:var(--muted)}
+.card{position:relative;background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--qc,var(--gold)) 14%,transparent),transparent 58%),linear-gradient(180deg,#18151f,#100f15);border:1px solid color-mix(in srgb,var(--qc,var(--gold)) 42%,rgba(201,174,116,.24));box-shadow:inset 0 1px 0 rgba(240,223,180,.12);padding:9px 11px;font-family:var(--f-ui);font-size:12px;line-height:1.48}
+.card::before{content:'';position:absolute;left:10px;right:10px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--qc,var(--gold)),transparent)}
+.card .iname{font-family:var(--f-disp);font-weight:600;font-size:15px;letter-spacing:.08em;display:flex;align-items:center;gap:9px}
+.card .iname img{width:34px;height:34px;image-rendering:pixelated;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--qc,var(--gold)) 18%,#1b1822),#0b0a0f 85%);border:1px solid color-mix(in srgb,var(--qc,var(--gold)) 48%,rgba(201,174,116,.24));padding:2px}
+.card .rar{font-family:var(--f-ui);font-size:11px;letter-spacing:.04em;color:var(--muted);margin-top:2px}
+.card .atk{font-family:var(--f-ui);font-size:13.5px;margin-top:6px;padding-top:5px;border-top:1px solid rgba(201,174,116,.14);color:var(--text)}
+.card .up{color:var(--jade)} .card .down{color:var(--crimson-hi)}
+.card .aff{color:#b7cbe0;margin-top:3px}
+.card .sk{margin-top:5px;padding-top:5px;border-top:1px solid rgba(201,174,116,.11);color:var(--muted);font-family:var(--f-ui);font-size:11.5px;line-height:1.48}
+.card .sk.dim{color:var(--ash)}
+.card .sk b{font-family:var(--f-ui);color:var(--gold-hi);font-weight:600}
+.card .sk.lore{font-family:var(--f-ui);color:var(--ash);font-style:italic}.card .sk.lore small{font-style:normal;color:var(--ash)}
 .pstats{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
 .pstats b{color:var(--text);font-weight:400}
 #bagGrid,.baggrid{display:grid;grid-template-columns:repeat(auto-fill,46px);gap:5px;min-height:46px}
@@ -597,192 +603,572 @@ button.fneed{width:100%;text-align:left;font-family:var(--font)}
 #invMenu .cwrap{flex:1 1 auto;min-height:0;display:grid;gap:12px}
 #invMenu .cwrap>section{min-height:0;overflow:hidden}
 #invMenu .cwrap.v-char{grid-template-columns:236px minmax(0,1fr)}
-#invMenu .cwrap.v-swap{grid-template-columns:200px minmax(0,1fr) minmax(0,300px)}
-#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,290px)}
-#invMenu .v-char .cmid,#invMenu .v-bag .cdoll,#invMenu .v-bag #swapTabs,#invMenu .v-swap #bagTabs{display:none}
-/* 左：小小的角色（框起來當頭像）＋ 六格排 3×2（武器 戒 墜 / 防具 印 燈）。角色頁和換裝頁同一欄 */
-#invMenu .cdoll{display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px;background:#0003;border:2px solid var(--line)}
-#invMenu .dollbox{position:relative;flex:none;width:100%;height:190px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 88%,#00000088 0,transparent 32%),radial-gradient(ellipse at 50% 45%,#3a2a5a 0%,#1d1828 72%);border:2px solid #4d416688;box-shadow:none}
-#invMenu #doll{width:auto;height:176px;aspect-ratio:171/198;max-width:100%;image-rendering:pixelated}
-#invMenu #eqSlots{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:12px 10px}
-#invMenu [data-eq=weapon]{grid-area:1/1}#invMenu [data-eq=t0]{grid-area:1/2}#invMenu [data-eq=t1]{grid-area:1/3}
-#invMenu [data-eq=armor]{grid-area:2/1}#invMenu [data-eq=t2]{grid-area:2/2}#invMenu [data-eq=t3]{grid-area:2/3}
-#invMenu .v-swap .dollbox{height:176px}#invMenu .v-swap #doll{height:160px}
-#invMenu .v-swap .eqslot small{display:none}
-#invMenu .v-swap .eqslot .ei{width:50px;height:50px}#invMenu .v-swap .eqslot .ei img.ic{width:38px;height:38px}
 body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）：選單打開時藏起來，不要蓋住面板 */
-/* 六格下面的補給（藥水；之後藍瓶、魔力） */
-#supply{width:100%;display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:10px;border-top:1px dashed #4d416688}
-#invMenu .v-swap #supply{display:none}
-.sup{display:grid;grid-template-columns:24px auto 1fr;align-items:center;column-gap:8px;font-size:13px;color:var(--muted)}
-.sup img{width:24px;height:24px;image-rendering:pixelated;grid-row:span 2}
-.sup b{font-weight:400;font-size:17px;text-align:right;font-variant-numeric:tabular-nums}.sup b small{font-size:12px;color:var(--muted)}
-.supbar{grid-column:2/4;height:4px;background:#0008;position:relative}.supbar u{position:absolute;left:0;top:0;bottom:0}
-/* 裝備欄 */
-#invMenu .eqslot{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;min-height:0;position:relative}
-#invMenu .eqslot .ei{overflow:visible;max-width:none;white-space:normal;line-height:normal;position:relative;width:60px;height:60px;display:grid;place-items:center;border:2px solid var(--line);background:#0d0a14;box-shadow:0 0 0 2px #0008}
-#invMenu .eqslot .ei img.ic{width:44px;height:44px;image-rendering:pixelated;background:none;border:0}
-#invMenu .eqslot.empty .ei{border-style:dashed;background:#0006}
-#invMenu .eqslot .ghost{color:#4d4166}
-#invMenu .eqslot small{font-size:11px;line-height:1.2;max-width:76px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);text-shadow:1px 1px 0 #000}
-#invMenu .eqslot.dim{opacity:.32;filter:grayscale(.7)}
-#invMenu .eqslot.bad::after{right:-4px;top:-6px}
-/* 正在換的那格：白色虛線框一直繞（不跟品質的藍紫金紅撞色）＋ 上面一個 ▼ 在跳 */
-#invMenu .eqslot.hot .ei::after{content:'';position:absolute;inset:-7px;pointer-events:none;
-  background-image:linear-gradient(90deg,#fff 50%,transparent 50%),linear-gradient(90deg,#fff 50%,transparent 50%),linear-gradient(0deg,#fff 50%,transparent 50%),linear-gradient(0deg,#fff 50%,transparent 50%);
-  background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-size:8px 2px,8px 2px,2px 8px,2px 8px;background-position:0 0,0 100%,0 0,100% 0;animation:ants .5s linear infinite}
-@keyframes ants{to{background-position:8px 0,-8px 100%,0 -8px,100% 8px}}
-#invMenu .eqslot .arr{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:400;color:#fff;text-shadow:1px 1px 0 #000;animation:arrbob .6s ease-in-out infinite alternate;pointer-events:none}
-@keyframes arrbob{to{top:-17px}}
-@media (prefers-reduced-motion:reduce){#invMenu .eqslot.hot .ei::after,#invMenu .eqslot .arr{animation:none}}
-/* 套裝記號（格子、裝備欄共用）：左上 = 套裝圖騰，右下 = 部位剪影，底部一點點套裝色 */
-.sem{position:absolute;left:-2px;top:-2px;width:17px;height:17px;display:grid;place-items:center;background:#0b0812;border:2px solid;pointer-events:none;z-index:1}
-.srb{position:absolute;left:-2px;top:-2px;font-style:normal;font-size:10px;line-height:13px;padding:0 2px;background:#0b0812;border:2px solid #c9a6ff;color:#fff;pointer-events:none;z-index:1}
-.spart{position:absolute;right:2px;bottom:2px;color:#d8cdea;opacity:.8;pointer-events:none;filter:drop-shadow(1px 1px 0 #000)}
-.tset{background:linear-gradient(to top,color-mix(in srgb,var(--sc) 26%,transparent),transparent 72%),#0d0a14}
-.slot.tset.pick{background:#3a1d24}
-.rbtxt{background:linear-gradient(90deg,#ff7a9a,#ffd36a,#7affc4,#7ab4ff,#d48aff);-webkit-background-clip:text;background-clip:text;color:transparent}
-/* 中：篩選鈕 + 清單 */
-#invMenu .cmid{display:flex;flex-direction:column}
-.swtabs button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
-.swtabs button.on{color:#fff;border-color:#fff;background:#2c2640}
-.cpart{flex:none}
-#invMenu #bagGrid{flex:1 1 auto;min-height:0;overflow-y:auto;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;align-content:start;padding:4px}
-.slot.cur::before{content:'裝備中';position:absolute;left:-2px;right:-2px;bottom:-2px;font-size:10px;line-height:13px;text-align:center;background:#000b;color:var(--muted);pointer-events:none}
-/* 右：數值 / 比較卡 + 按鈕 */
-#invMenu .cinfo{display:flex;flex-direction:column}
-#invMenu .cinfo .cscroll{flex:1 1 auto;min-height:0;overflow-y:auto}
-.seltag{font-size:12px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
-#invMenu .cinfo .card.det{margin-bottom:6px}#invMenu .card.det .srule{display:none}   /* 套裝規則那句：下面的套裝區已經寫了，不重複 */#invMenu .card.det .iname{display:flex;font-size:16px}   /* 右欄直接放詳細資訊卡：以前上面有標題卡所以藏起來的名字，現在要顯示 */
-.chint{font-size:13px;color:var(--muted);line-height:1.7;padding:10px 4px}
-.setbox.snew{border-color:var(--sc);background:color-mix(in srgb,var(--sc) 8%,#0006)}
-.cbtns{flex:none;display:flex;gap:8px;margin-top:8px}
-.cbtns button{flex:1;padding:9px 6px;font-size:15px;background:var(--panel2);border:2px solid var(--line);color:var(--text);white-space:nowrap}
-.cbtns .go{flex:2;border-color:var(--gold);color:var(--gold);background:#3a2e1c}
-.cbtns button:disabled{opacity:.5}
-.cbtns .salv{font-size:13px;color:#ffb0b8;border-color:#8a3446;background:#2a1820}.cbtns .salv.arm{background:#6a1d2e;color:#fff}
-.cbtns .gain{white-space:nowrap}.cbtns .gain svg{vertical-align:-2px}
-/* 角色頁右欄（12-03 B 版）：上面「數值＋負重」跟「能力值」並排，下面套裝（每階說明都寫出來） */
-#invMenu .ctop{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:6px;margin-bottom:6px}
-#invMenu .ctop .cbox{margin:0}
-#invMenu .cstat{display:flex;flex-direction:column;gap:5px}
-#invMenu .kv3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#invMenu .kv3 div{display:flex;align-items:baseline;justify-content:space-between;gap:4px;padding:1px 6px;background:#0005;border:1px solid #322a44;font-size:12px;color:var(--muted)}
-#invMenu .kv3 b{font-weight:400;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums}
-#invMenu .kv3 .hp b{color:#ff8a8a}#invMenu .kv3 .atk b{color:var(--gold)}#invMenu .kv3 .df b{color:#9ac8ff}
-#invMenu .loadln{display:flex;flex-direction:column;justify-content:center;gap:0;font-size:12px;color:var(--muted);flex:1}
-#invMenu .loadln .lh{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#invMenu .loadln b{font-weight:400;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
-/* 負重檔位：四個純文字（沒有框、沒有底色 → 不像能點的按鈕），中間用 › 表示越來越重；現在那個用檔位色＋◆ 發光 */
-#invMenu .ltier{display:flex;align-items:baseline;gap:0;font-size:12px;line-height:1.3;pointer-events:none}
-#invMenu .ltier i{font-style:normal;color:#5d5270;white-space:nowrap}
-#invMenu .ltier i+i::before{content:'▶';color:#8a7fa0;font-size:8px;margin:0 6px;vertical-align:1px}   /* 往右越來越重 */
-#invMenu .ltier i.on{color:var(--tc);text-shadow:0 0 6px color-mix(in srgb,var(--tc) 70%,transparent)}
-#invMenu .ltier i.on::after{content:'◆';font-size:9px;margin-left:3px;vertical-align:1px}
-#invMenu .loadln .ld{font-size:11px;line-height:1.2;color:#a99db8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#invMenu .attrbox{display:flex;flex-direction:column;justify-content:center}
-#invMenu .attrbox .lbl{margin-bottom:4px}
-#invMenu #attrList{grid-template-columns:1fr 1fr;gap:3px 22px}
-#invMenu .attr{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:0 2px;font-size:12px;color:var(--muted);border-bottom:1px solid #2a2338}
-#invMenu .attr b{font-size:13px;color:var(--text)}#invMenu .attr b em{font-style:normal;font-size:11px}
-/* 緊湊版（電腦、手機共用，比例約 2 : 1）：border-box 讓 --mx / --my 真的是實際留邊，不會被 padding+border 吃掉 */
+
+/* 套裝記號（背包格子、星環共用）：無方框懸浮星紋徽章，安全內縮避開 45° 切角 */
+.sem,.srb{position:absolute;left:4px;top:4px;display:grid;place-items:center;background:none;border:0;padding:0;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.95))}
+.spart{position:absolute;right:4px;bottom:4px;color:rgba(208,218,240,.62);pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.95))}
+.slot.cur .spart{bottom:15px}
+.semb{display:block;flex:none}
+.ring-totem .semb{filter:drop-shadow(0 0 12px color-mix(in srgb,var(--aura,#7cb4ff) 55%,transparent)) drop-shadow(0 2px 6px rgba(0,0,0,.7))}
+.ring-totem .dual-emb{display:flex;align-items:center;gap:6px}
+.sa-hd .semb{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--sc,var(--gold)) 42%,transparent))}
+.slot.cur::before{content:'裝備中';position:absolute;left:0;right:0;bottom:0;font-family:var(--f-ui);font-size:9px;letter-spacing:.08em;line-height:13px;text-align:center;background:linear-gradient(180deg,rgba(12,11,16,.2),rgba(12,11,16,.94));color:var(--gold-hi);pointer-events:none;z-index:3}
+.rbtxt{background:linear-gradient(90deg,#e4c4cf,#f0dfb4,#b4dcd0,#b6c8e8,#d8c4eb);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* 新制星飾典藏圖卡（背包、換裝、地上拾取卡共用） */
+.card.stcard{position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--qc) 46%,rgba(201,174,116,.24));background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--qc) 15%,transparent),transparent 58%),linear-gradient(180deg,#18151f,#100f15);box-shadow:inset 0 1px 0 rgba(240,223,180,.14)}
+.card.stcard.tc-red{background:radial-gradient(ellipse at 50% 100%,rgba(204,77,88,.2),transparent 58%),radial-gradient(ellipse at 50% 0%,rgba(204,77,88,.14),transparent 55%),linear-gradient(180deg,#1b1318,#100e13)}
+.card.stcard.tc-rbow{border-color:rgba(221,208,238,.58);background:radial-gradient(ellipse at 50% 10%,rgba(217,201,232,.18),transparent 56%),linear-gradient(180deg,#191522,#100f15)}
+.st-main{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0}
+.st-main span{font-family:var(--f-disp);font-size:12px;letter-spacing:.1em;color:var(--muted)}.st-main b{font-family:var(--f-num);font-weight:700;font-size:21px;line-height:1.05;color:var(--gold-hi);font-variant-numeric:tabular-nums}
+.st-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(201,174,116,.1);font-family:var(--f-ui);font-size:11.5px;color:var(--muted)}
+.st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;color:var(--jade);font-variant-numeric:tabular-nums}
+.st-sub.mech b{color:var(--crimson-hi)}.sdice{flex:none;color:var(--jade)}
+.st-perk{margin-top:5px;padding:5px 8px;border-left:2px solid var(--qc);background:linear-gradient(90deg,color-mix(in srgb,var(--qc) 13%,transparent),transparent 90%);font-family:var(--f-ui);font-size:11.5px;color:var(--text);line-height:1.4}
+
+/* ================= 角色選單：滿版星霧舞台（原神 × 法環無框沉浸 × 星晶鉛俐落黑） ================= */
 #invMenu{container:inv / size}
-#invMenu.panel.char{box-sizing:border-box;width:min(880px,calc(100% - 2 * var(--mx)));height:min(436px,calc(100% - 2 * var(--my)));padding:10px 12px 12px}
-/* 手機橫放：往中間縮一點、四邊都看得到暗底（border-box 下 --mx / --my 是真正的留邊） */
-@media (max-height:500px){#invMenu.panel.char{--mx:max(28px,calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) + 10px));--my:max(12px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 6px));padding:6px 8px 8px}}
-@media (max-height:375px){#invMenu.panel.char{--my:max(8px,calc(max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)) + 4px))}}
-#invMenu .ph{margin-bottom:5px}.ctabs button{padding:2px 10px;font-size:14px}.crumb{font-size:13px}
-#invMenu .cwrap{gap:8px}
-/* 左欄：角色圖縮成剩下的高度，下面六格＋藥水（border-box 避免內容微溢位） */
-#invMenu .dollbox{box-sizing:border-box;height:auto;flex:1 1 0;min-height:60px;position:relative;overflow:hidden}#invMenu #doll,#invMenu .v-swap #doll{position:absolute;inset:0;margin:auto;width:auto;height:auto;max-width:100%;max-height:100%}   /* 同時限制寬高上限、兩邊 auto 才不會在窄框（換裝頁）被壓扁 */#invMenu .v-swap .dollbox{height:auto}
-#invMenu .cdoll{box-sizing:border-box;gap:6px;padding:7px 5px}
-#invMenu .eqslot .ei{width:44px;height:44px}#invMenu .eqslot .ei img.ic{width:32px;height:32px}
-#invMenu #eqSlots{gap:4px 5px}#invMenu .eqslot small{font-size:10px;max-width:54px;letter-spacing:-.02em}
-/* 換裝頁左欄：上方留空間給跳動的 ▼ 箭頭（不撞角色框），虛線框略收不超出欄寬 */
-#invMenu .v-swap .eqslot .ei{width:36px;height:36px}#invMenu .v-swap .eqslot .ei img.ic{width:27px;height:27px}
-#invMenu .v-swap #eqSlots{gap:10px 5px;padding:12px 2px 4px}
-#invMenu .v-swap .eqslot.hot .ei::after{inset:-4px}
-#invMenu .v-swap .eqslot .arr{top:-15px;font-size:11px;animation-name:arrbob2}
-@keyframes arrbob2{to{top:-12px}}
-#invMenu .cwrap.v-char{grid-template-columns:176px minmax(0,1fr)}
-#invMenu .cwrap.v-swap{grid-template-columns:156px minmax(0,1fr) minmax(0,260px)}
-#invMenu .cwrap.v-bag{grid-template-columns:minmax(0,1fr) minmax(0,260px)}
-#invMenu #supply{padding-top:6px;gap:4px}.sup img{width:20px;height:20px}.sup b{font-size:15px}
-/* 右欄：套裝（開了的階用亮字、還沒開的維持灰）；換裝預覽別套時至少留 1 階說明讓玩家知道新套裝做什麼 */
-#invMenu .cbox{box-sizing:border-box;padding:4px 8px;margin-bottom:5px}#invMenu .cbox .lbl{font-size:11px;margin-bottom:2px}
-#invMenu .setbox{gap:2px}#invMenu .setbox .srow{padding:1px 6px}#invMenu .v-char .setbox{gap:6px}#invMenu .v-char .setbox .srow{padding:3px 8px}   /* 角色頁：三階分開一點（換裝 / 背包上面有物品卡，維持緊的） */
-#invMenu .setbox .srow .sgauge{height:18px;width:auto}#invMenu .setbox .srow b{font-size:14px}#invMenu .setbox .srow>div>small{font-size:13px;line-height:1.3;color:#ddd4ea}#invMenu .setbox .srow:not(.on)>div>small{color:#8a7fa0}
-#invMenu .setbox .srow em{font-size:12px}#invMenu .setbox>.lbl{font-size:13px}
-#invMenu .v-swap .setbox .srow>div>small,#invMenu .v-bag .setbox .srow>div>small{display:none}
-#invMenu .v-swap .setbox.snew .lbl+.srow>div>small{display:block;font-size:11px;line-height:1.3;margin-top:1px;color:#ddd4ea}
-#invMenu .v-swap .setbox.snew .lbl+.srow:not(.on) b{color:#b7acd0}
-#invMenu .v-swap .setbox.snew .lbl+.srow:not(.on)>div>small{color:#8f84a8}
-/* 面板矮（手機橫放或 780×360）：看容器本身高度，自動微縮套裝行距與內距，保證零捲動 */
-@container inv (max-height:385px){
-  #invMenu .ctop{margin-bottom:4px}#invMenu #attrList{gap:2px 16px}
-  #invMenu .v-char .setbox{gap:3px}#invMenu .v-char .setbox .srow{padding:2px 7px}#invMenu .setbox .srow b{font-size:13px}#invMenu .setbox .srow>div>small{font-size:12px;line-height:1.25}#invMenu .setbox .srow em{font-size:11px}#invMenu .setbox>.lbl{font-size:12px}
-  #invMenu .v-swap .setbox .srow b,#invMenu .v-bag .setbox .srow b{font-size:12px}
+#invMenu.panel.char{
+  position:fixed; inset:0; left:0; top:0; transform:none; z-index:12;
+  width:100%; height:100%; max-height:none; padding:0; box-sizing:border-box;
+  display:grid; place-items:center;
+  border:0; border-radius:0; box-shadow:none; overflow:hidden;
+  background:
+    radial-gradient(ellipse 42% 58% at 46% 50%,color-mix(in srgb,var(--aura,#7cb4ff) 14%,transparent) 0%,transparent 72%),
+    linear-gradient(90deg,rgba(8,10,18,.90) 0%,rgba(10,13,22,.78) 24%,rgba(12,15,25,.56) 47%,rgba(10,13,22,.82) 70%,rgba(8,10,18,.93) 100%),
+    linear-gradient(180deg,rgba(8,10,18,.58) 0%,rgba(10,13,22,.28) 50%,rgba(7,9,16,.68) 100%);
+  animation:invStageIn .22s var(--ease);
 }
-@container inv (max-height:355px){
-  #invMenu .v-char .setbox{gap:2px}#invMenu .v-char .setbox .srow{padding:1px 6px}
+@keyframes invStageIn{from{opacity:0;transform:scale(1.012)}to{opacity:1;transform:none}}
+/* 極淡星霧粒子層：讓開闊舞台有呼吸感，不搶前景文字 */
+#invMenu .inv-stars{
+  position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 24%,rgba(255,244,206,.75),transparent 65%),
+    radial-gradient(1px 1px at 31% 72%,rgba(170,210,255,.7),transparent 65%),
+    radial-gradient(1.5px 1.5px at 42% 18%,rgba(255,236,178,.8),transparent 65%),
+    radial-gradient(1px 1px at 53% 81%,rgba(180,214,255,.65),transparent 65%),
+    radial-gradient(1.5px 1.5px at 61% 29%,rgba(255,246,214,.65),transparent 65%),
+    radial-gradient(1px 1px at 78% 16%,rgba(166,204,255,.6),transparent 65%),
+    radial-gradient(1.5px 1.5px at 84% 76%,rgba(255,228,158,.55),transparent 65%),
+    radial-gradient(1px 1px at 25% 48%,rgba(255,255,255,.55),transparent 65%),
+    radial-gradient(1px 1px at 49% 38%,rgba(195,224,255,.5),transparent 65%);
+  animation:starDrift 16s ease-in-out infinite alternate;
 }
-/* 詳細資訊卡、按鈕 */
-#invMenu .card.det{font-size:11px;line-height:1.4;padding:4px 7px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:28px;height:28px}#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
-#invMenu .cbtns button{padding:6px 4px;font-size:13px}#invMenu .cbtns{margin-top:5px}
+@keyframes starDrift{from{opacity:.42;transform:translateY(0)}to{opacity:.72;transform:translateY(-6px)}}
+.touch #invMenu .inv-stars{animation:none;opacity:.52}
+@media (prefers-reduced-motion:reduce){#invMenu.panel.char,#invMenu .inv-stars,#invMenu .astrolabe{animation:none}}
 
-/* ---- 套裝框 A 版（12-03）：套裝圖騰＋名字＋4 個部位剪影；三階用左邊一條線串起來，開到哪亮到哪 ---- */
-#invMenu .setbox.sA .lbl{display:flex;align-items:center;gap:7px;font-size:13px;padding-bottom:5px;margin-bottom:4px;border-bottom:1px solid #3a315088;color:var(--text)}
-#invMenu .setbox.sA.on .lbl{border-bottom-color:color-mix(in srgb,var(--sc) 32%,#3a3150)}
-#invMenu .sA .lbl .semb{flex:none}
-#invMenu .sA.on .lbl .semb{filter:drop-shadow(0 0 4px var(--sc))}
-#invMenu .sA .snm{color:var(--sc);font-size:15px}
-#invMenu .sA .ssrc{font-size:11px;color:var(--muted)}
-#invMenu .sA .sparts{margin-left:auto;display:flex;gap:3px}
-#invMenu .sA .sparts svg.off{color:#3a3150}
-#invMenu .sA .sparts svg.on{filter:drop-shadow(0 0 2px currentColor)}
-#invMenu .sA .sst{font-size:12px;color:#0d1a18;background:var(--sc);padding:0 7px;box-shadow:0 0 8px var(--sc);white-space:nowrap}
-#invMenu .sA .snot{font-size:12px;color:var(--muted);white-space:nowrap}
-#invMenu .sA .sban{white-space:nowrap}
-#invMenu .setbox.sA.on{border-color:color-mix(in srgb,var(--sc) 55%,#3a3150);box-shadow:inset 0 0 26px color-mix(in srgb,var(--sc) 9%,transparent)}
-/* 每一階：左邊節點（亮 = 開了），右邊標題（品質色）＋說明 */
-#invMenu .setbox.sA .srow{grid-template-columns:20px 1fr;gap:6px;background:none;border:0;border-left:2px solid transparent;padding:2px 8px 2px 2px;position:relative}
-#invMenu .setbox.sA .srow.on{background:linear-gradient(90deg,color-mix(in srgb,var(--sc) 13%,transparent),transparent 75%);border-left-color:var(--sc)}
-#invMenu .sA .srow.on b{color:var(--qc)}#invMenu .sA .srow:not(.on) b{color:#7c7292}
-#invMenu .sA .srow.on>div>small{color:#c9bfd8;margin-top:2px}#invMenu .sA .srow:not(.on)>div>small{color:#786e90;margin-top:1px}
-#invMenu .v-char .setbox.sA{gap:8px;padding:7px 10px 8px}
-#invMenu .v-char .setbox.sA .srow{padding:3px 8px 3px 3px}
-#invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-17px}
-#invMenu .sA .snode{position:relative;align-self:stretch}
-#invMenu .sA .snode::before{content:'';position:absolute;left:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#15111f;border:2px solid #4d4166;z-index:1}
-#invMenu .sA .srow.on .snode::before{background:var(--sc);border-color:#eafff9;box-shadow:0 0 7px var(--sc)}
-#invMenu .sA .srow:not(:last-child) .snode::after{content:'';position:absolute;left:8px;top:12px;bottom:-14px;width:3px;background:#2c2440}
-#invMenu .sA .srow.on:has(+ .srow.on) .snode::after{background:var(--sc);box-shadow:0 0 5px var(--sc)}   /* 下一階也開了 → 中間這段線亮 */
+/* 兩端淡出星線（取代實心方框分隔） */
+#invMenu .cx-rule{position:relative;height:1px;width:100%;flex:none;background:linear-gradient(90deg,transparent 0%,rgba(165,192,238,.20) 14%,rgba(255,210,87,.42) 50%,rgba(165,192,238,.20) 86%,transparent 100%)}
+#invMenu .cx-rule.gem::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;background:var(--gold-hi);transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 8px rgba(255,210,87,.7)}
+#invMenu .cx-rule.soft{background:linear-gradient(90deg,rgba(165,192,238,.22) 0%,rgba(165,192,238,.12) 55%,transparent 100%)}
 
-#invMenu .sA .lbl{flex-wrap:wrap;row-gap:2px}#invMenu .sA .snm,#invMenu .sA .ssrc{white-space:nowrap}
-/* 換裝 / 背包的右欄比較窄：不寫出處，狀態（啟動中 / 換上後…）換到第二行 */
-#invMenu .v-swap .sA .ssrc,#invMenu .v-bag .sA .ssrc{display:none}
-#invMenu .v-swap .sA :is(.sst,.snot,.sban),#invMenu .v-bag .sA :is(.sst,.snot,.sban){order:9;white-space:normal;font-size:11px}
-#invMenu .v-swap .sA .snm,#invMenu .v-bag .sA .snm{font-size:14px}
-#invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:5px;padding-top:5px;padding-bottom:6px;margin-bottom:0}
-#invMenu :is(.v-swap,.v-bag) .setbox.sA .lbl{padding-bottom:5px;margin-bottom:3px;border-bottom:1px solid #3a315088}
-#invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:2px 6px 2px 2px}
-#invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-11px}
-#invMenu .cscroll>.cbox:last-child{margin-bottom:0}
-@container inv (max-height:385px){
-  #invMenu .v-char .setbox.sA{gap:4px;padding:4px 8px 5px}
-  #invMenu .v-char .setbox.sA .lbl{padding-bottom:3px;margin-bottom:2px}
-  #invMenu .v-char .setbox.sA .srow{padding:2px 7px 2px 2px}
-  #invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-11px}
-  #invMenu :is(.v-swap,.v-bag) .card.det{margin-bottom:4px;padding:3px 7px}
-  #invMenu :is(.v-swap,.v-bag) .setbox.sA{gap:3px;padding-top:3px;padding-bottom:4px}
-  #invMenu :is(.v-swap,.v-bag) .setbox.sA .lbl{padding-bottom:3px;margin-bottom:2px}
-  #invMenu :is(.v-swap,.v-bag) .setbox.sA .srow{padding:1px 6px 1px 2px}
-  #invMenu :is(.v-swap,.v-bag) .sA .srow:not(:last-child) .snode::after{bottom:-8px}
+/* 舞台右上角關閉鈕（跟著內容舞台收緊，電腦大螢幕不會孤立飄在角落） */
+#invMenu .inv-close{
+  position:absolute; right:18px; top:14px; z-index:18;
+  width:32px; height:32px; display:grid; place-items:center; padding:0;
+  color:rgba(232,238,252,.72); background:rgba(14,18,30,.64);
+  border:1px solid rgba(160,186,232,.26);
+  clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px);
+  transition:all .16s var(--ease);
 }
-@container inv (max-height:355px){
-  #invMenu .v-char .setbox.sA{gap:2px;padding:3px 7px 3px}
-  #invMenu .v-char .setbox.sA .lbl{padding-bottom:2px;margin-bottom:1px}
-  #invMenu .v-char .setbox.sA .srow{padding:1px 6px 1px 2px}
-  #invMenu .v-char .sA .srow>div>small{margin-top:0}
-  #invMenu .v-char .sA .srow:not(:last-child) .snode::after{bottom:-8px}
+#invMenu .inv-close:hover{color:var(--gold-hi);border-color:var(--gold);background:rgba(255,210,87,.14)}
+#invMenu .inv-close-sm{width:26px;height:26px;display:grid;place-items:center;background:none;border:1px solid transparent;color:var(--muted);padding:0}
+#invMenu .inv-close-sm:hover{color:var(--gold-hi);border-color:var(--line)}
+
+/* 主排版：以手機橫屏緊湊比例為基準，電腦上收緊置中（880×460），零大片無意義留白 */
+#invMenu .cwrap{
+  position:relative; z-index:2; width:min(880px,100%); height:min(460px,100%); box-sizing:border-box;
+  padding:16px 24px;
+  display:grid; grid-template-columns:144px minmax(220px,.92fr) minmax(320px,1.08fr); gap:0 22px; overflow:hidden;
 }
+#invMenu .cwrap.v-swap,#invMenu .cwrap.v-bag{grid-template-columns:144px minmax(0,1.08fr) minmax(268px,.92fr); gap:0 20px}
+
+/* 第一欄：無底框懸浮導覽（原神式光帶選中態） */
+#invMenu .sidenav{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:12px 0 8px;background:none;min-height:0}
+#invMenu .sidenav::after{display:none}
+#invMenu .nav-brand{
+  position:relative; display:flex; align-items:center; gap:8px; padding:0 8px 16px; margin-bottom:10px;
+  font-family:var(--f-disp); font-size:12px; font-weight:500; letter-spacing:.22em; color:rgba(255,226,140,.85);
+}
+#invMenu .nav-brand::after{content:'';position:absolute;left:8px;right:12px;bottom:0;height:1px;background:linear-gradient(90deg,rgba(255,210,87,.42),rgba(155,185,235,.14) 60%,transparent)}
+#invMenu .nav-brand svg{color:var(--gold);opacity:.9;flex:none}
+#invMenu .nav-list{display:flex;flex-direction:column;gap:6px}
+#invMenu .nav-btn{
+  position:relative; display:flex; align-items:center; gap:11px; width:100%; padding:10px 12px 10px 22px;
+  font-family:var(--f-disp); font-size:15px; font-weight:500; letter-spacing:.12em;
+  color:rgba(216,225,244,.56); background:none; border:0; text-align:left; white-space:nowrap;
+  transition:color .2s var(--ease),transform .2s var(--ease),background .2s var(--ease);
+}
+#invMenu .nav-btn svg{opacity:.52;flex:none;transition:opacity .2s,color .2s}
+#invMenu .nav-btn small{margin-left:auto;font-family:var(--f-num);font-size:12px;letter-spacing:.03em;color:rgba(176,190,218,.46)}
+#invMenu .nav-btn:hover{color:rgba(244,247,255,.92);transform:translateX(3px)}
+#invMenu .nav-btn:hover svg{opacity:.88}
+#invMenu .nav-btn.on{
+  color:#fffdf6; font-weight:600; background:none;
+  text-shadow:0 0 14px rgba(255,220,126,.32);
+  transform:translateX(4px);
+}
+#invMenu .nav-btn.on svg{opacity:1;color:var(--gold-hi)}
+#invMenu .nav-btn.on small{color:var(--gold-hi)}
+#invMenu .nav-btn.on::before{
+  content:''; position:absolute; left:6px; top:50%; width:5px; height:5px;
+  background:var(--gold-hi); transform:translateY(-50%) rotate(45deg);
+  box-shadow:0 0 8px var(--gold);
+}
+#invMenu .nav-btn.on::after{
+  content:''; position:absolute; left:22px; right:18px; bottom:2px; height:1px;
+  background:linear-gradient(90deg,var(--gold) 0%,transparent 100%);
+}
+#invMenu .nav-foot{
+  position:relative; display:flex; flex-direction:column; gap:6px; padding:14px 8px 4px;
+  border-top:0;
+}
+#invMenu .nav-foot::before{content:'';position:absolute;left:8px;right:12px;top:0;height:1px;background:rgba(165,192,238,.18)}
+#invMenu .nav-coins{display:flex;flex-direction:column;gap:8px}
+#invMenu .nc-row{display:flex;align-items:center;gap:8px;padding:2px 2px;background:none;border:0}
+#invMenu .nc-row.gold{--nc:var(--gold)}
+#invMenu .nc-row.soul{--nc:var(--soul)}
+#invMenu .nc-row .hi{width:16px;height:16px;flex:none;vertical-align:0}
+#invMenu .nc-row span{font-family:var(--f-disp);font-size:12px;letter-spacing:.1em;color:var(--muted)}
+#invMenu .nc-row b{margin-left:auto;font-family:var(--f-num);font-weight:700;font-size:19px;line-height:1;font-variant-numeric:tabular-nums}
+#invMenu .nc-row.gold b{color:#ffe694}
+#invMenu .nc-row.soul b{color:#d8c8ff}
+
+/* 第二欄：開闊中央星盤舞台（無分隔牆、角色與旋轉星盤同心對齊） */
+#invMenu .cmid-stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 10px;min-height:0;overflow:visible}
+#invMenu .cmid-stage::after{display:none}
+#invMenu .astrolabe{
+  position:absolute; left:50%; top:50%; width:276px; height:276px;
+  transform:translate(-50%,-50%); pointer-events:none; will-change:transform;
+  color:var(--gold-hi); opacity:.15; animation:astroSpin 96s linear infinite;
+}
+@keyframes astroSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+#invMenu .dollbox{position:relative;z-index:2;width:100%;flex:1 1 0;min-height:110px;max-height:296px;display:grid;place-items:center;background:none;border:0;box-shadow:none;overflow:visible}
+#invMenu .dollbox::before{
+  content:''; position:absolute; bottom:10px; left:50%; transform:translateX(-50%);
+  width:196px; height:34px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--aura,#7cb4ff) 24%,rgba(255,210,87,.18)) 0%,rgba(124,180,255,.06) 52%,transparent 76%);
+  box-shadow:0 0 36px color-mix(in srgb,var(--aura,#7cb4ff) 20%,transparent);
+}
+#invMenu .dollbox::after{
+  content:''; position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+  width:144px; height:18px; border-radius:50%; pointer-events:none;
+  border:1px solid rgba(255,222,140,.22);
+}
+#invMenu #doll{
+  position:relative; z-index:2; width:auto; height:auto; max-width:100%; max-height:92%; aspect-ratio:171/198;
+  image-rendering:pixelated;
+  filter:drop-shadow(0 14px 18px rgba(0,0,0,.8)) drop-shadow(0 0 22px color-mix(in srgb,var(--aura,#7cb4ff) 16%,transparent));
+}
+#invMenu .hero-sub{position:relative;z-index:2;margin-top:10px;text-align:center;flex:none}
+#invMenu .hero-sub b{display:block;font-family:var(--f-disp);font-weight:600;font-size:15px;letter-spacing:.12em;color:var(--text);text-shadow:0 2px 12px rgba(0,0,0,.75)}
+#invMenu .hero-sub small{display:block;font-family:var(--f-ui);font-size:11.5px;letter-spacing:.1em;color:var(--muted);margin-top:3px;opacity:.78}
+
+/* 四象星環（動態星座連線＋雙星分色光弧＋四星結界點火，與背景星盤完全同心） */
+#invMenu .ring-wrap{position:relative;z-index:2;display:grid;place-items:center;width:100%;height:100%}
+#invMenu .ring-stage{position:relative;width:248px;height:248px;display:grid;place-items:center}
+#invMenu .ring-aura{position:absolute;inset:28px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .3s var(--ease)}
+#invMenu .ring-stage.is-on .ring-aura{
+  opacity:.65;
+  background:radial-gradient(circle,color-mix(in srgb,var(--c1) 14%,transparent) 0%,transparent 68%);
+}
+#invMenu .ring-stage.is-dual .ring-aura{
+  opacity:.7;
+  background:
+    radial-gradient(circle at 66% 34%,color-mix(in srgb,var(--c1) 16%,transparent) 0%,transparent 52%),
+    radial-gradient(circle at 34% 66%,color-mix(in srgb,var(--c2) 16%,transparent) 0%,transparent 52%);
+}
+#invMenu .ring-stage.is-full .ring-aura{
+  opacity:.8;
+  background:radial-gradient(circle,color-mix(in srgb,var(--c1) 20%,transparent) 0%,transparent 70%);
+  animation:ringPulse 3.2s ease-in-out infinite;
+}
+@keyframes ringPulse{0%,100%{transform:scale(.96);opacity:.82}50%{transform:scale(1.04);opacity:1}}
+
+#invMenu .ring-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#invMenu .ring-fx .rf-base{stroke:rgba(165,192,238,.22);stroke-width:1}
+#invMenu .ring-fx .rf-inner{stroke:rgba(165,192,238,.14);stroke-width:.8;stroke-dasharray:2 5}
+#invMenu .ring-fx .rf-tick{stroke:rgba(255,222,140,.28);stroke-width:1}
+#invMenu .ring-fx .rf-glow{stroke:var(--fc);stroke-width:6;stroke-linecap:round;opacity:.22}
+#invMenu .ring-fx .rf-core{stroke:var(--fc);stroke-width:1.6;stroke-linecap:round;opacity:.88}
+#invMenu .ring-fx .rf-flow{stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-dasharray:16 42;opacity:.92;animation:rfFlow 2.2s linear infinite}
+#invMenu .ring-fx .rf-chord{stroke:var(--fc);stroke-width:1;stroke-dasharray:4 4;opacity:.62}
+#invMenu .ring-fx .rf-tether{stroke:var(--fc);stroke-width:.9;opacity:.34}
+#invMenu .ring-fx .rf-star-glow{stroke:var(--fc);stroke-width:5;stroke-linejoin:round;opacity:.18}
+#invMenu .ring-fx .rf-star{stroke:var(--fc);stroke-width:1.3;stroke-linejoin:round;opacity:.78}
+#invMenu .ring-fx .rf-star-flow{stroke:#fff;stroke-width:1.8;stroke-linejoin:round;stroke-dasharray:22 96;opacity:.95;animation:rfStarFlow 3.4s linear infinite}
+#invMenu .ring-fx .rf-node{fill:#fff;stroke:var(--fc);stroke-width:.9;opacity:.95}
+#invMenu .ring-fx .rf-spin{transform-origin:120px 120px;animation:rfSpin 26s linear infinite}
+#invMenu .ring-fx .rf-spin.rev{animation-direction:reverse;animation-duration:22s}
+#invMenu .ring-fx .rf-rune{stroke:var(--fc);stroke-width:1.1;stroke-dasharray:3 7;opacity:.65}
+#invMenu .ring-fx .rf-rune-arc{stroke:var(--fc);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:24 10 4 10;opacity:.88}
+#invMenu .ring-fx .rf-rb{stroke:#e4d4ff;stroke-width:1.3;stroke-dasharray:6 6;opacity:.75;transform-origin:120px 120px;animation:rfSpin 18s linear reverse infinite}
+@keyframes rfFlow{to{stroke-dashoffset:-58}}
+@keyframes rfStarFlow{to{stroke-dashoffset:-236}}
+@keyframes rfSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#invMenu .ring-aura,#invMenu .ring-fx .rf-flow,#invMenu .ring-fx .rf-star-flow,#invMenu .ring-fx .rf-spin,#invMenu .ring-fx .rf-rb{animation:none}}
+
+#invMenu .ring-totem{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none}
+#invMenu .ring-totem b{font-family:var(--f-disp);font-weight:600;font-size:14px;letter-spacing:.14em;color:var(--gold-hi);text-shadow:0 2px 12px rgba(0,0,0,.85)}
+#invMenu .ring-totem span{font-family:var(--f-num);font-size:12px;color:var(--muted);letter-spacing:.08em}
+#invMenu .ring-totem .dual-spark{width:5px;height:5px;background:#fff;transform:rotate(45deg);box-shadow:0 0 8px var(--c1),0 0 10px var(--c2);opacity:.9}
+
+#invMenu .rslot{position:absolute;z-index:3;display:block;background:none;border:0;padding:0}
+#invMenu .rslot .rei{
+  position:relative; width:58px; height:58px; display:grid; place-items:center;
+  background:rgba(13,16,25,.86);
+  border:1px solid color-mix(in srgb,var(--qc) 56%,rgba(160,186,232,.26));
+  clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 -6px 10px rgba(0,0,0,.45);
+  transition:transform .18s var(--ease),border-color .18s,background .18s;
+}
+#invMenu .rslot.lit .rei{
+  border-color:color-mix(in srgb,var(--rc) 88%,#fff);
+  background:color-mix(in srgb,var(--rc) 10%,rgba(13,16,25,.9));
+}
+#invMenu .rslot.lit{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--rc) 45%,transparent))}
+#invMenu .rslot .rei::before{display:none}
+#invMenu .rslot .rei .sem,#invMenu .rslot .rei .srb{left:5px;top:5px}
+#invMenu .rslot .rei img{width:38px;height:38px;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8))}
+#invMenu .rslot.empty .rei{border-style:dashed;border-color:rgba(160,186,232,.22);background:rgba(12,15,24,.56)}
+#invMenu .rslot:hover .rei{transform:translateY(-3px);border-color:var(--gold-hi)}
+#invMenu .rslot.rbow .rei{border-color:#e2d4f8;box-shadow:inset 0 0 14px rgba(214,194,246,.3)}
+#invMenu .rslot.redglow .rei{box-shadow:inset 0 -10px 16px rgba(255,88,104,.28)}
+#invMenu .rslot .ghost{color:var(--ash)}
+#invMenu .rslot small{
+  position:absolute; left:50%; top:calc(100% + 5px); transform:translateX(-50%);
+  font-family:var(--f-disp); font-size:11.5px; letter-spacing:.05em; max-width:96px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 2px 6px #000; pointer-events:none;
+}
+#invMenu .rslot.p-top small{top:auto;bottom:calc(100% + 5px)}
+#invMenu .rslot.p-top{top:0;left:50%;transform:translateX(-50%)}
+#invMenu .rslot.p-right{right:0;top:50%;transform:translateY(-50%)}
+#invMenu .rslot.p-bottom{bottom:0;left:50%;transform:translateX(-50%)}
+#invMenu .rslot.p-left{left:0;top:50%;transform:translateY(-50%)}
+
+/* 第三欄：無框浮動排版（文字與數字直接浮於深霧上，靠留白與細線分層） */
+#invMenu .cinfo{display:flex;flex-direction:column;padding:12px 4px 10px 4px;min-height:0;overflow:hidden}
+#invMenu .v-swap .cinfo,#invMenu .v-bag .cinfo{padding:12px 4px 8px 2px}
+#invMenu .cinfo .cscroll{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-right:4px}
+#invMenu .cinfo.top-align .cscroll{justify-content:flex-start;gap:10px}
+#invMenu .cscroll.anim-in{animation:codexIn .24s var(--ease)}
+@keyframes codexIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+#invMenu .cscroll::-webkit-scrollbar,#invMenu #bagGrid::-webkit-scrollbar{width:3px}
+#invMenu .cscroll::-webkit-scrollbar-thumb,#invMenu #bagGrid::-webkit-scrollbar-thumb{background:rgba(160,186,232,.26)}
+
+/* 區塊標題：法環式底部淡出金線 */
+#invMenu .sec-hd{
+  position:relative; display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding-bottom:8px;
+  font-family:var(--f-disp); font-size:12px; font-weight:500; letter-spacing:.18em; color:rgba(216,225,244,.64); flex:none;
+}
+#invMenu .sec-hd::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,rgba(255,210,87,.46) 0%,rgba(160,186,232,.16) 62%,transparent 100%)}
+#invMenu .sec-hd.top-hd{padding-right:38px}
+#invMenu .sec-hd .wref{font-weight:500;color:var(--gold-hi);letter-spacing:.08em;opacity:.92}
+#invMenu .sec-hd .wref.bad{color:var(--crimson-hi)}
+
+/* 屬性頁：三層清楚視覺主次（第一層大三核心微光高對比 ＞ 第二層吃加成屬性星金 ＞ 第三層基礎數值沉穩銀灰） */
+#invMenu .big3{display:grid;grid-template-columns:repeat(3,1fr);gap:0;flex:none;padding:4px 0 2px}
+#invMenu .b3-item{position:relative;display:flex;flex-direction:column;gap:5px;padding:2px 16px;background:none;border:0}
+#invMenu .b3-item:first-child{padding-left:0}
+#invMenu .b3-item+.b3-item::before{content:'';position:absolute;left:0;top:12%;bottom:12%;width:1px;background:linear-gradient(180deg,transparent,rgba(160,186,232,.22),transparent)}
+#invMenu .b3-item span{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-disp);font-size:12px;letter-spacing:.12em;color:var(--muted)}
+#invMenu .b3-item span::before{content:'';width:5px;height:5px;background:var(--kc);transform:rotate(45deg);opacity:.9;box-shadow:0 0 8px var(--kc)}
+#invMenu .b3-item b{
+  font-family:var(--f-num); font-weight:700; font-size:36px; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:.01em;
+  color:color-mix(in srgb,var(--kc) 34%,#ffffff);
+  text-shadow:0 2px 16px color-mix(in srgb,var(--kc) 30%,transparent),0 2px 6px rgba(0,0,0,.6);
+}
+
+/* 負重刻規：左標當前重量、右側留白，四段閾值與切點重量直接標在條上不重複 */
+#invMenu .load-block{display:flex;flex-direction:column;gap:4px;flex:none;padding:2px 0}
+#invMenu .load-r{display:flex;align-items:baseline;gap:8px}
+#invMenu .load-r .lw{display:inline-flex;align-items:baseline;gap:8px;font-family:var(--f-disp);font-size:12px;letter-spacing:.12em;color:var(--muted)}
+#invMenu .load-r .lval{font-family:var(--f-num);font-weight:500;font-size:15px;letter-spacing:.02em;color:rgba(226,234,250,.88);font-variant-numeric:tabular-nums}
+#invMenu .lbar-wrap{display:flex;flex-direction:column;gap:7px;padding-top:16px}
+#invMenu .ltrack{position:relative;height:4px;background:rgba(160,186,232,.12)}
+#invMenu .ltrack .lseg{position:absolute;top:0;bottom:0;pointer-events:none}
+#invMenu .ltrack .lseg.s0{left:0;width:25%;background:rgba(138,208,255,.16)}
+#invMenu .ltrack .lseg.s1{left:25%;width:33.33%;background:rgba(200,232,160,.12)}
+#invMenu .ltrack .lseg.s2{left:58.33%;width:25%;background:rgba(255,176,96,.16)}
+#invMenu .ltrack .lseg.s3{left:83.33%;width:16.67%;background:rgba(255,106,90,.24)}
+#invMenu .ltrack .lfill{display:block;height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--lc,var(--gold)) 52%,transparent),var(--lc,var(--gold-hi)));position:relative;z-index:2;transition:width .24s var(--ease)}
+#invMenu .ltrack .lfill::after{content:'';position:absolute;right:-3.5px;top:50%;width:7px;height:7px;background:#fff;border:1px solid var(--lc,var(--gold));transform:translateY(-50%) rotate(45deg);box-shadow:0 0 8px var(--lc,var(--gold))}
+#invMenu .ltrack .ltk{position:absolute;top:-3px;bottom:-3px;width:1px;background:rgba(220,232,255,.45);z-index:3;pointer-events:none}
+#invMenu .ltrack .ltk small{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);font-family:var(--f-num);font-size:10px;line-height:1;color:rgba(176,190,218,.58);white-space:nowrap;font-variant-numeric:tabular-nums}
+#invMenu .ltier{display:grid;grid-template-columns:25fr 33.33fr 25fr 16.67fr;font-family:var(--f-disp);font-size:11px;letter-spacing:.08em;pointer-events:none}
+#invMenu .ltier i{font-style:normal;text-align:center;color:rgba(155,168,196,.42);white-space:nowrap}
+#invMenu .ltier i.on{color:var(--lc,var(--gold-hi));font-weight:500}
+
+/* 六維屬性：未吃加成的退成沉穩銀灰細字，吃加成的星金發亮一眼辨識 */
+#invMenu .attr-sec{display:flex;flex-direction:column;flex:none}
+#invMenu .attr2col{display:grid;grid-template-columns:1fr 1fr;gap:4px 30px}
+#invMenu #attrList .attr{
+  display:flex; align-items:baseline; justify-content:space-between; padding:5px 2px; background:none;
+  border-bottom:1px solid rgba(190,208,240,.08);
+  font-family:var(--f-disp); font-size:13px; letter-spacing:.08em; color:rgba(168,180,206,.64);
+}
+#invMenu #attrList .attr.scaled{color:#eef2fc;border-bottom-color:rgba(255,210,87,.32)}
+#invMenu #attrList .attr.bad{color:var(--crimson-hi);border-bottom-color:rgba(255,88,104,.38)}
+#invMenu #attrList .attr b{font-family:var(--f-num);font-weight:500;font-size:15px;color:rgba(202,212,232,.66);font-variant-numeric:tabular-nums}
+#invMenu #attrList .attr.scaled b{font-weight:600;font-size:17px;color:var(--gold-hi);text-shadow:0 0 12px rgba(255,210,87,.24)}
+#invMenu #attrList .attr.bad b{font-weight:600;font-size:17px;color:var(--crimson-hi)}
+#invMenu #attrList .gr{
+  font-family:var(--f-num); font-style:normal; font-weight:700; font-size:11.5px; color:var(--gold-hi);
+  margin-left:7px; padding:0 5px; letter-spacing:0;
+  background:rgba(255,210,87,.14); border:1px solid rgba(255,210,87,.32);
+  clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px);
+}
+#invMenu #attrList .need{font-family:var(--f-ui);font-style:normal;font-size:10px;color:var(--crimson-hi);margin-left:5px;letter-spacing:0}
+
+/* 戰鬥詳情按鈕：俐落霧面線框（無漸層色塊） */
+#invMenu .det-cta{
+  align-self:flex-start; display:inline-flex; align-items:center; gap:10px; padding:7px 20px; flex:none; margin-top:2px;
+  font-family:var(--f-disp); font-size:13px; font-weight:500; letter-spacing:.14em; color:rgba(248,244,232,.92);
+  border:1px solid rgba(255,210,87,.38); background:rgba(16,20,32,.46);
+  clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+  transition:all .16s var(--ease);
+}
+#invMenu .det-cta em{font-style:normal;color:var(--gold);transition:transform .16s var(--ease)}
+#invMenu .det-cta:hover{border-color:var(--gold-hi);color:#fff;background:rgba(255,210,87,.12)}
+#invMenu .det-cta:hover em{transform:translateX(3px)}
+
+/* 武裝頁總覽：純淨透明排版＋切角物品座（去漸層底塊） */
+#invMenu .gear-card{
+  position:relative; display:grid; grid-template-columns:56px minmax(0,1fr) auto; gap:15px; align-items:center;
+  padding:11px 8px; cursor:pointer; flex:none; border:0; background:none;
+  transition:background .16s var(--ease),transform .16s var(--ease);
+}
+#invMenu .gear-card::before{display:none}
+#invMenu .gear-card:hover{transform:translateX(4px);background:rgba(255,255,255,.035)}
+#invMenu .gear-card.bad .gi-ico{border-color:var(--crimson-hi)}
+#invMenu .gi-ico{
+  position:relative; width:56px; height:56px; display:grid; place-items:center;
+  background:rgba(13,16,25,.86);
+  border:1px solid color-mix(in srgb,var(--gc) 56%,rgba(160,186,232,.26));
+  clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 -6px 10px rgba(0,0,0,.45);
+}
+#invMenu .gi-ico.no-gear{border-style:dashed;border-color:rgba(160,186,232,.22);background:rgba(12,15,24,.56)}
+#invMenu .gi-ico img{width:40px;height:40px;image-rendering:pixelated;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8))}
+#invMenu .gi-ico img.sealb{position:absolute;right:4px;top:4px;width:15px;height:15px;background:rgba(10,12,20,.92);border:1px solid;padding:0;filter:none;z-index:2}
+#invMenu .gi-ico .gup{position:absolute;left:4px;bottom:2px;font-family:var(--f-num);font-style:normal;font-weight:700;font-size:11px;color:var(--gold-hi);text-shadow:0 1px 3px #000}
+#invMenu .gi-ico .ghost{color:var(--ash)}
+#invMenu .gi-info{min-width:0}
+#invMenu .gi-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+#invMenu .gi-tag{font-family:var(--f-disp);font-size:11px;letter-spacing:.14em;color:var(--muted);flex:none;white-space:nowrap}
+#invMenu .gi-top b{font-family:var(--f-disp);font-weight:600;font-size:16px;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#invMenu .gi-top b.dim{color:var(--muted);font-weight:500}
+#invMenu .gi-nums{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px;margin-top:4px;font-family:var(--f-disp);font-size:12px;color:var(--muted)}
+#invMenu .gi-nums em{font-family:var(--f-num);font-style:normal;font-weight:600;font-size:17px;color:#fafcff;margin-left:5px}
+#invMenu .gi-nums .bad{color:var(--crimson-hi);font-family:var(--f-ui);font-size:11px}
+#invMenu .gi-meta{margin-top:3px;font-family:var(--f-ui);font-size:11.5px;color:var(--ash);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#invMenu .gp-arrow{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-family:var(--f-disp);font-size:12.5px;letter-spacing:.08em;color:var(--gold-hi);white-space:nowrap}
+#invMenu .gp-arrow small{font-family:var(--f-num);font-size:12px;color:var(--muted);letter-spacing:.03em}
+#invMenu .gear-foot{display:flex;flex-direction:column;gap:10px;flex:none;padding:2px 0 0}
+#invMenu .big3.compact{padding:0}
+#invMenu .big3.compact .b3-item{gap:3px;padding:0 14px}
+#invMenu .big3.compact .b3-item:first-child{padding-left:0}
+#invMenu .big3.compact .b3-item span{font-size:11.5px}
+#invMenu .big3.compact .b3-item b{font-size:25px}
+
+/* 星飾套裝共鳴（完全去漸層底塊，靠徽章、細線與 Ⅱ/Ⅳ 軸線呈現高級克制感） */
+#invMenu .set-aura{
+  position:relative; display:flex; flex-direction:column; gap:8px; padding:6px 2px; flex:none; border:0; background:none;
+}
+#invMenu .set-aura::before{display:none}
+#invMenu .set-aura.compact{padding:4px 2px;gap:5px}
+#invMenu .sa-hd{position:relative;display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--sc) 28%,rgba(160,186,232,.14))}
+#invMenu .sa-hd::after{display:none}
+#invMenu .set-aura.compact .sa-hd{padding-bottom:4px}
+#invMenu .sa-nm{font-family:var(--f-disp);font-weight:600;font-size:15px;letter-spacing:.08em;color:var(--sc)}
+#invMenu .set-aura.compact .sa-nm{font-size:13px}
+#invMenu .sparts{margin-left:auto;display:flex;gap:5px;align-items:center}
+#invMenu .sparts svg.off{color:var(--ash);opacity:.3}
+#invMenu .sa-cnt{font-family:var(--f-num);font-weight:600;font-size:14px;color:var(--gold-hi);margin-left:6px;letter-spacing:.04em}
+#invMenu .set-aura.compact .sa-cnt{margin-left:auto;font-size:12px}
+#invMenu .tlines{display:flex;flex-direction:column;gap:6px}
+#invMenu .set-aura.compact .tlines{gap:4px}
+#invMenu .tline{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:baseline;position:relative}
+#invMenu .tline:first-child::after{content:'';position:absolute;left:10.5px;top:18px;bottom:-8px;width:1px;background:rgba(160,186,232,.2)}
+#invMenu .tline.lit-link:first-child::after{background:linear-gradient(180deg,var(--gold-hi),var(--sc));box-shadow:0 0 6px var(--gold)}
+#invMenu .roman{text-align:center;font-family:var(--f-num);font-weight:700;font-size:14px;color:var(--ash)}
+#invMenu .tline.on .roman{color:var(--gold-hi);text-shadow:0 0 10px rgba(255,210,87,.55)}
+#invMenu .tline.rb .roman{color:var(--opal);text-shadow:0 0 10px rgba(226,212,248,.7)}
+#invMenu .tcopy b{font-family:var(--f-disp);font-weight:600;font-size:13px;letter-spacing:.04em;color:var(--ash);margin-right:8px}
+#invMenu .tline.on .tcopy b{color:var(--text)}
+#invMenu .tcopy span{font-family:var(--f-ui);font-size:11.5px;color:rgba(155,168,196,.48)}
+#invMenu .tline.on .tcopy span{color:var(--muted)}
+#invMenu .set-aura.compact .tcopy b{font-size:12px;margin-right:6px}
+#invMenu .set-aura.compact .tcopy span{font-size:11px}
+#invMenu .set-empty{font-family:var(--f-disp);font-size:13px;letter-spacing:.1em;color:var(--ash);padding:8px 2px}
+#invMenu .affix-2col{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;flex:none}
+#invMenu .af-row{
+  display:flex; align-items:baseline; justify-content:space-between; padding:4px 2px; background:none;
+  border-bottom:1px solid rgba(190,208,240,.08);
+  font-family:var(--f-disp); font-size:12px; letter-spacing:.06em; color:var(--muted);
+}
+#invMenu .af-row b{font-family:var(--f-num);font-weight:600;font-size:16px;color:color-mix(in srgb,var(--ac) 58%,#f6f8ff);font-variant-numeric:tabular-nums}
+#invMenu .mech-line{display:flex;align-items:baseline;gap:8px;padding:5px 0 5px 10px;border-left:2px solid var(--mc);background:none;font-family:var(--f-ui);font-size:11.5px;color:var(--text);flex:none}
+#invMenu .mech-line b{font-family:var(--f-disp);font-weight:600;color:var(--mc);white-space:nowrap;letter-spacing:.04em}
+#invMenu .prev-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 2px 5px 10px;border-left:2px solid var(--pc);background:rgba(16,20,32,.42);font-family:var(--f-ui);font-size:11.5px;color:var(--text)}
+#invMenu .prev-banner b{font-family:var(--f-num);font-weight:600;font-size:13.5px;color:var(--pc);white-space:nowrap}
+
+/* 換裝／行囊中欄（法環式低調凹槽格子 × 45° 微切角） */
+#invMenu .cmid{position:relative;display:flex;flex-direction:column;padding:18px 4px 10px;min-height:0;overflow:hidden}
+#invMenu .cmid::after{display:none}
+#invMenu .swapbar,#invMenu .bagtabs{
+  position:relative; display:flex; align-items:center; gap:14px; padding-bottom:9px; margin-bottom:12px;
+  border-bottom:0; flex:none; flex-wrap:wrap;
+}
+#invMenu .swapbar::after,#invMenu .bagtabs::after{
+  content:''; position:absolute; left:0; right:0; bottom:0; height:1px;
+  background:linear-gradient(90deg,rgba(160,186,232,.28) 0%,rgba(160,186,232,.12) 70%,transparent 100%);
+}
+#invMenu .sw-back{
+  display:inline-flex; align-items:center; padding:4px 11px 4px 8px;
+  font-family:var(--f-disp); font-size:12px; letter-spacing:.08em; color:var(--gold-hi);
+  border:1px solid rgba(255,210,87,.34); background:rgba(255,210,87,.08);
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
+  transition:all .15s;
+}
+#invMenu .sw-back:hover{color:#fff;border-color:var(--gold);background:rgba(255,210,87,.18)}
+#invMenu .sw-chips{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#invMenu .sw-chip,#invMenu .bagtabs button{
+  position:relative; display:inline-flex; align-items:center; gap:5px; background:none; border:0; padding:3px 2px;
+  font-family:var(--f-disp); font-size:13.5px; letter-spacing:.08em; color:rgba(186,198,224,.56); transition:color .16s;
+}
+#invMenu .sw-chip:hover,#invMenu .bagtabs button:hover{color:var(--text)}
+#invMenu .sw-chip.on,#invMenu .bagtabs button.on{color:var(--gold-hi);text-shadow:0 0 12px rgba(255,210,87,.38)}
+#invMenu .sw-chip.on::after,#invMenu .bagtabs button.on::after{content:'';position:absolute;left:-2px;right:-2px;bottom:-10px;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+#invMenu .cpart{flex:none}
+#invMenu #bagGrid{
+  flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); gap:8px; align-content:start; padding:4px 6px 8px 2px;
+}
+#invMenu #bagGrid .slot{
+  width:100%; height:auto; aspect-ratio:1;
+  background:rgba(13,16,25,.8);
+  border:1px solid color-mix(in srgb,var(--qc,#505d7d) 46%,rgba(155,180,226,.18));
+  clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -5px 8px rgba(0,0,0,.45);
+  transition:border-color .15s,transform .14s var(--ease),background .15s;
+}
+#invMenu #bagGrid .slot::after{display:none}
+#invMenu #bagGrid .slot:hover{border-color:rgba(255,222,130,.75);transform:translateY(-2px);background:rgba(22,27,42,.92)}
+#invMenu #bagGrid .slot.sel{
+  outline:0; border-color:var(--gold-hi);
+  background:rgba(36,34,32,.92);
+  box-shadow:inset 0 0 14px rgba(255,210,87,.24);
+}
+#invMenu #bagGrid .slot.blank{background:rgba(12,15,24,.32);border-color:rgba(155,180,226,.08);box-shadow:none;pointer-events:none}
+#invMenu #bagGrid .slot.pick{border-color:var(--crimson-hi)!important;background:rgba(76,24,36,.78)}
+#invMenu #bagGrid .slot i{top:auto;bottom:2px;left:4px;font-family:var(--f-num);font-weight:700;font-size:11px;color:var(--gold-hi)!important;text-shadow:0 1px 3px #000}
+#invMenu #bagGrid .slot.cur i{bottom:14px}
+#invMenu #bagGrid .slot img{width:76%;height:76%;margin:auto;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8))}
+
+/* 右側詳情卡（角色選單內純淨透明無底塊，只有頂部 1px 稀有度細線） */
+#invMenu .card.det{
+  position:relative; margin:0; padding:10px 2px 6px; border:0!important; box-shadow:none; background:none;
+  font-size:12px; line-height:1.5;
+}
+#invMenu .card.det::before{left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--qc,var(--gold)) 0%,rgba(160,186,232,.14) 70%,transparent 100%)}
+#invMenu .card.det .iname{display:flex;font-size:16px;letter-spacing:.05em;gap:10px}
+#invMenu .card.det .iname img{
+  width:38px; height:38px; padding:3px; background:rgba(13,16,25,.88);
+  clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0 calc(100% - 5px),0 5px);
+}
+#invMenu .card.det .rar{margin-top:4px;letter-spacing:.04em}
+#invMenu .card.det .atk{margin-top:8px;padding-top:7px;border-top-color:rgba(160,186,232,.14);font-size:15px}
+#invMenu .card.det .sk{margin-top:6px;padding-top:6px;border-top-color:rgba(160,186,232,.11)}
+#invMenu .card.det .sk.lore br,#invMenu .card.det .sk.lore small{display:none}
+#invMenu .card.det .st-perk{background:none;padding:4px 0 4px 10px}
+#invMenu .cbtns{flex:none;display:flex;gap:10px;margin-top:10px}
+#invMenu .cbtns button{
+  flex:1; padding:8px 10px; font-family:var(--f-disp); font-size:13px; font-weight:500; letter-spacing:.1em;
+  background:rgba(16,20,32,.56); border:1px solid rgba(160,186,232,.24); color:var(--muted); white-space:nowrap;
+  clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);
+  transition:all .15s var(--ease);
+}
+#invMenu .cbtns button:hover:not(:disabled){border-color:var(--gold);color:#fff;background:rgba(255,210,87,.12)}
+#invMenu .cbtns .go{flex:1.6;border-color:var(--gold);color:var(--gold-hi);background:rgba(255,210,87,.12)}
+#invMenu .cbtns .go:hover:not(:disabled){background:rgba(255,210,87,.22);color:#fff}
+#invMenu .cbtns button:disabled{opacity:.38;cursor:not-allowed}
+#invMenu .cbtns .salv{font-family:var(--f-ui);font-size:11.5px;letter-spacing:.04em;color:#f2a6ae;border-color:rgba(255,88,104,.38);background:rgba(255,88,104,.07)}
+#invMenu .cbtns .salv.arm{background:rgba(196,46,64,.55);border-color:var(--crimson-hi);color:#fff}
+#invMenu .cbtns .gain{white-space:nowrap}#invMenu .cbtns .gain svg{vertical-align:-2px}
+#invMenu .batchcard{padding:10px 12px;border-left:2px solid var(--crimson-hi);background:rgba(24,16,22,.56)}
+#invMenu .batchcard .sacts{display:flex;gap:6px;margin-top:8px}
+#invMenu .batchcard .sact{flex:1;padding:5px 6px;font-family:var(--f-disp);font-size:12px;border:1px solid rgba(160,186,232,.24);background:rgba(16,20,32,.56);color:var(--muted)}
+#invMenu .batchcard .sact:hover{color:var(--gold-hi);border-color:var(--gold)}
+
+/* 戰鬥詳情彈窗（克制霧面浮層） */
+#invMenu .det-overlay{position:absolute;inset:0;z-index:20;background:rgba(6,8,14,.76);backdrop-filter:blur(4px);display:grid;place-items:center;padding:20px}
+#invMenu .det-modal{
+  width:min(640px,100%); max-height:100%; overflow:auto; padding:18px 22px; display:flex; flex-direction:column; gap:12px;
+  background:rgba(16,19,30,.96);
+  border:1px solid rgba(160,186,232,.26); border-top-color:rgba(255,210,87,.52);
+  box-shadow:0 28px 72px rgba(0,0,0,.85);
+  clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
+}
+#invMenu .det-hd{display:flex;justify-content:space-between;align-items:center}
+#invMenu .det-hd h3{margin:0;font-family:var(--f-disp);font-size:16px;font-weight:600;color:var(--gold-hi);letter-spacing:.18em}
+#invMenu .det-cols{display:grid;grid-template-columns:1fr 1.15fr;gap:24px}
+#invMenu .det-sec h4{margin:0 0 8px;font-family:var(--f-disp);font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.16em}
+#invMenu .drow{display:flex;justify-content:space-between;align-items:center;padding:5px 2px;background:none;border-bottom:1px solid rgba(190,208,240,.08);font-family:var(--f-disp);font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
+#invMenu .drow b{font-family:var(--f-num);font-weight:600;font-size:16px;color:#f8faff;font-variant-numeric:tabular-nums}
+#invMenu .capw{display:flex;align-items:center;gap:7px}
+#invMenu .capb{width:54px;height:3px;background:rgba(160,186,232,.16)}
+#invMenu .capb i{display:block;height:100%;background:var(--cc)}
+#invMenu .capm{font-family:var(--f-num);font-size:11px;color:var(--ash)}
+#invMenu .dim-note{font-family:var(--f-disp);font-size:12px;color:var(--ash);padding:6px 0}
+
+/* 矮／窄螢幕（手機橫放 667×375 ～ 844×390、含劉海安全區）：彈性三欄確保零溢出 */
+@container inv (max-height:430px) or (max-width:860px){
+  #invMenu .cwrap{
+    padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));
+    grid-template-columns:clamp(98px,16cqi,126px) minmax(150px,.82fr) minmax(0,1.18fr); gap:0 12px;
+  }
+  #invMenu .cwrap.v-swap,#invMenu .cwrap.v-bag{grid-template-columns:clamp(98px,16cqi,126px) minmax(0,1.05fr) minmax(212px,.95fr); gap:0 12px}
+  #invMenu .inv-close{width:32px;height:32px;right:max(12px,env(safe-area-inset-right,0px));top:max(8px,env(safe-area-inset-top,0px))}
+  #invMenu .sec-hd.top-hd{padding-right:38px}
+  #invMenu .sidenav{padding:4px 0 4px}
+  #invMenu .nav-brand{padding:0 6px 8px;margin-bottom:5px;font-size:11px}
+  #invMenu .nav-list{gap:2px}
+  #invMenu .nav-btn{padding:7px 8px 7px 16px;font-size:13.5px;gap:8px}
+  #invMenu .nav-foot{padding:8px 0 2px;gap:4px}
+  #invMenu .nc-row{padding:4px 6px 4px 8px;gap:5px}#invMenu .nc-row span{font-size:11px}#invMenu .nc-row b{font-size:15px}#invMenu .nc-row .hi{width:13px;height:13px}
+  #invMenu .astrolabe{width:190px;height:190px}
+  #invMenu .dollbox{max-height:204px}
+  #invMenu .ring-stage{width:192px;height:192px}
+  #invMenu .rslot .rei{width:46px;height:46px}#invMenu .rslot .rei img{width:30px;height:30px}
+  #invMenu .cinfo{padding:10px 4px 6px 2px}#invMenu .cinfo .cscroll{gap:8px}
+  #invMenu .sec-hd{padding-bottom:5px}
+  #invMenu .b3-item{padding:2px 10px}#invMenu .b3-item:first-child{padding-left:0}#invMenu .b3-item b{font-size:24px}
+  #invMenu .attr2col{gap:4px 16px}
+  #invMenu #attrList .attr{padding:3px 6px;font-size:12px}#invMenu #attrList .attr b{font-size:15px}
+  #invMenu .det-cta{padding:5px 14px;font-size:12px}
+  #invMenu .gear-card{padding:7px 6px;gap:10px}#invMenu .gi-ico{width:46px;height:46px}#invMenu .gi-ico img{width:32px;height:32px}#invMenu .gi-ico img.sealb{width:13px;height:13px;right:3px;top:3px}#invMenu .gi-top b{font-size:14.5px}
+  #invMenu .gear-foot{gap:6px}#invMenu .big3.compact .b3-item b{font-size:20px}
+  #invMenu .set-aura{padding:7px 8px 7px 11px;gap:4px}#invMenu .tlines{gap:3px}
+  #invMenu .tcopy b{font-size:12px}#invMenu .tcopy span{font-size:11px}
+  #invMenu .cmid{padding:10px 2px 6px}
+  #invMenu #bagGrid{grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+  #invMenu .card.det{padding:7px 2px 4px;font-size:11px}#invMenu .card.det .iname{font-size:14px}#invMenu .card.det .iname img{width:30px;height:30px}
+  #invMenu .cbtns{margin-top:6px}#invMenu .cbtns button{padding:6px 7px;font-size:12px}
+}
+/* 極矮橫屏（iOS Safari 含網址列約 320px 高） */
+@container inv (max-height:345px){
+  #invMenu .cinfo .cscroll{gap:6px}
+  #invMenu .b3-item b{font-size:21px}
+  #invMenu .ring-stage{width:168px;height:168px}
+  #invMenu .rslot .rei{width:40px;height:40px}#invMenu .rslot .rei img{width:26px;height:26px}
+  #invMenu .rslot small{font-size:10px}
+}
+/* 觸控裝置加大點按熱區 */
+.touch #invMenu .inv-close{width:38px;height:38px}
+.touch #invMenu .nav-btn{min-height:36px}
+.touch #invMenu .sw-chip,.touch #invMenu .bagtabs button{padding:6px 4px}
+.touch #invMenu .cbtns button{min-height:36px}

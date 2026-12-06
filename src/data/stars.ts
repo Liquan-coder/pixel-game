@@ -1,10 +1,10 @@
-/* ================= 新制飾品：4 個固定部位 × 4 套套裝 × 藍紫金緋紅（見 ~/Documents/pixel game/飾品設計與視覺總覽.md） =================
-   · 部位固定：星戒 / 星墜 / 星印 / 星燈，同部位只能戴一件（G.me.trinkets[0..3] 就是這四格）
-   · 飾品只給「能力值點數」（藍字），不給趴數。點數也算進武器需求（data/attrs.ts 的 attrOf）
-   · 套裝：4 件同套才啟動（1 階）。之後每件紫以上讓 2 階更強、每件金以上讓 3 階更強，第 4 件才是完全體
-     （照使用者 12-03 定的：第一件金就要有感，不要等湊滿 4 金才有變化）
-   · 探索獨特飾品：自帶套裝標籤，算金階；虹光神物：不算任何套裝（戴了就少一件套裝）
-   · 套裝效果現在只顯示在角色面板，戰鬥裡還沒做 */
+/* ================= 新制飾品（修補版方向 1：套裝與品質徹底脫鉤） =================
+   · 部位固定：星戒 / 星墜 / 星印 / 星燈（G.me.trinkets[0..3]）
+   · 與六維能力值徹底分家：升級點數專管武器門檻與底盤；飾品改給實戰大趴數詞條（不吃軟上限稀釋）
+   · 詞條結構：藍／紫 = 1 條固定主詞條；金／緋紅 = 固定主詞條 ＋ 精選池 1 條隨機大詞條（含改節奏機能詞條）
+   · 套裝規則：2 件啟動 Ⅱ 階、4 件啟動 Ⅳ 階大招（不看品質，支援 2+2 混搭）
+   · 探索獨特：固定主詞條 ＋ 專屬機制（無隨機第 2 條，自帶套裝標籤）
+   · 虹光神物：全部自帶百搭（計入身上最多件數的套裝），但限戴 1 件；帶 2 條頂規詞條 ＋ 王牌專屬機制 */
 import { G } from '../core/state';
 import type { Item } from '../types';
 import type { AttrKey } from './attrs';
@@ -14,85 +14,146 @@ export type Part = 'ring' | 'pendant' | 'crest' | 'relic';
 export const PARTS: { k: Part; n: string }[] = [{ k: 'ring', n: '星戒' }, { k: 'pendant', n: '星墜' }, { k: 'crest', n: '星印' }, { k: 'relic', n: '星燈' }];
 export const PART_I: Record<Part, number> = { ring: 0, pendant: 1, crest: 2, relic: 3 };
 
-/* 品質：顏色只給飾品用（武器防具不用藍紫金） */
+/* 品質顏色（飾品專用） */
 export const SQ: Record<number, { n: string; c: string; hi: string; dk: string }> = {
-  1: { n: '藍', c: '#4fa3ff', hi: '#d6ebff', dk: '#1e3550' },
-  2: { n: '紫', c: '#b46cff', hi: '#f0dcff', dk: '#3a2456' },
-  3: { n: '金', c: '#ffcf4a', hi: '#fff6c8', dk: '#4a3a14' },
-  4: { n: '緋紅', c: '#ff3d55', hi: '#ffd0d6', dk: '#4a1420' },
+  1: { n: '藍', c: '#52a8ff', hi: '#d6ebff', dk: '#1e3550' },
+  2: { n: '紫', c: '#b66eff', hi: '#f0dcff', dk: '#3a2456' },
+  3: { n: '金', c: '#ffd04d', hi: '#fff6c8', dk: '#4a3a14' },
+  4: { n: '緋紅', c: '#ff3b56', hi: '#ffd0d6', dk: '#4a1420' },
 };
-export const RB_C = '#c9a6ff';                                          // 虹光（框另外用流動漸層）
+export const RB_C = '#dcbcff';                                          // 虹光（框另加流彩漸層）
 
-/* 套裝。t = 每一階在做什麼；lv2 / lv3 = 紫（金）有 1～4 件時的樣子（第 4 件才有完全體的額外效果）
-   at = 這套給的兩種能力值（主、副）；icon = 套裝圖騰：跟頭上的異常累積圖示同一套畫法（從下往上亮，亮滿 = 全開） */
-export const SSETS: Record<string, { n: string; h1: string; src: string; at: [AttrKey, AttrKey]; t: string[]; lv2: string[]; lv3: string[]; icon: string[]; hx: number; hy: number; names: Record<Part, string>; flav: Record<Part, string> }> = {
-  star: { n: '星詠', h1: '星技省力', src: '真星殘響場', at: ['int', 'end'],
-    t: ['星技與武器技能花的體力減半', '星技冷卻變短', '技能觸發「真星爆裂」'],
-    lv2: ['冷卻短一點', '冷卻再短一點', '冷卻短很多', '冷卻最短・回體力'],
-    lv3: ['每 5 次爆一次', '每 4 次爆一次', '每 3 次爆一次', '每 2 次爆・範圍加倍'],
+/* 套裝（2 件 = Ⅱ 階、4 件 = Ⅳ 階大招，不看品質） */
+export const SSETS: Record<string, {
+  n: string; src: string; t2: [string, string]; t4: [string, string];
+  icon: string[]; hx: number; hy: number; names: Record<Part, string>; flav: Record<Part, string>;
+}> = {
+  star: { n: '星詠', src: '真星殘響場',
+    t2: ['星技省力', '星技與武器技能耗體減半'],
+    t4: ['真星爆裂', '星技冷卻縮短，每 2 次施放引爆真星爆裂'],
     icon: ['....x....', '....x....', '...xxx...', '..xxxxx..', 'xxxxxxxxx', '..xxxxx..', '...xxx...', '....x....', '....x....'], hx: 4, hy: 3,
     names: { ring: '觀星銀戒', pendant: '星盤吊墜', crest: '四角星芒印', relic: '微縮星象儀' },
-    flav: { ring: '舊星台觀測者的入門信物。', pendant: '指針總是指著雲層之上。', crest: '深靛的琺瑯裡，嵌著四顆不會暗的星。', relic: '軌道還在轉，只是沒有人記得它在算什麼。' } },
-  shadow: { n: '疾影', h1: '翻滾省力', src: '潮星試煉場', at: ['dex', 'luk'],
-    t: ['翻滾花的體力變少', '完美閃避後，原地留下殘影吸引敵人', '完美閃避後的下一擊揮出「星弧星爆」'],
-    lv2: ['殘影 1 秒', '殘影 2 秒', '殘影 3 秒', '殘影 4 秒・會引怪'],
-    lv3: ['小星弧', '中星弧', '大星弧', '星弧全開・殘影爆炸'],
+    flav: { ring: '舊星台觀測者的入門信物。', pendant: '指針總是指著雲層之上。', crest: '深靛琺瑯裡嵌著四顆不暗的星。', relic: '軌道還在轉，無人記得它在算什麼。' } },
+  shadow: { n: '疾影', src: '潮星試煉場',
+    t2: ['翻滾省力', '翻滾消耗的體力大幅減少'],
+    t4: ['星弧星爆', '完美閃避留下殘影，下一擊揮出星弧星爆'],
     icon: ['...xxxx..', '.xxxxx...', '.xxxx....', 'xxxx.....', 'xxxx.....', 'xxxx.....', '.xxxx....', '.xxxxx...', '...xxxx..'], hx: 4, hy: 1,
     names: { ring: '逐風爪戒', pendant: '海潮月牙墜', crest: '雙翼輕印', relic: '潮音霧瓶' },
-    flav: { ring: '爪尖總朝著風來的方向。', pendant: '貼在耳邊，能聽見很遠的潮聲。', crest: '縫上它的披風，總比主人先動。', relic: '瓶裡的霧，從沒停止翻湧。' } },
-  bone: { n: '巨骸', h1: '重擊不斷', src: '碎骨角鬥場', at: ['str', 'vit'],
-    t: ['蓄力與重擊時不會被打斷', '霸體時受到的傷害變少', '受擊存怒氣，引爆星裂震波'],
-    lv2: ['受傷少一點', '受傷再少一點', '受傷少很多', '受傷最少・推不動'],
-    lv3: ['小震波', '中震波', '大震波', '巨型星裂震波'],
+    flav: { ring: '爪尖總朝著風來的方向。', pendant: '貼在耳邊，能聽見遠方的潮聲。', crest: '縫上它的披風，總比主人先動。', relic: '瓶裡的霧，從沒停止翻湧。' } },
+  bone: { n: '巨骸', src: '碎骨角鬥場',
+    t2: ['重擊不斷', '蓄力與重擊時不會被打斷'],
+    t4: ['星裂震波', '霸體大幅減傷，受擊蓄怒引爆星裂震波'],
     icon: ['.xxxxxx.', 'xxxxxxxx', 'x..xx..x', 'x..xx..x', 'xxxxxxxx', '.xxx.xx.', '.xxxxxx.', '.x.xx.x.'], hx: 1, hy: 1,
     names: { ring: '巨獸指節戒', pendant: '熔銅骨牙墜', crest: '裂顱紋章', relic: '脈動石心殘片' },
     flav: { ring: '戴上去，拳頭會自己握緊。', pendant: '裂縫裡的火，三百年沒熄過。', crest: '眼窩裡燃著暗紅的餘燼。', relic: '握在手裡，能感覺到它還在跳。' } },
-  blight: { n: '蝕星', h1: '刻印加速', src: '迷霧狩獵場', at: ['int', 'luk'],
-    t: ['刻印累積更快', '刻印發作會傳染給旁邊的敵人', '引爆星蝕紫爆'],
-    lv2: ['傳染 1 隻', '傳染 2 隻', '傳染 3 隻', '傳染 4 隻・會再傳'],
-    lv3: ['小紫爆', '中紫爆', '大紫爆', '全場連鎖星蝕紫爆'],
+  blight: { n: '蝕星', src: '迷霧狩獵場',
+    t2: ['刻印加速', '出血、凍傷等刻印累積速度加快'],
+    t4: ['星蝕連鎖', '刻印發作傳染周圍敵人並引爆星蝕紫爆'],
     icon: ['..xxxxx..', '.xxx.xxx.', 'xxxx.xxxx', 'xxxx.xxxx', '.xxx.xxx.', '..xxxxx..'], hx: 2, hy: 1,
     names: { ring: '荊棘蝕戒', pendant: '紫晶淚墜', crest: '裂眼毒印', relic: '星蝕小藥壺' },
-    flav: { ring: '戴久了，指尖會微微發紫。', pendant: '尖端的那一滴，從來沒有掉下來過。', crest: '中間那隻眼睛，偶爾會眨。', relic: '瓶口一直在冒煙，卻從沒變少。' } },
+    flav: { ring: '戴久了，指尖會微微發紫。', pendant: '尖端的那一滴，從沒掉下來過。', crest: '中間那隻眼睛，偶爾會眨。', relic: '瓶口一直在冒煙，卻從沒變少。' } },
 };
 export const SSET_KEYS = Object.keys(SSETS);
-/** 套裝自己的顏色（只用在套裝圖騰、格子底部那一點點底色；框的顏色還是品質） */
-export const SET_C: Record<string, string> = { star: '#8fb0ff', shadow: '#56e0c4', bone: '#e2a46a', blight: '#a6e05a' };
-/** 小的套裝圖騰（格子左上角、分組標題）：一格 1 像素，套裝色 */
+export const SET_C: Record<string, string> = { star: '#8eb2ff', shadow: '#56e0c4', bone: '#e8a76b', blight: '#a8e05c' };
+
+/** 星紋套裝幾何徽章 SVG（與星盤、導覽一致的銳利星象線條） */
+const SET_SVG: Record<string, string> = {
+  // 星詠：四芒觀星徽＋中空菱核＋四角微星
+  star: '<path fill-rule="evenodd" d="M12 1.2L14.5 9.5L22.8 12L14.5 14.5L12 22.8L9.5 14.5L1.2 12L9.5 9.5ZM12 8.2L8.2 12L12 15.8L15.8 12Z"/><polygon points="12,10.2 13.8,12 12,13.8 10.2,12"/><circle cx="5.2" cy="5.2" r="1.05" opacity=".75"/><circle cx="18.8" cy="5.2" r="1.05" opacity=".75"/><circle cx="5.2" cy="18.8" r="1.05" opacity=".75"/><circle cx="18.8" cy="18.8" r="1.05" opacity=".75"/>',
+  // 疾影：銳利朔月刃弧＋內側疾星閃芒
+  shadow: '<path d="M15.8 2.6A9.6 9.6 0 1 0 15.8 21.4A7.3 7.3 0 1 1 15.8 2.6Z"/><polygon points="17.2,7.6 18.2,10.8 21.4,11.8 18.2,12.8 17.2,16 16.2,12.8 13,11.8 16.2,10.8"/>',
+  // 巨骸：切面雙角獸骸紋章
+  bone: '<path fill-rule="evenodd" d="M3.4 2.4L7.8 7.4L12 5.4L16.2 7.4L20.6 2.4L19.6 13.2L16.4 16.4L15.4 21.2H13.6V18.6H12.7V21.2H11.3V18.6H10.4V21.2H8.6L7.6 16.4L4.4 13.2ZM7.2 10.8L6.8 13.4L9.8 14.5L10.8 12.2ZM16.8 10.8L13.2 12.2L14.2 14.5L17.2 13.4ZM12 14.4L10.8 16.6L12 17.6L13.2 16.6Z"/>',
+  // 蝕星：尖稜蝕月魔瞳＋直裂星眸
+  blight: '<path fill-rule="evenodd" d="M1.4 12C5 6.4 8.6 4.6 12 4.6C15.4 4.6 19 6.4 22.6 12C19 17.6 15.4 19.4 12 19.4C8.6 19.4 5 17.6 1.4 12ZM12 7.1A4.9 4.9 0 1 0 12 16.9A4.9 4.9 0 1 0 12 7.1Z"/><path d="M12 8C13.3 10 13.3 14 12 16C10.7 14 10.7 10 12 8Z"/><polygon points="12,1.4 13.2,3.5 10.8,3.5" opacity=".8"/><polygon points="12,22.6 13.2,20.5 10.8,20.5" opacity=".8"/>',
+};
 export function setEmb(set: string, px = 1.4) {
-  const R = SSETS[set].icon, H = R.length, W = R[0].length; let r = '';
-  R.forEach((row, y) => { for (let x = 0; x < W; x++) if (row[x] === 'x') r += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02"/>'; });
-  return '<svg class="semb" width="' + (W * px).toFixed(1) + '" height="' + (H * px).toFixed(1) + '" viewBox="0 0 ' + W + ' ' + H + '" fill="' + SET_C[set] + '" shape-rendering="crispEdges">' + r + '</svg>';
+  const d = SET_SVG[set]; if (!d) return '';
+  const sz = Math.round(px <= 6 ? px * 11 : px);
+  return '<svg class="semb" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="' + SET_C[set] + '" aria-hidden="true">' + d + '</svg>';
+}
+/** 虹光百搭四色稜星徽（取代方塊「虹」字） */
+export function rbEmb(sz = 13) {
+  return '<svg class="semb rb" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<polygon points="12,1.5 14.8,9.2 12,12 9.2,9.2" fill="#82e9ff"/>' +
+    '<polygon points="22.5,12 14.8,14.8 12,12 14.8,9.2" fill="#ffe17d"/>' +
+    '<polygon points="12,22.5 9.2,14.8 12,12 14.8,14.8" fill="#d8a8ff"/>' +
+    '<polygon points="1.5,12 9.2,9.2 12,12 9.2,14.8" fill="#8bb8ff"/>' +
+    '<polygon points="12,7.2 13.4,10.6 16.8,12 13.4,13.4 12,16.8 10.6,13.4 7.2,12 10.6,10.6" fill="#ffffff"/>' +
+    '</svg>';
 }
 
-/* 點數：主 / 副能力值，照品質（部位不同，主副對調一點點，免得四件長得一樣） */
-const PTS: Record<number, [number, number]> = { 1: [3, 2], 2: [5, 3], 3: [7, 4], 4: [9, 5] };
-function setPts(set: string, part: Part, q: number): Partial<Record<AttrKey, number>> {
-  const [a, b] = SSETS[set].at, [m, s] = PTS[q], swap = part === 'pendant' || part === 'relic';
-  return swap ? { [a]: s, [b]: m } : { [a]: m, [b]: s };
+/* 詞條顯示中繼資料（短名、顏色、格式化） */
+export const STAT_META: Record<string, { n: string; c: string; fmt: (v: number) => string; mech?: boolean }> = {
+  atkPct:   { n: '攻擊力',       c: '#f2c14e', fmt: v => '+' + v + '%' },
+  bossPct:  { n: '對首領傷',     c: '#ff9f3a', fmt: v => '+' + v + '%' },
+  skillPct: { n: '星技傷',       c: '#8eb2ff', fmt: v => '+' + v + '%' },
+  heavyPct: { n: '蓄力重擊傷',   c: '#e8a76b', fmt: v => '+' + v + '%' },
+  ailPct:   { n: '對異常傷',     c: '#a8e05c', fmt: v => '+' + v + '%' },
+  dodgeAtk: { n: '翻滾下擊傷',   c: '#56e0c4', fmt: v => '+' + v + '%' },
+  crit:     { n: '暴擊率',       c: '#ffd04d', fmt: v => '+' + v + '%' },
+  cdr:      { n: '技能冷卻',     c: '#56e0c4', fmt: v => '-' + v + '%' },
+  aspd:     { n: '攻擊速度',     c: '#56e0c4', fmt: v => '+' + v + '%' },
+  charge:   { n: '蓄力速度',     c: '#e8a76b', fmt: v => '+' + v + '%' },
+  fxBuild:  { n: '刻印累積',     c: '#a8e05c', fmt: v => '+' + v + '%' },
+  hpPct:    { n: '生命上限',     c: '#ff848b', fmt: v => '+' + v + '%' },
+  stam:     { n: '體力上限',     c: '#6fd97c', fmt: v => '+' + v },
+  guard:    { n: '受到傷害',     c: '#93c5ff', fmt: v => '-' + v + '%' },
+  regen:    { n: '每秒回血',     c: '#6fd97c', fmt: v => '+' + v + '%' },
+  lifesteal:{ n: '吸血',         c: '#ff7a84', fmt: v => '+' + v + '%' },
+  potion:   { n: '藥水回血',     c: '#ff848b', fmt: v => '+' + v + '%' },
+  thorns:   { n: '受擊反傷',     c: '#e8a76b', fmt: v => '+' + v + '%' },
+  critCdr:  { n: '暴擊減冷卻',   c: '#ff7b8b', fmt: v => '-' + v + 's', mech: true },
+};
+
+/* 4 套 × 4 部位固定主詞條：[詞條 key, [藍, 紫, 金, 緋紅]] */
+const MAIN_STAT: Record<string, Record<Part, [string, [number, number, number, number]]>> = {
+  star:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['hpPct', [6, 10, 15, 20]],  crest: ['cdr', [5, 8, 12, 16]],      relic: ['skillPct', [8, 14, 20, 28]] },
+  shadow: { ring: ['crit', [4, 7, 10, 14]],    pendant: ['stam', [15, 25, 40, 55]],  crest: ['dodgeAtk', [12, 20, 30, 42]], relic: ['bossPct', [7, 12, 18, 25]] },
+  bone:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['guard', [4, 6, 9, 12]],    crest: ['charge', [12, 20, 30, 40]], relic: ['heavyPct', [10, 16, 24, 34]] },
+  blight: { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['regen', [0.4, 0.7, 1.1, 1.5]], crest: ['fxBuild', [15, 25, 38, 50]], relic: ['ailPct', [10, 16, 24, 34]] },
+};
+
+/* 金／緋紅隨機第 2 條詞條池（通用 8 條＋套裝專屬 2 條，數值固定不浮動） */
+const SUB_COMMON: [string, [number, number]][] = [
+  ['atkPct', [8, 12]], ['bossPct', [12, 18]], ['crit', [6, 9]], ['cdr', [7, 10]],
+  ['hpPct', [10, 15]], ['guard', [5, 8]], ['lifesteal', [3, 5]], ['potion', [15, 25]],
+];
+const SUB_SET: Record<string, [string, [number, number]][]> = {
+  star:   [['skillPct', [12, 18]], ['critCdr', [0.4, 0.6]]],
+  shadow: [['dodgeAtk', [18, 26]], ['aspd', [8, 12]]],
+  bone:   [['heavyPct', [14, 20]], ['thorns', [25, 40]]],
+  blight: [['ailPct', [14, 20]],   ['fxBuild', [20, 30]]],
+};
+function rollSub(set: string, q: number): [string, number] | undefined {
+  if (q < 3) return undefined;
+  const pool = [...SUB_COMMON, ...(SUB_SET[set] || [])];
+  const [k, vals] = pool[Math.floor(Math.random() * pool.length)];
+  return [k, vals[q >= 4 ? 1 : 0]];
 }
 
-/* 探索獨特飾品（一次性地牢固定取得）：自己的造型、自帶套裝標籤、算金階 */
-export const SUNIQ: Record<string, { n: string; part: Part; set: string; pts: Partial<Record<AttrKey, number>>; d: string; flav: string }> = {
-  shadowbell: { n: '月影之鈴', part: 'relic', set: 'shadow', pts: { dex: 6, luk: 5 }, d: '翻滾穿過敵人時，順手劃出一道月牙斬擊', flav: '搖起來沒有聲音——聽見的人，已經被穿過去了。' },
-  barrowlamp: { n: '守墓人的燈', part: 'relic', set: 'star', pts: { int: 6, vit: 5 }, d: '打倒敵人回一點血，並縮短星技冷卻', flav: '燈油是什麼做的，守墓人從來不說。' },
-  giantheart: { n: '巨人的心臟', part: 'crest', set: 'bone', pts: { str: 7, vit: 5 }, d: '蓄滿的重擊放出震波，讓周圍的敵人暈眩', flav: '它比你的頭還大，而且還熱著。' },
-  plaguevial: { n: '瘟疫之瓶', part: 'relic', set: 'blight', pts: { int: 7, luk: 4 }, d: '刻印發作時，傳染給附近最多 4 個敵人', flav: '瓶塞上刻著一行字：「別打開」。' },
-  lastcrown: { n: '最後的王冠', part: 'pendant', set: 'star', pts: { int: 6, luk: 5 }, d: '生命越少，技能與星技越痛', flav: '王國只剩這頂冠，冠也只剩一半。' },
-  queenheart: { n: '翠凝之心', part: 'pendant', set: 'shadow', pts: { vit: 5, dex: 6 }, d: '戰鬥中慢慢回復生命和體力', flav: '凝住的不是寶石，是一整座森林的春天。' },
+/* 探索獨特飾品（一次性地牢固定取得）：固定主詞條 ＋ 專屬流派機制（無隨機第 2 條） */
+export const SUNIQ: Record<string, { n: string; part: Part; set: string; main: [string, number]; d: string; flav: string }> = {
+  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['bossPct', 18],  d: '翻滾穿過敵人時，順手劃出一道月牙斬擊', flav: '聽見鈴聲的人，已經被穿過去了。' },
+  barrowlamp: { n: '守墓人的燈', part: 'relic',   set: 'star',   main: ['skillPct', 20], d: '打倒敵人回血並縮短星技冷卻', flav: '燈油是什麼做的，守墓人從來不說。' },
+  giantheart: { n: '巨人的心臟', part: 'crest',   set: 'bone',   main: ['charge', 30],   d: '蓄滿的重擊放出震波，讓周圍敵人暈眩', flav: '它比你的頭還大，而且還熱著。' },
+  plaguevial: { n: '瘟疫之瓶',   part: 'relic',   set: 'blight', main: ['ailPct', 24],   d: '刻印發作時，傳染給附近最多 4 個敵人', flav: '瓶塞上刻著一行字：「別打開」。' },
+  lastcrown:  { n: '最後的王冠', part: 'pendant', set: 'star',   main: ['hpPct', 15],    d: '生命越少，技能與星技越痛', flav: '王國只剩這頂冠，冠也只剩一半。' },
+  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stam', 40],     d: '戰鬥中慢慢回復生命與體力', flav: '凝住的不是寶石，是一整座森林的春天。' },
 };
-/* 虹光神物（秘境 1%）：不算任何套裝，六種能力值各 +3 */
-export const SRAIN: Record<string, { n: string; part: Part; d: string; flav: string }> = {
-  starcore: { n: '萬能星核', part: 'crest', d: '算進身上的套裝，而且算金階', flav: '不屬於任何偽星的真星碎片，所有星紋都會向它靠攏。' },
-  twinwolf: { n: '雙狼星印', part: 'pendant', d: '進入戰鬥時召喚冰炎雙星狼一起戰鬥，你重擊時雙狼同步撲咬', flav: '兩匹狼，一匹記得冬天，一匹記得火。' },
-  infinitering: { n: '無盡星環', part: 'ring', d: '星技和武器技能花的體力減半，翻滾後馬上重來一輪普攻', flav: '環上的星，繞了一圈又回到起點。' },
-  echochime: { n: '真星殘響鈴', part: 'relic', d: '刻印發作或星技打中後，1 秒後在原地再響一次（一半威力）', flav: '你聽見的不是鈴聲，是很久以前的回音。' },
+
+/* 虹光神物（秘境 1%）：全部自帶百搭（計入身上最多套裝），但限戴 1 件；固定雙頂規詞條 ＋ 王牌機制 */
+export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number][]; d: string; flav: string }> = {
+  starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['bossPct', 18]],  d: '百搭任意套裝，並讓套裝所有效果大幅強化', flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
+  twinwolf:     { n: '雙狼星印',   part: 'pendant', eff: [['hpPct', 20], ['crit', 9]],       d: '進戰召喚冰炎雙星狼協戰，重擊時雙狼同步撲咬', flav: '兩匹狼，一匹記得冬天，一匹記得火。' },
+  infinitering: { n: '無盡星環',   part: 'ring',    eff: [['atkPct', 18], ['cdr', 12]],      d: '星技與武器技能耗體減半，翻滾後重來一輪普攻', flav: '環上的星繞了一圈又回到起點。' },
+  echochime:    { n: '真星殘響鈴', part: 'relic',   eff: [['skillPct', 25], ['bossPct', 18]], d: '刻印發作或星技命中後，1 秒後原地再迴響一次', flav: '你聽見的不是鈴聲，是很久以前的回音。' },
 };
-const ALL6: Partial<Record<AttrKey, number>> = { vit: 3, end: 3, str: 3, dex: 3, int: 3, luk: 3 };
 
 /* ---- 做一件 ---- */
 export function makeStar(set: string, part: Part, q: number): Item {
-  return { id: G.uid++, slot: 'trinket', type: 'st_' + set + '_' + part, ilvl: 0, rarity: 2, aff: {}, name: SSETS[set].names[part], st: { set, part, q } } as Item;
+  const sub = rollSub(set, q);
+  return { id: G.uid++, slot: 'trinket', type: 'st_' + set + '_' + part, ilvl: 0, rarity: q >= 3 ? 3 : 2, aff: {}, name: SSETS[set].names[part], st: { set, part, q, ...(sub ? { sub } : {}) } } as Item;
 }
 export function makeStarUnique(k: string): Item {
   const U = SUNIQ[k]; return { id: G.uid++, slot: 'trinket', type: 'st_uq_' + k, ilvl: 0, rarity: 4, aff: {}, name: U.n, st: { set: U.set, part: U.part, q: 3, uq: k } } as Item;
@@ -105,47 +166,78 @@ export const isStar = (it: Item | null) => !!(it && it.st);
 /* ---- 查詢 ---- */
 /** 這件飾品放哪一格（舊的戒指 → 星戒、項鍊 → 星墜） */
 export function partIdx(it: Item): number { if (it.st) return PART_I[it.st.part as Part]; return it.type === 'amulet' ? 1 : 0; }
-export const starPts = (it: Item | null): Partial<Record<AttrKey, number>> => !it || !it.st ? {} : it.st.rb ? ALL6 : it.st.uq ? SUNIQ[it.st.uq].pts : setPts(it.st.set, it.st.part as Part, it.st.q);
-/** 身上飾品給的能力值點數（藍字） */
-export function ptsOf(ts: (Item | null)[] = []) {
-  const o: Partial<Record<AttrKey, number>> = {};
-  for (const t of ts) { const p = starPts(t); for (const k in p) o[k] = (o[k] || 0) + p[k]; }
+/** 與六維徹底分家：新制飾品不再加六維點數（保留 export 供相容） */
+export const starPts = (_it: Item | null): Partial<Record<AttrKey, number>> => ({});
+export const ptsOf = (_ts: (Item | null)[] = []): Partial<Record<AttrKey, number>> => ({});
+
+/** 飾品的結構化詞條（主詞條＋隨機／固定副詞條） */
+export function starLines(it: Item | null): { k: string; v: number; random?: boolean }[] {
+  if (!it || !it.st) return [];
+  const s = it.st;
+  if (s.rb && SRAIN[s.rb]) return SRAIN[s.rb].eff.map(([k, v]) => ({ k, v }));
+  if (s.uq && SUNIQ[s.uq]) { const [k, v] = SUNIQ[s.uq].main; return [{ k, v }]; }
+  if (s.set && MAIN_STAT[s.set]) {
+    const [mk, mv] = MAIN_STAT[s.set][s.part as Part];
+    const out: { k: string; v: number; random?: boolean }[] = [{ k: mk, v: mv[Math.max(0, Math.min(3, (s.q || 1) - 1))] }];
+    if (s.sub) out.push({ k: s.sub[0], v: s.sub[1], random: true });
+    return out;
+  }
+  return [];
+}
+/** 飾品實戰效果表（接進 data/items.ts 的 effOf → game/player.ts 的 calcStats） */
+export function starEff(it: Item | null): Record<string, number> {
+  const o: Record<string, number> = {};
+  for (const l of starLines(it)) o[l.k] = (o[l.k] || 0) + l.v;
   return o;
 }
-/** 飾品的顏色：品質色；虹光 = 淡紫（框另外加流動漸層）；舊飾品回傳 null（照舊的顏色） */
-export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : SQ[it.st.q].c;
-export const starQName = (it: Item) => it.st.rb ? '虹光' : it.st.uq ? '獨特・金' : SQ[it.st.q].n;
-export function starDesc(it: Item) {                                    // 獨特 / 虹光的專屬效果、氛圍文字
+/** 飾品品質色 */
+export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : SQ[it.st.q]?.c || SQ[1].c;
+export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : it.st.uq ? '獨特・金' : SQ[it.st.q]?.n || '藍';
+export function starDesc(it: Item) {
   const s = it.st; if (!s) return { d: '', flav: '' };
-  if (s.uq) return { d: SUNIQ[s.uq].d, flav: SUNIQ[s.uq].flav };
-  if (s.rb) return { d: SRAIN[s.rb].d, flav: SRAIN[s.rb].flav };
-  return { d: '', flav: SSETS[s.set].flav[s.part as Part] };
+  if (s.uq && SUNIQ[s.uq]) return { d: SUNIQ[s.uq].d, flav: SUNIQ[s.uq].flav };
+  if (s.rb && SRAIN[s.rb]) return { d: SRAIN[s.rb].d, flav: SRAIN[s.rb].flav };
+  return { d: '', flav: s.set && SSETS[s.set] ? SSETS[s.set].flav[s.part as Part] : '' };
+}
+/** 身上是否已有其他部位戴著虹光（虹光限戴 1 件） */
+export function otherRainbow(ts: (Item | null)[], skipIdx: number): Item | null {
+  for (let i = 0; i < ts.length; i++) if (i !== skipIdx && ts[i]?.st?.rb) return ts[i];
+  return null;
 }
 
-/** 套裝狀態。k[0] = 幾件同套、k[1] = 幾件紫以上、k[2] = 幾件金以上（湊滿 4 件才開始算）；red = 幾件緋紅
- *  萬能星核：算進件數最多的那套，算金階 */
-export function setState(ts: (Item | null)[] = [], force?: string) {     // force = 指定看哪一套（換裝時看「新的那套」湊了幾件）
-  const cnt: Record<string, number> = {}, core = ts.some(t => t && t.st && t.st.rb === 'starcore');
+export interface SetInfo { set: string; n: number; on2: boolean; on4: boolean; rb: boolean; qs: number[]; rbIdx: number }
+
+/** 計算身上所有套裝（2 件啟動 Ⅱ 階、4 件啟動 Ⅳ 階，支援 2+2 混搭；虹光百搭進件數最多的那套） */
+export function setStates(ts: (Item | null)[] = []): SetInfo[] {
+  const cnt: Record<string, number> = {};
+  const rbIdx = ts.findIndex(t => t && t.st && t.st.rb);
   for (const t of ts) if (t && t.st && t.st.set) cnt[t.st.set] = (cnt[t.st.set] || 0) + 1;
-  const set = force || Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null;
-  if (!set) return { set: null as string | null, n: 0, open: false, k: [0, 0, 0], red: 0, qs: [0, 0, 0, 0] };
-  const qs = ts.map(t => t && t.st && (t.st.set === set || t.st.rb === 'starcore') ? t.st.q : 0);
-  const n = (cnt[set] || 0) + (core ? 1 : 0), open = n >= 4;
-  return { set, n: Math.min(4, n), open, k: [Math.min(4, n), open ? qs.filter(q => q >= 2).length : 0, open ? qs.filter(q => q >= 3).length : 0], red: open ? qs.filter(q => q >= 4).length : 0, qs };
+  const keys = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+  const all: SetInfo[] = keys.map((set, idx) => {
+    const useRb = rbIdx >= 0 && idx === 0;
+    const n = Math.min(4, cnt[set] + (useRb ? 1 : 0));
+    const qs = ts.map((t, i) => t && t.st && t.st.set === set ? t.st.q : useRb && i === rbIdx ? 5 : 0);   // 5 = 虹光百搭佔位
+    return { set, n, on2: n >= 2, on4: n >= 4, rb: useRb, qs, rbIdx: useRb ? rbIdx : -1 };
+  });
+  const active = all.filter(s => s.on2);
+  return active.length ? active : all.slice(0, 1);
 }
 
-/* ---- 套裝圖騰（像素 SVG）：f = 0～1 累積多少，q = 用哪個品質的顏色。滿了會發光（CSS 的 .full） ---- */
-export function setGauge(set: string, f: number, q: number, P = 3) {
-  const S = SSETS[set], R = S.icon, H = R.length, W = R[0].length, from = H - Math.round(H * Math.min(1, f)), C = SQ[q];
-  let o = '', c = '';
-  R.forEach((r, y) => { for (let x = 0; x < W; x++) if (r[x] !== '.') {
-    o += '<rect x="' + x * P + '" y="' + y * P + '" width="' + (P + 2) + '" height="' + (P + 2) + '" fill="#0e0b14"/>';
-    c += '<rect x="' + (x * P + 1) + '" y="' + (y * P + 1) + '" width="' + P + '" height="' + P + '" fill="' + (y < from ? C.dk : x === S.hx && y === S.hy ? C.hi : C.c) + '"/>'; } });
-  return '<svg class="sgauge' + (f >= 1 ? ' full' : '') + '" style="--glow:' + C.c + '" width="' + (W * P + 2) + '" height="' + (H * P + 2) + '" viewBox="0 0 ' + (W * P + 2) + ' ' + (H * P + 2) + '" shape-rendering="crispEdges">' + o + c + '</svg>';
+/** 主套裝（或指定看哪一套） */
+export function setState(ts: (Item | null)[] = [], force?: string) {
+  const list = setStates(ts);
+  if (!force) {
+    const s = list[0];
+    if (!s) return { set: null as string | null, n: 0, on2: false, on4: false, open: false, rb: false, qs: [0, 0, 0, 0] };
+    return { ...s, open: s.on2 };
+  }
+  const rbIdx = ts.findIndex(t => t && t.st && t.st.rb);
+  const qs = ts.map((t, i) => t && t.st && t.st.set === force ? t.st.q : i === rbIdx ? 5 : 0);
+  const n = Math.min(4, qs.filter(q => q > 0).length);
+  return { set: force, n, on2: n >= 2, on4: n >= 4, open: n >= 2, rb: rbIdx >= 0, qs };
 }
 
-/* ---- 圖示：第一次用到才畫（26 張全畫要幾十毫秒，打開背包才需要）
-   掛在 data/items.ts 的 ICON / ICON_URL 上（getter），背包、商店、地上的掉落物不用改就畫得出來 ---- */
+/* ---- 圖示：第一次用到才畫，掛在 data/items.ts 的 ICON / ICON_URL 上 ---- */
 export function registerStarIcons(ICON: Record<string, HTMLCanvasElement>, ICON_URL: Record<string, string>) {
   const types = [...SSET_KEYS.flatMap(s => PARTS.map(p => 'st_' + s + '_' + p.k)), ...Object.keys(SUNIQ).map(k => 'st_uq_' + k), ...Object.keys(SRAIN).map(k => 'st_rb_' + k)];
   const cv: Record<string, HTMLCanvasElement> = {}, url: Record<string, string> = {};

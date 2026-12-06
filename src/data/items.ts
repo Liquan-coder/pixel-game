@@ -1,4 +1,4 @@
-import { registerStarIcons, SSETS, SUNIQ, SRAIN } from './stars';
+import { registerStarIcons, SSETS, SUNIQ, SRAIN, starEff } from './stars';
 import { G } from '../core/state';
 import { $, pick, ri, rr } from '../core/util';
 import { makeSprite, rotGrid } from '../art/sprite';
@@ -158,6 +158,7 @@ export function armorStats(it: Item | null) {
 /** 一件防具 / 飾品帶的效果 */
 export function effOf(it: Item | null): Record<string, number> {
   if (!it) return {};
+  if (it.st) return starEff(it);
   if (it.ug && UG[it.ug]) return UG[it.ug].eff;
   if (it.tk && TRINKETS[it.tk]) return TRINKETS[it.tk].eff;
   if (it.ak && ARMORS[it.ak]) return ARMORS[it.ak].eff || {};
