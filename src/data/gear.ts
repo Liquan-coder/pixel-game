@@ -16,7 +16,7 @@ export const EFF: Record<string, (v: number) => string> = {
   stRegen: v => '體力回復速度 +' + v + '%',
   stam: v => '體力上限 +' + v,
   crit: v => '暴擊率 +' + v + '%',
-  cdr: v => '技能冷卻 -' + v + '%',
+  cdr: v => '技能冷卻 +' + v + '%（+100% = 冷卻時間減半）',
   aspd: v => '攻擊速度 +' + v + '%',
   atkPct: v => '攻擊力 +' + v + '%',
   bossPct: v => '對首領傷害 +' + v + '%',
@@ -73,7 +73,7 @@ export const fmtW = (w: number) => (Math.round(w * 10) / 10).toString();   // �
 /* ---- 防具三類：輕的好閃躲、重的耐打 ----
    def / hp = +0 時的防禦和生命；dodgeSt = 翻滾體力（基本 20）多 / 少多少；dodgeMul = 翻滾距離；poise = 被打不會被擊退 */
 export const ACLS = {
-  light:  { n: '輕甲', def: 4, hp: 14, dodgeSt: -6, dodgeMul: 1.1, cdr: 6, poise: false, d: '翻滾省體力、滾得遠，技能冷卻 -6%；防禦低' },
+  light:  { n: '輕甲', def: 4, hp: 14, dodgeSt: -6, dodgeMul: 1.1, cdr: 6, poise: false, d: '翻滾省體力、滾得遠，技能冷卻 +6%；防禦低' },
   medium: { n: '中甲', def: 8, hp: 8, dodgeSt: 0, dodgeMul: 1, cdr: 0, poise: false, d: '攻守平均' },
   heavy:  { n: '重甲', def: 13, hp: 0, dodgeSt: 8, dodgeMul: .82, cdr: 0, poise: true, d: '防禦高、被打不會被擊退；翻滾多花體力、滾得近' },
 };

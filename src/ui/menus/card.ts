@@ -55,9 +55,9 @@ export function reqLine(it) {                                                  /
 export function statRows(now, nxt) {                                           // 屬性表；有預覽時顯示「現在 → 換上後」
   const pct = v => Math.round(v * 100) + '%';
   const rows: [string, any, ((v: number) => string)?][] = [['體力', 'maxSt'],
-    ['減傷', 'defRed', pct], ['暴擊', 'crit', v => v + '%'], ['吸血', 'ls', pct], ['攻速', 'aspd', v => '+' + Math.round((v - 1) * 100) + '%'], ['冷卻縮短', 'cdr', pct]];
+    ['減傷', 'defRed', pct], ['暴擊', 'crit', v => v + '%'], ['吸血', 'ls', pct], ['攻速', 'aspd', v => '+' + Math.round((v - 1) * 100) + '%'], ['技能冷卻', 'haste', v => '+' + Math.round(v * 100) + '%']];
   return rows.map(([n, k, f]) => { if (typeof k !== 'string' || !(k in now)) return '<span>' + n + '</span><b>' + k + '</b>';
     const fmt = f || (v => String(v)), a = now[k], b = nxt ? nxt[k] : a, d = b - a;
-    const pctK = k === 'ls' || k === 'aspd' || k === 'cdr' || k === 'defRed', dd = pctK ? Math.round(Math.abs(d) * 100) + '%' : Math.round(Math.abs(d));
+    const pctK = k === 'ls' || k === 'aspd' || k === 'haste' || k === 'defRed', dd = pctK ? Math.round(Math.abs(d) * 100) + '%' : Math.round(Math.abs(d));
     return '<span>' + n + '</span><b>' + fmt(b) + (nxt && Math.abs(d) > 1e-6 ? ' <span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + dd + '</span>' : '') + '</b>'; }).join('');
 }

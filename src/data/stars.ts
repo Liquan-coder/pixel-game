@@ -93,7 +93,7 @@ export const STAT_META: Record<string, { n: string; c: string; fmt: (v: number) 
   aspd:     { n: '攻擊速度',     c: '#56e0c4', fmt: v => '+' + v + '%' },
   crit:     { n: '暴擊率',       c: '#ffd04d', fmt: v => '+' + v + '%' },
   skillPct: { n: '技能傷害',     c: '#8eb2ff', fmt: v => '+' + v + '%' },
-  cdr:      { n: '技能冷卻',     c: '#8eb2ff', fmt: v => '-' + v + '%' },
+  cdr:      { n: '技能冷卻',     c: '#8eb2ff', fmt: v => '+' + v + '%' },   // +100% = 冷卻時間減半
   charge:   { n: '蓄力速度',     c: '#e8a76b', fmt: v => '+' + v + '%' },
   fxBuild:  { n: '異常累積',     c: '#a8e05c', fmt: v => '+' + v + '%' },
   ailPct:   { n: '異常傷害',     c: '#a8e05c', fmt: v => '+' + v + '%' },

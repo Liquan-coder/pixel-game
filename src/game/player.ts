@@ -50,7 +50,9 @@ export const level = (pl: Player) => pl.vit + pl.end + pl.str + pl.dex + pl.int 
 export const LV_SOFT = 30, LV_BASE = 50;
 export const lvCost = (pl: Player) => { const L = Math.max(1, level(pl)); return Math.round(LV_BASE * Math.pow(1.1, Math.min(L, LV_SOFT) - 1) * Math.pow(1.035, Math.max(0, L - LV_SOFT))); };
 export const curEq = (pl: Player) => ({ weapon:pl.weapon, armor:pl.armor, trinkets:pl.trinkets });
-export const DR_CAP = .4;                                               // 防禦減傷最多 40%（穿再重也不會變成打不痛）
+export const DR_CAP = .4;
+/* 技能冷卻（越高越好）：+100% = 冷卻時間減半（冷卻 ÷ (1 + 趴數)），最多 +100%。cdr = 實際少掉幾成（技能和 HUD 用），haste = 給玩家看的趴數 */
+const haste = (h: number) => ({ haste: h, cdr: 1 - 1 / (1 + h) });                                               // 防禦減傷最多 40%（穿再重也不會變成打不痛）
 /* 依照裝備算出所有屬性（換裝預覽也用這個）
    生命主要靠「體魄」；防具只加一點生命和防禦；飾品 / 防具效果（tfx）各管一件事；獨特武器還有固定詞綴（a） */
 export function calcStats(pl0: Player, eq) {
@@ -65,7 +67,7 @@ export function calcStats(pl0: Player, eq) {
   return { maxHp: Math.round((100 + 22 * at('vit') + (a.hp || 0) + (A ? A.hp : 0)) * (1 + (T.hpPct || 0) / 100)), maxSt: Math.round(80 + 8 * at('end')) + (T.stam || 0),
     crit: Math.min(60, Math.round(5 + (a.crit || 0) + (T.crit || 0) + P.crit)), critMul: Math.round((CRIT_BASE + P.critDmg) * 100) / 100, ls: (a.lifesteal || 0) / 100,
     aspd: 1 + ((a.speed || 0) + (T.aspd || 0)) / 100 + Math.min(.15, .006 * at('dex')),
-    cdr: Math.min(.5, ((a.cdr || 0) + (T.cdr || 0) + (C ? C.cdr : 0)) / 100 + Math.min(.15, .006 * at('int'))),
+    ...haste(Math.min(1, ((a.cdr || 0) + (T.cdr || 0) + (C ? C.cdr : 0)) / 100 + Math.min(.15, .006 * at('int')))),
     def, defRed: Math.min(DR_CAP, def / (def + 60) + (T.guard || 0) / 100), atk: Math.round(weaponAtk(pl, eq.weapon) * (1 + (T.atkPct || 0) / 100)), tfx: T, acls: A ? A.cls : '',
     ...loadOf(pl, eq) };
 }
