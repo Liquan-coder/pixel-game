@@ -45,7 +45,7 @@ function drawDoll() {                                                   // 中�
 export function tSlots() { return T_SLOTS_MAX; }
 const colOf = (it: Item) => starColor(it) || RAR[it.rarity].c;
 const rbCls = (it: Item | null) => it && it.st && it.st.rb ? ' rbow' : '';
-const redCls = (it: Item | null) => it && it.st && it.st.q >= 4 ? ' redglow' : '';
+const redCls = (it: Item | null) => !it || !it.st || it.st.rb ? '' : it.st.q >= 4 ? ' redglow' : it.st.q === 3 ? ' goldglow' : '';   // 品質發亮（虹光另外用 .rbow）
 const setCls = (it: Item | null) => it && it.st && it.st.set ? ' tset' : '';
 const setVar = (it: Item | null) => it && it.st && it.st.set ? ';--sc:' + SET_C[it.st.set] : '';
 function setMarks(it: Item) {
