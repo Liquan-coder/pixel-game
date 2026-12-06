@@ -276,6 +276,10 @@ body:not(.touch) #controls{display:none}
 .slot .stag{font-size:8px;line-height:9px}
 .rbow{border-color:transparent!important;background:linear-gradient(#120e1b,#120e1b) padding-box,linear-gradient(120deg,#5ee8ff,#b46cff,#ffcf4a,#5ee8ff) border-box!important;background-size:100% 100%,300% 300%!important;animation:rbow 4s linear infinite}
 @keyframes rbow{to{background-position:0 0,300% 0}}
+/* 獨特：琥珀橙＋一道斜向流光（格子、名字），跟金品分開 */
+#invMenu #bagGrid .slot.uqglint::before,#invMenu .rslot.uqglint .rei::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(255,214,160,.38) 50%,transparent 60%);background-size:250% 100%;animation:uqsweep 3.6s ease-in-out infinite}
+#invMenu #bagGrid .slot.uqglint,#invMenu .rslot.uqglint .rei{border-color:color-mix(in srgb,var(--qc) 85%,transparent);box-shadow:inset 0 0 12px color-mix(in srgb,var(--qc) 26%,transparent),inset 0 -5px 8px rgba(0,0,0,.45)}
+@keyframes uqsweep{0%,55%{background-position:130% 0}100%{background-position:-30% 0}}
 /* 套裝：三階各一個圖騰，從下往上亮（跟頭上的異常累積同一套畫法），滿了發光 */
 .setbox{display:grid;gap:4px}
 .setbox .snone{font-size:12px;color:var(--muted);line-height:1.4}
@@ -626,6 +630,16 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .st-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(201,174,116,.1);font-family:var(--f-ui);font-size:11.5px;color:var(--muted)}
 .st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;font-weight:600;color:var(--st-num);font-variant-numeric:tabular-nums}
 .sdice{flex:none;color:var(--gold-dim)}
+/* 專屬效果區：上下各一條兩端透明的線夾住，標題置中，跟詞條列分開 */
+.st-excl{margin-top:9px;padding:2px 0 4px;text-align:center}
+.st-excl .xh{display:flex;align-items:center;gap:8px;font-family:var(--f-disp);font-size:10.5px;letter-spacing:.3em;color:var(--qc)}
+.st-excl .xh i{flex:1;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--qc) 60%,transparent))}
+.st-excl .xh i:last-child{transform:scaleX(-1)}
+.st-excl p{margin:5px 0 0;font-family:var(--f-ui);font-size:12.5px;line-height:1.5;color:var(--text)}
+#invMenu .card.det.tc-uq .iname .nm{   /* 獨特名字：金屬漸層上再掃一道流光 */
+  background-image:linear-gradient(115deg,transparent 40%,rgba(255,246,226,.95) 50%,transparent 60%),linear-gradient(180deg,color-mix(in srgb,var(--qc) 45%,#fff8e4) 0%,color-mix(in srgb,var(--qc) 70%,#fff8e4) 30%,var(--qc) 60%,color-mix(in srgb,var(--qc) 62%,#2a1c0c) 100%);
+  background-size:250% 100%,100% 100%;animation:uqname 3.6s ease-in-out infinite}
+@keyframes uqname{0%,55%{background-position:130% 0,0 0}100%{background-position:-30% 0,0 0}}
 .st-sub .sn{font-style:normal;font-family:var(--f-disp);font-size:12px;font-weight:400;letter-spacing:.06em;color:var(--muted)}   /* 副詞條名稱：小灰字 */
 
 /* ================= 角色選單：滿版星霧舞台（原神 × 法環無框沉浸 × 星晶鉛俐落黑） ================= */

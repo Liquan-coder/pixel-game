@@ -21,6 +21,7 @@ export const SQ: Record<number, { n: string; c: string; hi: string; dk: string }
   3: { n: '金', c: '#ffd04d', hi: '#fff6c8', dk: '#4a3a14' },
   4: { n: '緋紅', c: '#ff3b56', hi: '#ffd0d6', dk: '#4a1420' },
 };
+export const UQ_C = '#ff9a4a';                                          // 獨特（琥珀橙，跟金品分開；格子／名字另加流光）
 export const RB_C = '#dcbcff';                                          // 虹光（框另加流彩漸層）
 
 /* 套裝（2 件 = Ⅱ 階、4 件 = Ⅳ 階大招，不看品質） */
@@ -195,8 +196,8 @@ export function starEff(it: Item | null): Record<string, number> {
   return o;
 }
 /** 飾品品質色 */
-export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : SQ[it.st.q]?.c || SQ[1].c;
-export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : it.st.uq ? '獨特・金' : SQ[it.st.q]?.n || '藍';
+export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : it.st.uq ? UQ_C : SQ[it.st.q]?.c || SQ[1].c;
+export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : it.st.uq ? '獨特' : SQ[it.st.q]?.n || '藍';
 export function starDesc(it: Item) {
   const s = it.st; if (!s) return { d: '', flav: '' };
   if (s.uq && SUNIQ[s.uq]) return { d: SUNIQ[s.uq].d, flav: SUNIQ[s.uq].flav };
