@@ -276,6 +276,17 @@ body:not(.touch) #controls{display:none}
 .slot .stag{font-size:8px;line-height:9px}
 .rbow{border-color:transparent!important;background:linear-gradient(#120e1b,#120e1b) padding-box,linear-gradient(120deg,#5ee8ff,#b46cff,#ffcf4a,#5ee8ff) border-box!important;background-size:100% 100%,300% 300%!important;animation:rbow 4s linear infinite}
 @keyframes rbow{to{background-position:0 0,300% 0}}
+/* 緋紅：斜向一道白光掃過（格子、名字）。虹光：七彩光帶＋星點閃爍（格子）、流動的七彩名字 */
+#invMenu #bagGrid .slot.redglow::before,#invMenu .rslot.redglow .rei::after,
+#invMenu #bagGrid .slot.rbow::before,#invMenu .rslot.rbow .rei::after{content:'';display:block;position:absolute;inset:0;z-index:2;pointer-events:none;background-size:250% 100%;animation:glint 3.6s ease-in-out infinite}
+#invMenu #bagGrid .slot.redglow::before,#invMenu .rslot.redglow .rei::after{background-image:linear-gradient(115deg,transparent 40%,rgba(255,206,212,.42) 50%,transparent 60%)}
+#invMenu #bagGrid .slot.rbow::before,#invMenu .rslot.rbow .rei::after{mix-blend-mode:screen;animation-duration:3s;
+  background-image:linear-gradient(115deg,transparent 34%,rgba(94,232,255,.38) 41%,rgba(180,108,255,.4) 47%,rgba(255,143,216,.38) 53%,rgba(255,207,74,.36) 59%,transparent 66%)}
+#invMenu #bagGrid .slot.rbow::after,#invMenu .rslot.rbow .rei::before{content:'';display:block;position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(circle at 22% 24%,#fff 0 1px,rgba(190,240,255,.7) 1.5px,transparent 3px),radial-gradient(circle at 78% 30%,#fff 0 1px,rgba(236,200,255,.7) 1.5px,transparent 3px),radial-gradient(circle at 70% 80%,#fff 0 1px,rgba(255,230,160,.7) 1.5px,transparent 3px);
+  animation:twinkle 2.4s ease-in-out infinite}
+@keyframes glint{0%,55%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes twinkle{0%,100%{opacity:.15}50%{opacity:1}}
 /* 套裝：三階各一個圖騰，從下往上亮（跟頭上的異常累積同一套畫法），滿了發光 */
 .setbox{display:grid;gap:4px}
 .setbox .snone{font-size:12px;color:var(--muted);line-height:1.4}
@@ -836,6 +847,7 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 #invMenu .rslot .rei img{width:38px;height:38px;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8))}
 #invMenu .rslot.empty .rei{border-style:dashed;border-color:rgba(160,186,232,.22);background:rgba(12,15,24,.56)}
 #invMenu .rslot:hover .rei{transform:translateY(-3px);border-color:var(--gold-hi)}
+#invMenu .rslot.rbow{background:none!important;animation:none}   /* 星盤按鈕沒有邊框，.rbow 的深色底只會從斜角露出黑三角 */
 #invMenu .rslot.rbow .rei{border-color:#e2d4f8;box-shadow:inset 0 0 14px rgba(214,194,246,.3)}
 #invMenu .rslot.redglow .rei{box-shadow:inset 0 -10px 16px rgba(255,88,104,.28)}
 #invMenu .rslot .ghost{color:var(--ash)}
@@ -1091,6 +1103,14 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
   -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
   filter:drop-shadow(0 0 6px color-mix(in srgb,var(--qc) 28%,transparent));
 }
+#invMenu .card.det.tc-red .iname .nm{   /* 緋紅名字：金屬漸層上再掃一道白光 */
+  background-image:linear-gradient(115deg,transparent 40%,rgba(255,240,242,.95) 50%,transparent 60%),linear-gradient(180deg,color-mix(in srgb,var(--qc) 45%,#fff8e4) 0%,color-mix(in srgb,var(--qc) 70%,#fff8e4) 30%,var(--qc) 60%,color-mix(in srgb,var(--qc) 62%,#2a1c0c) 100%);
+  background-size:250% 100%,100% 100%;animation:nmglint 3.6s ease-in-out infinite}
+@keyframes nmglint{0%,55%{background-position:130% 0,0 0}100%{background-position:-30% 0,0 0}}
+#invMenu .card.det.tc-rbow .iname .nm{   /* 虹光名字：七彩流動 */
+  background-image:linear-gradient(90deg,#7eeeff,#c79bff,#ffa6e0,#ffe08a,#7eeeff);background-size:300% 100%;
+  filter:drop-shadow(0 0 7px rgba(200,170,255,.45));animation:nmflow 5s linear infinite}
+@keyframes nmflow{to{background-position:300% 0}}
 #invMenu .card.det .iname img{
   background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--qc) 30%,transparent),rgba(13,16,25,.92) 72%);
   box-shadow:inset 0 0 8px color-mix(in srgb,var(--qc) 22%,transparent),inset 0 0 0 1px rgba(255,240,200,.07);
