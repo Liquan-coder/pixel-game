@@ -383,34 +383,33 @@ function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
 function renderDetModal(now) {
   const { sum, mechs } = trinketSummary(G.me.trinkets);
   const T = now.tfx || {}, pc = (v: number) => (Math.round(v) > 0 ? '+' : '') + Math.round(v) + '%';
-  /* 13 條核心詞條全部列出：數字 = 能力值、裝備、飾品加起來的總和（沒有加成就顯示 0%，玩家才知道這條還能堆）
-     數字左邊的小括號 = 其中飾品給了多少（沒戴就不寫） */
-  const by = (k: string) => { const v = sum[k], M = STAT_META[k]; return v && M ? '<span class="capm" style="color:' + M.c + '">（' + M.fmt(v) + '）</span>' : ''; };
-  const row = (n: string, v: string, k: string, c = '') => '<div class="drow"><span>' + n + '</span><div class="capw">' + by(k) + '<b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div></div>';
-  const cap = (n: string, v: number, txt: string, max: number, cc: string, k: string, pre = '') => '<div class="drow"><span>' + n + '</span><div class="capw">' + by(k) + '<b>' + txt + '</b>' + pre + '<div class="capb"><i style="width:' + Math.min(100, v / max * 100) + '%;--cc:' + cc + '"></i></div><span class="capm">' + max + '</span></div></div>';
+  /* 13 條核心詞條，每行只有「名稱｜飾品加了多少（淡灰小字，沒戴就空著）｜總和」，三欄固定寬度對齊
+     總和 = 能力值、裝備、飾品加起來；沒有加成就顯示 0%，玩家才知道這條還能堆 */
+  const by = (k: string) => { const v = sum[k], M = STAT_META[k]; return v && M ? M.fmt(v) : ''; };
+  const row = (n: string, v: string, k: string) => '<div class="drow" style="display:grid;grid-template-columns:1fr 64px 64px;gap:8px">' +
+    '<span>' + n + '</span><span class="capm" style="text-align:right">' + by(k) + '</span><b style="text-align:right">' + v + '</b></div>';
   const sec = (h: string, body: string) => '<div class="det-sec"><h4>' + h + '</h4>' + body + '</div>';
-  const defPct = Math.round(now.defRed * 100), hPct = Math.round(now.haste * 100), aspdPct = Math.round((now.aspd - 1) * 100);
+  const hPct = Math.round(now.haste * 100), aspdPct = Math.round((now.aspd - 1) * 100);
   const out = sec('輸出',
-    row('攻擊力', String(now.atk), 'atkPct', 'var(--gold-hi)') +
+    row('攻擊力', String(now.atk), 'atkPct') +
     row('攻擊速度', pc(aspdPct), 'aspd') +
-    cap('暴擊率', now.crit, now.crit + '%', 60, 'var(--gold)', 'crit') +
+    row('暴擊率', now.crit + '%', 'crit') +
     row('技能傷害', pc(T.skillPct || 0), 'skillPct') +
-    cap('技能冷卻', hPct, pc(hPct), 100, 'var(--jade)', 'cdr') +           // +100% = 冷卻時間減半（game/player.ts 的 haste）
+    row('技能冷卻', pc(hPct), 'cdr') +                                   // +100% = 冷卻時間減半（game/player.ts 的 haste）
     row('蓄力速度', pc(T.charge || 0), 'charge'));
   const ail = sec('異常',
     row('異常累積', pc(T.fxBuild || 0), 'fxBuild') +
     row('異常傷害', pc(T.ailPct || 0), 'ailPct'));
   const live = sec('生存',
-    cap('防禦力', defPct, String(now.def), 40, 'var(--steel)', 'def', '<span class="capm">減傷 ' + defPct + '%</span>') +
+    row('防禦力', String(now.def), 'def') +
     row('最大生命', String(now.maxHp), 'hpPct') +
     row('吸血', pc(now.ls * 100), 'lifesteal') +
     row('體力回復速度', pc(T.stRegen || 0), 'stRegen') +
-    row('反傷', Math.round(T.thorns || 0) + '%', 'thorns') +
-    row('體力上限', String(now.maxSt), ''));
+    row('反傷', Math.round(T.thorns || 0) + '%', 'thorns'));
   const mech = mechs.length ? sec('特殊效果', mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('')) : '';   // 獨特／虹光星飾的專屬機制
-  const col = '<div class="det-col" style="display:flex;flex-direction:column;gap:14px;min-width:0">';   // 左欄 輸出＋異常、右欄 生存（不動 style.css：別的視窗在改）
+  const col = '<div class="det-col" style="display:flex;flex-direction:column;gap:14px;min-width:0">';   // 左欄 輸出、右欄 異常＋生存（不動 style.css：別的視窗在改）
   const body = $('invDetBody'); body.style.maxHeight = 'calc(100vh - 160px)'; body.style.overflowY = 'auto';   // 小螢幕放不下就捲動
-  body.innerHTML = col + out + ail + mech + '</div>' + col + live + '</div>';
+  body.innerHTML = col + out + mech + '</div>' + col + ail + live + '</div>';
 }
 
 /* ---- 批量分解卡 ---- */
