@@ -1172,3 +1172,25 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .touch #invMenu .nav-btn{min-height:36px}
 .touch #invMenu .sw-chip,.touch #invMenu .bagtabs button{padding:6px 4px}
 .touch #invMenu .cbtns button{min-height:36px}
+
+/* ===== 遊戲畫面上的 HUD：回到像素風（紫色系、DotGothic16、2px 像素框），
+   只多加一層往下的深色陰影，亮草地上比較浮得起來。角色選單等面板維持新版樣式 ===== */
+.hud{--ink:#100d16;--panel:#1d1828;--panel2:#2a2338;--line:#4d4166;--text:#f1e7d0;--muted:#a99db8;--gold:#f2c14e;--hp:#d8434e;--st:#62c46e;--soul:#b49cff;
+  --font:'DotGothic16','PingFang TC','Heiti TC','Noto Sans TC',system-ui,sans-serif;font-family:var(--font)}
+.hud .lv{background:var(--panel);border:2px solid var(--line);box-shadow:inset -2px -2px 0 #0006,0 0 0 2px var(--ink),0 4px 10px #0008;font-family:var(--font);font-size:10px;letter-spacing:.1em}
+.hud .lv b{font-family:var(--font);font-weight:400;font-size:17px;color:var(--gold);margin-top:2px}
+.hud .bar{height:12px;background:#000a;border:2px solid var(--ink);box-shadow:0 0 0 1px var(--line),0 3px 8px #0007}
+.hud .bar i{background:var(--hp);box-shadow:inset 0 2px 0 #ffffff40}
+.hud .bar.st{height:8px}.hud .bar.st i{background:var(--st)}
+.hud .souls{font-family:var(--font);font-size:13px;color:#c8b8ff;text-shadow:1px 1px 0 #000;gap:4px}
+.hud .souls span{padding:2px 7px 3px;background:#0e0b14b0;border:0;box-shadow:0 0 0 1px #ffffff12,0 3px 8px #0007;gap:4px}
+.hud .souls b{color:#fff;font-weight:400}
+.hud .souls .gold{color:var(--gold)}
+.hud .hi{width:14px;height:14px}
+.hud #mini{border:2px solid var(--line);box-shadow:0 0 0 2px var(--ink),0 4px 12px #0008;background:#000}
+.hud .sbtn{background:var(--panel);border:2px solid var(--line);font-family:var(--font);letter-spacing:0;color:var(--text);box-shadow:inset -2px -2px 0 #0006,0 0 0 2px var(--ink),0 4px 10px #0008}
+.hud .tr .sbtn{min-height:38px;padding:6px 12px;font-size:14px}
+.hud #actHint{font-family:var(--font);letter-spacing:0;color:#efe4ffdd;background:#0b0814b0;border:1px solid #4d416688;padding:3px 10px 3px 8px;text-shadow:1px 1px 0 #000;box-shadow:0 3px 8px #0007}
+.hud #skillHud{width:76px;height:76px;background:#2e2650e6;border:3px solid #7563b0;box-shadow:inset -3px -4px 0 #0006,0 0 0 2px var(--ink),0 4px 12px #0008;text-shadow:1px 1px 0 #000}
+/* 旅程框裡的小字引言：像素字在 12px 會糊，只有這裡用一般黑體 */
+.hud #quest small{font-family:'Noto Sans TC','PingFang TC',system-ui,sans-serif}
