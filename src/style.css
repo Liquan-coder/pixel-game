@@ -1201,7 +1201,7 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 @media (min-width:1100px) and (min-height:680px){body:not(.touch){--ui:1.2}}
 @media (min-width:1500px) and (min-height:900px){body:not(.touch){--ui:1.4}}
 .hud .stats,.hud .tr,.hud #skillHud,.hud #actHint{zoom:var(--ui,1)}   /* zoom = 整塊連字帶框一起放大 */
-/* 一般選單（暫停、營火、商店、石碑）：放大後還要塞得進畫面，所以最大高度先除掉倍率。
-   大地圖不放大（它自己算滑鼠位置）；角色選單是滿版的，只放大中間那塊 */
-body:not(.touch) .panel:not(.char):not(#mapMenu){transform:translate(-50%,-50%) scale(var(--ui,1));max-height:calc((100% - 2 * var(--my)) / var(--ui,1))}
+/* 一般選單（營火、商店、石碑）：放大後還要塞得進畫面，所以最大高度先除掉倍率。
+   暫停選單本來就是大按鈕，不放大；大地圖不放大（它自己算滑鼠位置）；角色選單是滿版的，只放大中間那塊 */
+body:not(.touch) .panel:not(.char):not(.pause):not(#mapMenu){transform:translate(-50%,-50%) scale(var(--ui,1));max-height:calc((100% - 2 * var(--my)) / var(--ui,1))}
 body:not(.touch) #invMenu .cwrap{scale:var(--ui,1)}
