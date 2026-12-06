@@ -2,7 +2,7 @@
 :root{
   --ink:#090b12; --panel:#141825; --panel2:#1d2234; --line:rgba(148,176,226,.32); --line-soft:rgba(148,176,226,.14);
   --text:#f7f8fc; --muted:#a4aec4; --ash:#6e7891;
-  --gold:#ffd257; --gold-hi:#fff0b5; --st-num:var(--gold-hi);   /* 星飾主詞條數字＝金色大字；副詞條＝實色白字、小一號＋骰子圖示（不用半透明） */
+  --gold:#ffd257; --gold-hi:#fff0b5; --st-num:var(--gold-hi);   /* 星飾加的數字一律這個顏色；副詞條改由「名稱亮白放大＋骰子＋套裝專屬標籤」辨認 */
   --gold-dim:#9e8030; --ember:#ff8f52;
   --hp:#ff5868; --crimson-hi:#ff7a88; --st:#5ce08e; --steel:#6fd4ff; --jade:#63e6a8; --opal:#e2d4f8; --soul:#b8a4ff;
   --r0:#dce2ec; --r1:#63e6a8; --r2:#58b8ff; --r3:#b87eff; --r4:#ffd257;
@@ -624,8 +624,10 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .st-main{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0}
 .st-main span{font-family:var(--f-disp);font-size:12px;letter-spacing:.1em;color:var(--muted)}.st-main b{font-family:var(--f-num);font-weight:700;font-size:21px;line-height:1.05;color:var(--st-num);font-variant-numeric:tabular-nums}
 .st-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(201,174,116,.1);font-family:var(--f-ui);font-size:11.5px;color:var(--muted)}
-.st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:14px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;font-weight:600;color:var(--st-num);font-variant-numeric:tabular-nums}
 .sdice{flex:none;color:var(--gold-dim)}
+.st-sub .sn{font-style:normal;font-family:var(--f-disp);font-size:14px;font-weight:500;letter-spacing:.04em;color:var(--text)}   /* 副詞條名稱＝這行的主角 */
+.st-sub .sig{font-style:normal;font-family:var(--f-ui);font-size:10px;line-height:1;padding:2px 5px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);color:var(--gold-hi);letter-spacing:.06em}
 /* 效果說明／換裝提示／特效行：左邊色條＋同色淡底卡 */
 .st-perk{margin-top:6px;padding:6px 10px;border-left:2px solid color-mix(in srgb,var(--qc) 65%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--qc) 7%,transparent),transparent 70%);font-family:var(--f-ui);font-size:11.5px;color:var(--text);line-height:1.4}
 

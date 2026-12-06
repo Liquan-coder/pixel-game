@@ -312,6 +312,8 @@ const pageScript = async () => {
     const bad = new Set();
     for (let n = 0; n < 30; n++) for (const s of ST.SSET_KEYS) for (const p of ST.PARTS) for (let q = 1; q <= 4; q++) for (const l of ST.starLines(ST.makeStar(s, p.k, q))) if (!ST.STAT_META[l.k]) bad.add(l.k);
     for (const k of Object.keys(ST.SUNIQ)) for (const l of ST.starLines(ST.makeStarUnique(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
+    { const t = ST.makeStar('shadow', 'ring', 4), sig = k => { t.st.sub = [k, 1]; return !!ST.starLines(t)[1]?.sig; };   // 副詞條：抽到套裝專屬的要標出來（卡片上的「套裝專屬」標籤）
+      if (!sig('aspd') || sig('def')) throw new Error('疾影的攻擊速度應該算套裝專屬副詞條、防禦力不算'); }
     for (const k of Object.keys(ST.SRAIN)) for (const l of ST.starLines(ST.makeStarRain(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
     for (const [k, t] of Object.entries(GR.TRINKETS)) for (const e of Object.keys(t.eff)) if (!ST.STAT_META[e]) bad.add(k + ':' + e);
     if (bad.size) throw new Error('有飾品用了 13 條以外的詞條：' + [...bad].join(', '));

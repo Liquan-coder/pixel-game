@@ -36,7 +36,7 @@ export function itemCard(it, cmp?, cls = '') {
     const l0 = L[0], M0 = l0 && STAT_META[l0.k];
     main = M0 ? '<div class="st-main"><span>' + M0.n + '</span><b>' + M0.fmt(l0.v) + '</b></div>' : '';
     const subs = L.slice(1).map(l => { const M = STAT_META[l.k]; if (!M) return '';
-      return '<div class="st-sub' + (M.mech ? ' mech' : '') + '"><span>' + (l.random ? DICE_SVG : '') + M.n + '</span><b>' + M.fmt(l.v) + '</b></div>'; }).join('');
+      return '<div class="st-sub' + (M.mech ? ' mech' : '') + '"><span>' + (l.random ? DICE_SVG : '') + '<em class="sn">' + M.n + '</em>' + (l.sig ? '<i class="sig">套裝專屬</i>' : '') + '</span><b>' + M.fmt(l.v) + '</b></div>'; }).join('');   // 刷副詞條看的是「抽到哪條」：名稱放大亮白
     tail = subs +
       (D.d ? '<div class="st-perk" style="--qc:' + R.c + '">' + D.d + '</div>' : '') +
       (D.flav ? '<div class="sk lore">' + D.flav + '</div>' : ''); }

@@ -175,15 +175,15 @@ export const starPts = (_it: Item | null): Partial<Record<AttrKey, number>> => (
 export const ptsOf = (_ts: (Item | null)[] = []): Partial<Record<AttrKey, number>> => ({});
 
 /** 飾品的結構化詞條（主詞條＋隨機／固定副詞條） */
-export function starLines(it: Item | null): { k: string; v: number; random?: boolean }[] {
+export function starLines(it: Item | null): { k: string; v: number; random?: boolean; sig?: boolean }[] {
   if (!it || !it.st) return [];
   const s = it.st;
   if (s.rb && SRAIN[s.rb]) return SRAIN[s.rb].eff.map(([k, v]) => ({ k, v }));
   if (s.uq && SUNIQ[s.uq]) { const [k, v] = SUNIQ[s.uq].main; return [{ k, v }]; }
   if (s.set && MAIN_STAT[s.set]) {
     const [mk, mv] = MAIN_STAT[s.set][s.part as Part];
-    const out: { k: string; v: number; random?: boolean }[] = [{ k: mk, v: mv[Math.max(0, Math.min(3, (s.q || 1) - 1))] }];
-    if (s.sub) out.push({ k: s.sub[0], v: s.sub[1], random: true });
+    const out: { k: string; v: number; random?: boolean; sig?: boolean }[] = [{ k: mk, v: mv[Math.max(0, Math.min(3, (s.q || 1) - 1))] }];
+    if (s.sub) out.push({ k: s.sub[0], v: s.sub[1], random: true, sig: (SUB_SET[s.set] || []).some(([k]) => k === s.sub![0]) });   // sig = 抽到這套專屬的那 2 條
     return out;
   }
   return [];
