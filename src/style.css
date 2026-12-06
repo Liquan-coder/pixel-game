@@ -1195,10 +1195,13 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 /* 旅程框裡的小字引言：像素字在 12px 會糊，只有這裡用一般黑體 */
 .hud #quest small{font-family:'Noto Sans TC','PingFang TC',system-ui,sans-serif}
 
-/* ===== 電腦上 HUD 跟著視窗放大 =====
-   HUD 是固定 px，大螢幕上看起來只剩一半大。只在「不是觸控」而且「寬、高都夠大」時才放大，
-   手機不管直拿橫放短邊都不到 450，永遠是 1 倍。zoom = 整塊連字帶框一起放大 */
-@media (min-width:900px) and (min-height:560px){body:not(.touch) .hud{--ui:1.2}}
-@media (min-width:1100px) and (min-height:680px){body:not(.touch) .hud{--ui:1.4}}
-@media (min-width:1500px) and (min-height:900px){body:not(.touch) .hud{--ui:1.6}}
-.hud .stats,.hud .tr,.hud #skillHud,.hud #actHint{zoom:var(--ui,1)}
+/* ===== 電腦上 HUD 和選單跟著視窗放大 =====
+   HUD、選單都是固定 px，大螢幕上看起來只剩一半大。只在「不是觸控」而且「寬、高都夠大」時才放大，
+   手機不管直拿橫放短邊都不到 450，永遠是 1 倍 */
+@media (min-width:1100px) and (min-height:680px){body:not(.touch){--ui:1.2}}
+@media (min-width:1500px) and (min-height:900px){body:not(.touch){--ui:1.4}}
+.hud .stats,.hud .tr,.hud #skillHud,.hud #actHint{zoom:var(--ui,1)}   /* zoom = 整塊連字帶框一起放大 */
+/* 一般選單（暫停、營火、商店、石碑）：放大後還要塞得進畫面，所以最大高度先除掉倍率。
+   大地圖不放大（它自己算滑鼠位置）；角色選單是滿版的，只放大中間那塊 */
+body:not(.touch) .panel:not(.char):not(#mapMenu){transform:translate(-50%,-50%) scale(var(--ui,1));max-height:calc((100% - 2 * var(--my)) / var(--ui,1))}
+body:not(.touch) #invMenu .cwrap{scale:var(--ui,1)}
