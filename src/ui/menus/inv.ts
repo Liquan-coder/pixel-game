@@ -296,7 +296,7 @@ function trinketOverviewHtml() {
     ? sets.map(s => setAuraHtml(s, ts, sets.length > 1)).join('')
     : '<div class="set-empty">尚未銘刻星紋</div>';
   const afHtml = ks.length
-    ? '<div class="affix-2col">' + ks.slice(0, 6).map(k => { const M = STAT_META[k]; return '<div class="af-row" style="--ac:' + M.c + '"><span>' + M.n + '</span><b>' + M.fmt(sum[k]) + '</b></div>'; }).join('') + '</div>'
+    ? '<div class="affix-2col">' + ks.slice(0, 6).map(k => { const M = STAT_META[k]; return '<div class="af-row"><span>' + M.n + '</span><b>' + M.fmt(sum[k]) + '</b></div>'; }).join('') + '</div>'
     : '';
   const mechHtml = mechs.slice(0, 1).map(m => '<div class="mech-line" style="--mc:' + m.c + '"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('');
   return '<div class="sec-hd top-hd"><span>星紋共鳴</span></div>' + setsHtml + (afHtml || mechHtml ? '<div class="cx-rule soft"></div>' + afHtml + mechHtml : '');
@@ -382,7 +382,7 @@ function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
 /* ---- 6. 詳細戰鬥屬性彈窗 ---- */
 function renderDetModal(now) {
   const { mechs } = trinketSummary(G.me.trinkets);
-  /* 13 條核心詞條。每行右邊：大字 = 總和；有戴飾品加到的，下面一行小字「原本 +飾品加的（綠色）」
+  /* 13 條核心詞條。每行右邊：大字 = 總和；有戴飾品加到的，下面一行小字「原本 +飾品加的（星飾數字色 --st-num）」
      原本 = 把 4 格飾品拿掉重算一次（能力值、武器、防具都還在），所以每一條都算得準 */
   const base = calcStats(G.me, { ...curEq(G.me), trinkets: [null, null, null, null] });
   const R: Record<string, [string, (s: any) => number, boolean][]> = {   // [名稱, 怎麼從 calcStats 拿數字, 是不是 %]
@@ -397,7 +397,7 @@ function renderDetModal(now) {
     const v = Math.round(get(now)), b0 = Math.round(get(base)), d = v - b0, u = pct ? '%' : '';
     return '<div class="drow" style="align-items:center;padding:6px 2px"><span>' + n + '</span>' +   // 字體照原本的 .drow（名稱細字、數字 Chakra Petch）
       '<div style="text-align:right;line-height:1.1"><b>' + v + u + '</b>' +
-      (d ? '<div style="font-family:var(--f-num);font-size:11px;font-weight:500;margin-top:1px"><span style="color:var(--ash)">' + b0 + u + '</span> <span class="det-bonus" style="color:#8fdc6a">' + (d > 0 ? '+' : '') + d + u + '</span></div>' : '') +
+      (d ? '<div style="font-family:var(--f-num);font-size:11px;font-weight:500;margin-top:1px"><span style="color:var(--ash)">' + b0 + u + '</span> <span class="det-bonus" style="color:var(--st-num)">' + (d > 0 ? '+' : '') + d + u + '</span></div>' : '') +
       '</div></div>';
   };
   const sec = (h: string) => '<div class="det-sec"><h4>' + h + '</h4>' + R[h].map(row).join('') + '</div>';

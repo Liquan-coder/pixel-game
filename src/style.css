@@ -2,7 +2,8 @@
 :root{
   --ink:#090b12; --panel:#141825; --panel2:#1d2234; --line:rgba(148,176,226,.32); --line-soft:rgba(148,176,226,.14);
   --text:#f7f8fc; --muted:#a4aec4; --ash:#6e7891;
-  --gold:#ffd257; --gold-hi:#fff0b5; --gold-dim:#9e8030; --ember:#ff8f52;
+  --gold:#ffd257; --gold-hi:#fff0b5; --st-num:var(--gold-hi);   /* 星飾加的數字一律這個顏色；主／副詞條靠字級、骰子圖示區分，不靠顏色 */
+  --gold-dim:#9e8030; --ember:#ff8f52;
   --hp:#ff5868; --crimson-hi:#ff7a88; --st:#5ce08e; --steel:#6fd4ff; --jade:#63e6a8; --opal:#e2d4f8; --soul:#b8a4ff;
   --r0:#dce2ec; --r1:#63e6a8; --r2:#58b8ff; --r3:#b87eff; --r4:#ffd257;
   --bg-top:#1b2032; --bg-mid:#131724; --bg-bot:#0d101a; --rail-bg:rgba(10,12,20,.68); --surf:rgba(220,235,255,.048); --surf-hi:rgba(220,235,255,.09);
@@ -621,10 +622,10 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
 .card.stcard.tc-red{background:radial-gradient(ellipse at 50% 100%,rgba(204,77,88,.2),transparent 58%),radial-gradient(ellipse at 50% 0%,rgba(204,77,88,.14),transparent 55%),linear-gradient(180deg,#1b1318,#100e13)}
 .card.stcard.tc-rbow{border-color:rgba(221,208,238,.58);background:radial-gradient(ellipse at 50% 10%,rgba(217,201,232,.18),transparent 56%),linear-gradient(180deg,#191522,#100f15)}
 .st-main{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0}
-.st-main span{font-family:var(--f-disp);font-size:12px;letter-spacing:.1em;color:var(--muted)}.st-main b{font-family:var(--f-num);font-weight:700;font-size:21px;line-height:1.05;color:var(--gold-hi);font-variant-numeric:tabular-nums}
+.st-main span{font-family:var(--f-disp);font-size:12px;letter-spacing:.1em;color:var(--muted)}.st-main b{font-family:var(--f-num);font-weight:700;font-size:21px;line-height:1.05;color:var(--st-num);font-variant-numeric:tabular-nums}
 .st-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(201,174,116,.1);font-family:var(--f-ui);font-size:11.5px;color:var(--muted)}
-.st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;color:var(--jade);font-variant-numeric:tabular-nums}
-.st-sub.mech b{color:var(--crimson-hi)}.sdice{flex:none;color:var(--jade)}
+.st-sub span{display:inline-flex;align-items:center;gap:5px}.st-sub b{font-family:var(--f-num);font-weight:600;font-size:15px;color:var(--st-num);font-variant-numeric:tabular-nums}
+.sdice{flex:none;color:var(--gold-dim)}
 .st-perk{margin-top:5px;padding:5px 8px;border-left:2px solid var(--qc);background:linear-gradient(90deg,color-mix(in srgb,var(--qc) 13%,transparent),transparent 90%);font-family:var(--f-ui);font-size:11.5px;color:var(--text);line-height:1.4}
 
 /* ================= 角色選單：滿版星霧舞台（原神 × 法環無框沉浸 × 星晶鉛俐落黑） ================= */
@@ -1010,11 +1011,11 @@ body.menu #labBar{visibility:hidden}   /* 試驗場的工具列（dev/lab.ts）�
   border-bottom:1px solid rgba(190,208,240,.08);
   font-family:var(--f-disp); font-size:12px; letter-spacing:.06em; color:var(--muted);
 }
-#invMenu .af-row b{font-family:var(--f-num);font-weight:600;font-size:16px;color:color-mix(in srgb,var(--ac) 58%,#f6f8ff);font-variant-numeric:tabular-nums}
+#invMenu .af-row b{font-family:var(--f-num);font-weight:600;font-size:16px;color:var(--st-num);font-variant-numeric:tabular-nums}
 #invMenu .mech-line{display:flex;align-items:baseline;gap:8px;padding:5px 0 5px 10px;border-left:2px solid var(--mc);background:none;font-family:var(--f-ui);font-size:11.5px;color:var(--text);flex:none}
 #invMenu .mech-line b{font-family:var(--f-disp);font-weight:600;color:var(--mc);white-space:nowrap;letter-spacing:.04em}
 #invMenu .prev-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 2px 5px 10px;border-left:2px solid var(--pc);background:rgba(16,20,32,.42);font-family:var(--f-ui);font-size:11.5px;color:var(--text)}
-#invMenu .prev-banner b{font-family:var(--f-num);font-weight:600;font-size:13.5px;color:var(--pc);white-space:nowrap}
+#invMenu .prev-banner b{font-family:var(--f-num);font-weight:600;font-size:13.5px;color:var(--st-num);white-space:nowrap}
 
 /* 換裝／行囊中欄（法環式低調凹槽格子 × 45° 微切角） */
 #invMenu .cmid{position:relative;display:flex;flex-direction:column;padding:18px 4px 10px;min-height:0;overflow:hidden}
