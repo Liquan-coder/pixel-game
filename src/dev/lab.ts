@@ -5,7 +5,7 @@
    · 畫面上方一排按鈕：換刻印、換武器、叫怪（一群小怪 / 精英 / 打不死的沙包 / 會打人的沙包）、傳送到任一隻 Boss 的結界外面（那隻 Boss 會復活、血補滿）、換流派飾品、鐵匠（直接打開刻印分頁）
    · **不會存檔**（G.lab = true 時 game/save.ts 的 save / clearSave 什麼都不做），你的存檔格完全不動
    只有開發模式（npm run dev）才會載入這個檔案（main.ts 用 import.meta.env.DEV 判斷），上線的版本裡沒有它。 */
-import { PARTS, SRAIN, SUNIQ, makeStar, makeStarRain, makeStarUnique } from '../data/stars';
+import { PARTS, SRAIN, makeStar, makeStarRain } from '../data/stars';
 import { G } from '../core/state';
 import { iso, perf, three } from '../render/isoState';
 import { setRoughCliffs, setThreeVisible, stand } from '../render/three3d';
@@ -41,16 +41,15 @@ export function startLab(startGame: (cont: boolean) => void) {
   setWeapon('sword', 'frost');
   openAll();                                                            // 地圖、營火、全部武器全開（跟 ?test 一樣）
   god();
-  starTrinkets();                                                       // 新制飾品：身上一套疾影（金金金紫），背包放各種品質、獨特、虹光
+  starTrinkets();                                                       // 新制飾品：身上一套疾影（金金金紫），背包放各種品質、虹光
   setTimeout(() => { if (!BIG) { pack(); sandbag(); }   /* 新地圖先不要怪：不自動叫練習用的怪，要測再按面板的按鈕 */ toast('刻印測試場：地圖、武器、能力全開，不會存檔，主角打不死', '#c8a8ff'); }, 300);
   panel();
 }
 
-/* 新制飾品（data/stars.ts）全部拿得到：身上戴疾影 金金金紫（3 階開 3 成），背包有第 4 件金（月影之鈴）、緋紅、虹光、其他三套全套 */
+/* 新制飾品（data/stars.ts）全部拿得到：身上戴疾影 金金金紫（3 階開 3 成），背包有第 4 件金、緋紅、虹光、其他三套全套 */
 function starTrinkets() {
   G.me.trinkets = [makeStar('shadow', 'ring', 3), makeStar('shadow', 'pendant', 3), makeStar('shadow', 'crest', 3), makeStar('shadow', 'relic', 2)];
-  const give = [makeStarUnique('shadowbell'), makeStar('shadow', 'relic', 4), makeStar('shadow', 'ring', 1), ...Object.keys(SRAIN).map(makeStarRain),
-    ...Object.keys(SUNIQ).filter(k => k !== 'shadowbell').map(makeStarUnique),
+  const give = [makeStar('shadow', 'relic', 3), makeStar('shadow', 'relic', 4), makeStar('shadow', 'ring', 1), ...Object.keys(SRAIN).map(makeStarRain),
     ...['star', 'bone', 'blight'].flatMap((s, i) => PARTS.map((p, j) => makeStar(s, p.k, 1 + (i + j) % 4)))];
   for (const it of give) if (G.me.inv.length < INV_MAX) G.me.inv.push(it);
   recalc(G.me);

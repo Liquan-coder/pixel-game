@@ -184,62 +184,6 @@ SPRITES.blight_relic = () => sc(24, 28, [
   a.set(10, 4, '#b658f5'); a.set(13, 2, '#eab8ff'); a.set(14, 5, '#6ee06c');
 });
 
-/* ---- 5. 探索地牢「獨特飾品」（6 款專屬造型） ---- */
-SPRITES.uq_shadowbell = () => sc(24, 28, [
-  { sh: SH.ell(12, 6, 4.5, 3.5, (x, y) => Math.hypot(x - 13.5, y - 5) > 2.6), ramp: PAL.jade, grp: 1 },
-  { sh: SH.poly([[7, 10], [17, 10], [20, 22], [4, 22]]), ramp: PAL.silver, grp: 2 },
-  { sh: SH.ell(12, 23, 2.6, 2.4), ramp: PAL.gold, grp: 3 },
-], a => {
-  a.line(5, 21, 19, 21, '#4ce0cf');
-  a.set(9, 14, '#ffffff'); a.set(9, 15, '#dce5f7');
-});
-
-SPRITES.uq_barrowlamp = () => sc(24, 28, [
-  { sh: SH.ell(12, 5, 4, 3, (x, y) => Math.hypot(x - 12, y - 5) > 2.2), ramp: PAL.iron, grp: 1 },
-  { sh: SH.box(12, 9, 6.2, 2, 3), ramp: PAL.iron, grp: 1 },
-  { sh: SH.box(12, 17, 5.4, 6.4, 3), ramp: PAL.magma, grp: 2 },
-  { sh: SH.box(12, 24.5, 6.4, 2, 3), ramp: PAL.iron, grp: 3 },
-], a => {
-  a.line(8, 11, 8, 23, '#3a324a'); a.line(16, 11, 16, 23, '#3a324a');
-  a.rect(11, 15, 2, 4, '#ffe074'); a.set(12, 16, '#ffffff');
-});
-
-SPRITES.uq_giantheart = () => sc(24, 28, [
-  { sh: SH.ell(8.5, 11, 5.5, 5.5), ramp: PAL.iron, tex: .25, grp: 1 },
-  { sh: SH.ell(15.5, 11, 5.5, 5.5), ramp: PAL.iron, tex: .25, grp: 1 },
-  { sh: SH.poly([[3.5, 12], [20.5, 12], [12, 26]]), ramp: PAL.iron, tex: .25, grp: 1 },
-], a => {
-  a.line(9, 10, 12, 16, '#ff642e'); a.line(15, 11, 12, 16, '#ff642e'); a.line(12, 16, 12, 22, '#c4261c');
-  a.set(12, 15, '#ffe074'); a.set(12, 16, '#ffffff');
-});
-
-SPRITES.uq_plaguevial = () => sc(24, 28, [
-  { sh: SH.box(12, 5, 3, 2.6, 3), ramp: PAL.magma, grp: 1 },
-  { sh: SH.box(12, 9, 3.2, 2.2, 3), ramp: PAL.glass, grp: 2 },
-  { sh: SH.ell(12, 18.5, 7.8, 7.6), ramp: PAL.glass, grp: 2 },
-  { sh: SH.ell(12, 20.5, 5.8, 4.6), ramp: PAL.toxic, grp: 3 },
-], a => {
-  a.set(10, 19, '#b658f5'); a.set(14, 20, '#eab8ff'); a.set(12, 17, '#d8ffc8');
-  a.set(8, 14, '#ffffff'); a.set(8, 15, '#daf5ff');
-});
-
-SPRITES.uq_lastcrown = () => sc(24, 28, [
-  { sh: SH.poly([[4, 11], [7, 17], [12, 9], [17, 17], [20, 11], [19, 23], [5, 23]]), ramp: PAL.gold, grp: 1 },
-  { sh: SH.ell(12, 18, 2.8, 2.8), ramp: PAL.starB, grp: 2 },
-], a => {
-  a.line(4, 2, 9, 11, '#b67d24'); a.line(20, 2, 15, 11, '#b67d24');
-  a.set(12, 18, '#ffffff'); a.set(7, 20, '#fff0a6'); a.set(17, 20, '#fff0a6');
-});
-
-SPRITES.uq_queenheart = () => sc(24, 28, [
-  { sh: SH.poly([[12, 5], [19, 17], [12, 25], [5, 17]]), ramp: PAL.jade, grp: 1 },
-  { sh: SH.ell(12, 18, 6.2, 6.2), ramp: PAL.jade, grp: 1 },
-], a => {
-  a.line(4, 2, 11, 6, '#9eaac8'); a.line(20, 2, 13, 6, '#9eaac8');
-  a.set(9, 15, '#ffffff'); a.set(9, 16, '#ffffff'); a.set(10, 14, '#c4fff7');
-  a.star(13, 19, 2, '#c4fff7', '#ffffff');
-});
-
 /* ---- 6. 1% 虹光追夢神物（4 款終極大獎） ---- */
 SPRITES.rb_starcore = () => sc(24, 28, [
   { sh: SH.spiky(12, 14, 9.5, 11, 4, 0.42, 0), ramp: PAL.prism, grp: 1 },

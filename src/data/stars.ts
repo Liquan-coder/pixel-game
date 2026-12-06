@@ -3,8 +3,7 @@
    · 與六維能力值徹底分家：升級點數專管武器門檻與底盤；飾品改給實戰大趴數詞條（不吃軟上限稀釋）
    · 詞條結構：藍／紫 = 1 條固定主詞條；金／緋紅 = 固定主詞條 ＋ 精選池 1 條隨機大詞條（含改節奏機能詞條）
    · 套裝規則：2 件啟動 Ⅱ 階、4 件啟動 Ⅳ 階大招（不看品質，支援 2+2 混搭）
-   · 探索獨特：固定主詞條 ＋ 專屬機制（無隨機第 2 條，自帶套裝標籤）
-   · 虹光神物：全部自帶百搭（計入身上最多件數的套裝），但限戴 1 件；帶 2 條頂規詞條 ＋ 王牌專屬機制 */
+   · 虹光神物：全部自帶百搭（計入身上最多件數的套裝），但限戴 1 件；帶 2 條頂規詞條（不帶專屬效果） */
 import { G } from '../core/state';
 import type { Item } from '../types';
 import type { AttrKey } from './attrs';
@@ -21,7 +20,6 @@ export const SQ: Record<number, { n: string; c: string; hi: string; dk: string }
   3: { n: '金', c: '#ffd04d', hi: '#fff6c8', dk: '#4a3a14' },
   4: { n: '緋紅', c: '#ff3b56', hi: '#ffd0d6', dk: '#4a1420' },
 };
-export const UQ_C = '#ff9a4a';                                          // 獨特（琥珀橙，跟金品分開；格子／名字另加流光）
 export const RB_C = '#dcbcff';                                          // 虹光（框另加流彩漸層）
 
 /* 套裝（2 件 = Ⅱ 階、4 件 = Ⅳ 階大招，不看品質） */
@@ -132,16 +130,6 @@ function rollSub(set: string, q: number): [string, number] | undefined {
   return [k, vals[q >= 4 ? 1 : 0]];
 }
 
-/* 探索獨特飾品（一次性地牢固定取得）：固定主詞條（無隨機第 2 條；不帶專屬效果，使用者 12-06 拔掉，之後由 Boss 掉的星技補） */
-export const SUNIQ: Record<string, { n: string; part: Part; set: string; main: [string, number]; flav: string }> = {
-  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['aspd', 10], flav: '聽見鈴聲的人，已經被穿過去了。' },
-  barrowlamp: { n: '守墓人的燈', part: 'relic',   set: 'star',   main: ['skillPct', 20], flav: '燈油是什麼做的，守墓人從來不說。' },
-  giantheart: { n: '巨人的心臟', part: 'crest',   set: 'bone',   main: ['charge', 30], flav: '它比你的頭還大，而且還熱著。' },
-  plaguevial: { n: '瘟疫之瓶',   part: 'relic',   set: 'blight', main: ['ailPct', 24], flav: '瓶塞上刻著一行字：「別打開」。' },
-  lastcrown:  { n: '最後的王冠', part: 'pendant', set: 'star',   main: ['hpPct', 15], flav: '王國只剩這頂冠，冠也只剩一半。' },
-  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stRegen', 24], flav: '凝住的不是寶石，是一整座森林的春天。' },
-};
-
 /* 虹光神物（秘境 1%）：全部自帶百搭（計入身上最多套裝），但限戴 1 件；固定雙頂規詞條（不帶專屬效果） */
 export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number][]; flav: string }> = {
   starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['crit', 9]], flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
@@ -154,9 +142,6 @@ export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number
 export function makeStar(set: string, part: Part, q: number): Item {
   const sub = rollSub(set, q);
   return { id: G.uid++, slot: 'trinket', type: 'st_' + set + '_' + part, ilvl: 0, rarity: q >= 3 ? 3 : 2, aff: {}, name: SSETS[set].names[part], st: { set, part, q, ...(sub ? { sub } : {}) } } as Item;
-}
-export function makeStarUnique(k: string): Item {
-  const U = SUNIQ[k]; return { id: G.uid++, slot: 'trinket', type: 'st_uq_' + k, ilvl: 0, rarity: 4, aff: {}, name: U.n, st: { set: U.set, part: U.part, q: 3, uq: k } } as Item;
 }
 export function makeStarRain(k: string): Item {
   const R = SRAIN[k]; return { id: G.uid++, slot: 'trinket', type: 'st_rb_' + k, ilvl: 0, rarity: 4, aff: {}, name: R.n, st: { part: R.part, q: 3, rb: k } } as Item;
@@ -180,7 +165,6 @@ export function starLines(it: Item | null): { k: string; v: number; random?: boo
   if (!it || !it.st) return [];
   const s = it.st;
   if (s.rb && SRAIN[s.rb]) return SRAIN[s.rb].eff.map(([k, v]) => ({ k, v }));
-  if (s.uq && SUNIQ[s.uq]) { const [k, v] = SUNIQ[s.uq].main; return [{ k, v }]; }
   if (s.set && MAIN_STAT[s.set]) {
     const [mk, mv] = MAIN_STAT[s.set][s.part as Part];
     const out: { k: string; v: number; random?: boolean }[] = [{ k: mk, v: mv[Math.max(0, Math.min(3, (s.q || 1) - 1))] }];
@@ -196,12 +180,11 @@ export function starEff(it: Item | null): Record<string, number> {
   return o;
 }
 /** 飾品品質色 */
-export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : it.st.uq ? UQ_C : SQ[it.st.q]?.c || SQ[1].c;
-export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : it.st.uq ? '獨特' : SQ[it.st.q]?.n || '藍';
+export const starColor = (it: Item | null) => !it || !it.st ? null : it.st.rb ? RB_C : SQ[it.st.q]?.c || SQ[1].c;
+export const starQName = (it: Item) => !it.st ? '' : it.st.rb ? '虹光' : SQ[it.st.q]?.n || '藍';
 export function starDesc(it: Item) {
   const s = it.st; if (!s) return { flav: '' };
-  if (s.uq && SUNIQ[s.uq]) return { flav: SUNIQ[s.uq].flav };   // 獨特／虹光不帶專屬效果（使用者 12-06：太強，之後由 Boss 掉的星技補上）
-  if (s.rb && SRAIN[s.rb]) return { flav: SRAIN[s.rb].flav };
+  if (s.rb && SRAIN[s.rb]) return { flav: SRAIN[s.rb].flav };   // 虹光不帶專屬效果（使用者 12-06：太強，之後由 Boss 掉的星技補上）
   return { flav: s.set && SSETS[s.set] ? SSETS[s.set].flav[s.part as Part] : '' };
 }
 /** 身上是否已有其他部位戴著虹光（虹光限戴 1 件） */
@@ -244,7 +227,7 @@ export function setState(ts: (Item | null)[] = [], force?: string) {
 
 /* ---- 圖示：第一次用到才畫，掛在 data/items.ts 的 ICON / ICON_URL 上 ---- */
 export function registerStarIcons(ICON: Record<string, HTMLCanvasElement>, ICON_URL: Record<string, string>) {
-  const types = [...SSET_KEYS.flatMap(s => PARTS.map(p => 'st_' + s + '_' + p.k)), ...Object.keys(SUNIQ).map(k => 'st_uq_' + k), ...Object.keys(SRAIN).map(k => 'st_rb_' + k)];
+  const types = [...SSET_KEYS.flatMap(s => PARTS.map(p => 'st_' + s + '_' + p.k)), ...Object.keys(SRAIN).map(k => 'st_rb_' + k)];
   const cv: Record<string, HTMLCanvasElement> = {}, url: Record<string, string> = {};
   const draw = (t: string) => { if (!cv[t]) cv[t] = TRINKET_ART[t.slice(3)](); return cv[t]; };
   for (const t of types) {

@@ -31,7 +31,7 @@ export function itemCard(it, cmp?, cls = '') {
     tail = '<div class="sk" style="color:var(--muted)">' + C.d + '</div>' + effHtml(effOf(it)); }
   else if (sl === 'trinket' && it.st) {                                      // 新制飾品：去死框頂光卡（主詞條大字 ＋ 隨機／固定副詞條 ＋ 專屬效果 ＋ 短氛圍）
     const L = starLines(it), D = starDesc(it), S = it.st.set && SSETS[it.st.set];
-    qCls = it.st.rb ? ' stcard tc-rbow' : it.st.uq ? ' stcard tc-uq' : it.st.q >= 4 ? ' stcard tc-red' : it.st.q === 3 ? ' stcard tc-gold' : ' stcard';
+    qCls = it.st.rb ? ' stcard tc-rbow' : it.st.q >= 4 ? ' stcard tc-red' : it.st.q === 3 ? ' stcard tc-gold' : ' stcard';
     head = starQName(it) + ' · ' + PARTS[partIdx(it)].n + (S ? ' · ' + S.n : ' · 虹光百搭');
     const l0 = L[0], M0 = l0 && STAT_META[l0.k];
     main = M0 ? '<div class="st-main"><span>' + M0.n + '</span><b>' + M0.fmt(l0.v) + '</b></div>' : '';

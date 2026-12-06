@@ -1,4 +1,4 @@
-import { registerStarIcons, SSETS, SUNIQ, SRAIN, starEff, fixStarSub } from './stars';
+import { registerStarIcons, SSETS, SRAIN, starEff, fixStarSub } from './stars';
 import { G } from '../core/state';
 import { $, pick, ri, rr } from '../core/util';
 import { makeSprite, rotGrid } from '../art/sprite';
@@ -176,7 +176,7 @@ export function fixGear(it: Item): Item | null {
   if (!it) return null;
   if (it.ug && UG[it.ug]) { it.rarity = 4; it.name = UG[it.ug].name; it.slot = AT[UG[it.ug].type] ? 'armor' : 'trinket'; it.aff = {}; it.up = it.up || 0; return it; }
   if (it.slot === 'seal' || it.type === 'seal') return it.fx && WFXD[it.fx] ? it : null;
-  if (it.st) return it.st.part && (it.st.set ? SSETS[it.st.set] : it.st.uq ? SUNIQ[it.st.uq] : SRAIN[it.st.rb]) ? (it.slot = 'trinket', fixStarSub(it)) : null;   // 新制飾品（data/stars.ts）
+  if (it.st) return it.st.part && (it.st.set ? SSETS[it.st.set] : SRAIN[it.st.rb!]) ? (it.slot = 'trinket', fixStarSub(it)) : null;   // 新制飾品（data/stars.ts）
   if (AT[it.type]) { if (!it.ak || !ARMORS[it.ak]) { const n = makeArmor({ robe: 'cloth', leather: 'hunter', mail: 'chain' }[it.type]); n.id = it.id; return n; } it.aff = {}; it.up = it.up || 0; return it; }
   if (TT[it.type]) { if (!it.tk || !TRINKETS[it.tk]) { const n = makeTrinket(it.type === 'ring' ? 'hawk' : 'life'); n.id = it.id; return n; } it.aff = {}; return it; }
   return null;

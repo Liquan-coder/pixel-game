@@ -14,7 +14,7 @@ export interface Item {
   ug?: string;                    // 獨特防具 / 飾品的編號（data/uniques.ts 的 UG）
   ak?: string;                    // 一般防具的編號（data/gear.ts 的 ARMORS）
   tk?: string;                    // 一般飾品的編號（data/gear.ts 的 TRINKETS）
-  st?: { set?: string; part: string; q: number; uq?: string; rb?: string; sub?: [string, number] };   // 新制飾品（data/stars.ts）：套裝、部位、品質（1 藍 2 紫 3 金 4 緋紅）、探索獨特、虹光、金／緋紅隨機第 2 條詞條
+  st?: { set?: string; part: string; q: number; rb?: string; sub?: [string, number] };   // 新制飾品（data/stars.ts）：套裝、部位、品質（1 藍 2 紫 3 金 4 緋紅）、虹光、金／緋紅隨機第 2 條詞條
   fx?: string;                    // 刻印效果：裝在一般武器上，或刻印道具本身（game/weaponFx.ts）
   rarity: number;                 // 只決定顏色：0 一般、2 地區 / 飾品、3 刻印、4 獨特
   name: string;

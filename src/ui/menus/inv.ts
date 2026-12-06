@@ -45,7 +45,7 @@ function drawDoll() {                                                   // 中�
 export function tSlots() { return T_SLOTS_MAX; }
 const colOf = (it: Item) => starColor(it) || RAR[it.rarity].c;
 const rbCls = (it: Item | null) => it && it.st && it.st.rb ? ' rbow' : '';
-const redCls = (it: Item | null) => it && it.st && it.st.q >= 4 ? ' redglow' : it && it.st && it.st.uq ? ' uqglint' : '';   // 獨特：格子流光
+const redCls = (it: Item | null) => it && it.st && it.st.q >= 4 ? ' redglow' : '';
 const setCls = (it: Item | null) => it && it.st && it.st.set ? ' tset' : '';
 const setVar = (it: Item | null) => it && it.st && it.st.set ? ';--sc:' + SET_C[it.st.set] : '';
 function setMarks(it: Item) {
@@ -92,13 +92,13 @@ const salvGold = (it: Item) => Math.round(gearValue(it) / 2);
 const salvSum = (L: Item[]) => ({ s: L.reduce((a, it) => a + salvValue(it), 0), g: L.reduce((a, it) => a + salvGold(it), 0) });
 const gainHtml = (L: Item[]) => { const { s, g } = salvSum(L); return '<span class="gain">' + hudIcon('魂晶') + '+' + s + ' ' + hudIcon('金幣') + '+' + g + '</span>'; };
 const junk = (it: Item) => { const sl = slotOf(it); return (sl === 'weapon' || sl === 'armor') && it.rarity === 0 && !it.up; };
-const precious = (it: Item) => !!(it.up || it.uq || it.ug || it.rarity >= 3 || (it.st && (it.st.q >= 3 || it.st.uq || it.st.rb)));
+const precious = (it: Item) => !!(it.up || it.uq || it.ug || it.rarity >= 3 || (it.st && (it.st.q >= 3 || it.st.rb)));
 const batchItems = () => batch ? G.me.inv.filter(it => batch.has(it.id)) : [];
 export const badge = (it: Item) => (slotOf(it) === 'weapon' || slotOf(it) === 'armor') && it.up ? '+' + it.up : '';
 export const matLine = () => MAT_KEYS.map(k => '<span title="' + MATS[k].d + '" style="color:' + MATS[k].c + '">' + MATS[k].n + ' <b>' + (G.me.mats[k] || 0) + '</b></span>').join('');
 export function startBatch(id: number) { nav = 'bag'; gearSwap = null; tSlot = null; batch = new Set([id]); batchArm = false; G.selItem = null; salvArm = 0; renderInv(); }
 
-/** 匯總身上飾品的所有實戰詞條（獨特／虹光的專屬效果文字不顯示：遊戲裡還沒做） */
+/** 匯總身上飾品的所有實戰詞條（虹光不帶專屬效果） */
 function trinketSummary(ts: (Item | null)[]) {
   const sum: Record<string, number> = {};
   for (const t of ts) {
