@@ -305,7 +305,7 @@ const pageScript = async () => {
     if (getComputedStyle(bar()).visibility === 'hidden') throw new Error('關掉選單後，試驗場的工具列沒回來');
   });
 
-  await run('飾品詞條：只用 13 條核心詞條；防禦力、體力回復、異常傷害有作用；舊存檔副詞條會換新', async () => {
+  await run('飾品詞條：只用 13 條核心詞條；防禦力、體力回復、異常傷害有作用；舊存檔副詞條會換新；戰鬥詳情 13 條全列', async () => {
     const ST = await imp('data/stars'), GR = await imp('data/gear'), FX = await imp('game/weaponFx'), keepT = G.me.trinkets.slice();
     const want = '攻擊力,攻擊速度,暴擊率,技能傷害,技能冷卻,蓄力速度,異常累積,異常傷害,防禦力,最大生命,吸血,體力回復速度,反傷';
     if (ST.STAT_KEYS.map(k => ST.STAT_META[k].n).join(',') !== want) throw new Error('詞條池不是那 13 條：' + ST.STAT_KEYS.map(k => ST.STAT_META[k].n).join(','));
@@ -323,6 +323,11 @@ const pageScript = async () => {
     if (!(FX.ailMul(G.me) > am0)) throw new Error('戴了異常傷害，刻印傷害倍率沒變高');
     G.me.trinkets = [null, ST.makeStar('shadow', 'pendant', 2), null, null]; recalc(G.me);
     if (G.me.tfx.stRegen !== 16) throw new Error('紫色疾影星墜應該 +16% 體力回復速度：' + G.me.tfx.stRegen);
+    setMenu(null); menus.toggleInv(); step(1); document.querySelector('[data-det-open]').click();   // 戰鬥詳情：13 條沒戴飾品也全部列出來
+    const dt = [...document.querySelectorAll('#invDetBody .drow > span:first-child')].map(x => x.textContent);
+    const miss = want.split(',').filter(n => !dt.includes(n)); if (miss.length) throw new Error('戰鬥詳情少了：' + miss.join('、'));
+    if (!/異常/.test(document.getElementById('invDetBody').textContent)) throw new Error('戰鬥詳情沒有「異常」分組');
+    setMenu(null); step(1);
     G.me.trinkets = keepT; recalc(G.me);
   });
 

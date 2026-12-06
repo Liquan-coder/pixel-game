@@ -18,7 +18,7 @@ import { MAT_KEYS, ORE_URL, MATS } from '../../data/forge';
 import { sfx } from '../../core/audio';
 import { save } from '../../game/save';
 import { itemCard } from './card';
-import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, STAT_META, partIdx, setStates, setState, setEmb, rbEmb, starColor, starDesc, otherRainbow } from '../../data/stars';
+import { PARTS, SSETS, SSET_KEYS, SET_C, SQ, STAT_META, STAT_KEYS, partIdx, setStates, setState, setEmb, rbEmb, starColor, starDesc, otherRainbow } from '../../data/stars';
 
 const PART_SVG: Record<string, string> = {
   ring: '<circle cx="8" cy="9.6" r="4.1" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="8,1.8 10.2,4.4 8,6.2 5.8,4.4" fill="currentColor"/>',
@@ -382,20 +382,36 @@ function detailPaneHtml(sel: Sel, now, inSwap: boolean) {
 /* ---- 6. 詳細戰鬥屬性彈窗 ---- */
 function renderDetModal(now) {
   const { sum, mechs } = trinketSummary(G.me.trinkets);
-  const defPct = Math.round(now.defRed * 100), cdrPct = Math.round(now.cdr * 100), aspdPct = Math.round(now.aspd * 100);
-  const ks = Object.keys(sum).filter(k => STAT_META[k]);
-  $('invDetBody').innerHTML =
-    '<div class="det-sec"><h4>基礎戰鬥</h4>' +
-    '<div class="drow"><span>生命上限</span><b>' + now.maxHp + '</b></div>' +
-    '<div class="drow"><span>體力上限</span><b>' + now.maxSt + '</b></div>' +
-    '<div class="drow"><span>綜合攻擊</span><b style="color:var(--gold-hi)">' + now.atk + '</b></div>' +
-    '<div class="drow"><span>防禦減傷</span><div class="capw"><b>' + defPct + '%</b><div class="capb"><i style="width:' + Math.min(100, defPct / 40 * 100) + '%;--cc:var(--steel)"></i></div><span class="capm">40</span></div></div>' +
-    '<div class="drow"><span>暴擊率</span><div class="capw"><b>' + now.crit + '%</b><div class="capb"><i style="width:' + Math.min(100, now.crit / 60 * 100) + '%;--cc:var(--gold)"></i></div><span class="capm">60</span></div></div>' +
-    '<div class="drow"><span>技能冷卻</span><div class="capw"><b>' + cdrPct + '%</b><div class="capb"><i style="width:' + Math.min(100, cdrPct / 50 * 100) + '%;--cc:var(--jade)"></i></div><span class="capm">50</span></div></div>' +
-    '<div class="drow"><span>攻擊速度</span><b>' + aspdPct + '%</b></div></div>' +
-    '<div class="det-sec"><h4>星飾詞條</h4>' +
-    (ks.length ? ks.map(k => { const M = STAT_META[k]; return '<div class="drow"><span>' + M.n + '</span><b style="color:' + M.c + '">' + M.fmt(sum[k]) + '</b></div>'; }).join('') : '<div class="dim-note">尚未佩戴詞條星飾</div>') +
-    mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join('') + '</div>';
+  const T = now.tfx || {}, pc = (v: number) => (Math.round(v) > 0 ? '+' : '') + Math.round(v) + '%';
+  const ks = STAT_KEYS.filter(k => sum[k]);                              // 照 13 條的順序
+  /* 13 條核心詞條全部列出（數字 = 能力值、裝備、飾品加起來的總和；沒有加成就顯示 0%，玩家才知道這條還能堆） */
+  const row = (n: string, v: string, c = '') => '<div class="drow"><span>' + n + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>';
+  const cap = (n: string, v: number, txt: string, max: number, cc: string) => '<div class="drow"><span>' + n + '</span><div class="capw"><b>' + txt + '</b><div class="capb"><i style="width:' + Math.min(100, v / max * 100) + '%;--cc:' + cc + '"></i></div><span class="capm">' + max + '</span></div></div>';
+  const sec = (h: string, body: string) => '<div class="det-sec"><h4>' + h + '</h4>' + body + '</div>';
+  const defPct = Math.round(now.defRed * 100), cdrPct = Math.round(now.cdr * 100), aspdPct = Math.round((now.aspd - 1) * 100);
+  const out = sec('輸出',
+    row('攻擊力', String(now.atk), 'var(--gold-hi)') +
+    row('攻擊速度', pc(aspdPct)) +
+    cap('暴擊率', now.crit, now.crit + '%', 60, 'var(--gold)') +
+    row('技能傷害', pc(T.skillPct || 0)) +
+    cap('技能冷卻', cdrPct, '-' + cdrPct + '%', 50, 'var(--jade)') +
+    row('蓄力速度', pc(T.charge || 0)));
+  const ail = sec('異常',
+    row('異常累積', pc(T.fxBuild || 0)) +
+    row('異常傷害', pc(T.ailPct || 0)));
+  const live = sec('生存',
+    '<div class="drow"><span>防禦力</span><div class="capw"><b>' + now.def + '</b><span class="capm">減傷 ' + defPct + '%</span><div class="capb"><i style="width:' + Math.min(100, defPct / 40 * 100) + '%;--cc:var(--steel)"></i></div><span class="capm">40</span></div></div>' +
+    row('最大生命', String(now.maxHp)) +
+    row('吸血', pc(now.ls * 100)) +
+    row('體力回復速度', pc(T.stRegen || 0)) +
+    row('反傷', Math.round(T.thorns || 0) + '%') +
+    row('體力上限', String(now.maxSt)));
+  const star = sec('星飾詞條',
+    (ks.length ? '<div class="affix-2col">' + ks.map(k => { const M = STAT_META[k]; return '<div class="af-row" style="--ac:' + M.c + '"><span>' + M.n + '</span><b>' + M.fmt(sum[k]) + '</b></div>'; }).join('') + '</div>' : '<div class="dim-note">尚未佩戴詞條星飾</div>') +   // 兩欄並排，跟星飾頁一樣
+    mechs.map(m => '<div class="mech-line" style="--mc:' + m.c + ';margin-top:6px"><b>' + m.t + '</b><span>' + m.d + '</span></div>').join(''));
+  const col = '<div class="det-col" style="display:flex;flex-direction:column;gap:14px;min-width:0">';   // 左欄 輸出＋異常、右欄 生存＋星飾詞條（不動 style.css：別的視窗在改）
+  const body = $('invDetBody'); body.style.maxHeight = 'calc(100vh - 160px)'; body.style.overflowY = 'auto';   // 小螢幕放不下就捲動
+  body.innerHTML = col + out + ail + '</div>' + col + live + star + '</div>';
 }
 
 /* ---- 批量分解卡 ---- */
