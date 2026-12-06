@@ -38,7 +38,7 @@ export function updatePlayer(pl: Player, dt) {
   if (pl.lunge) { pl.lunge.t -= dt; moveEnt(pl, pl.lunge.vx * dt, pl.lunge.vy * dt); G.ghosts.push({ x:pl.x, y:pl.y, flip:pl.flip, life:.2, max:.2 }); if (pl.lunge.t <= 0) pl.lunge = null; }
   if (pl.skillLock > 0) pl.skillLock -= dt;
   for (let i = pl.timers.length - 1; i >= 0; i--) { const tm = pl.timers[i]; tm.t -= dt; if (tm.t <= 0) { pl.timers.splice(i, 1); tm.fn(); } }
-  if (pl.stDelay > 0) pl.stDelay -= dt; else if (!pl.charging) pl.st = Math.min(pl.maxSt, pl.st + (pl.drink > 0 ? 15 : 48) * LOAD_TIERS[pl.loadTier ?? 1].st * dt);   // 蓄力時體力不會回（不然蓄力等於免費）；太重回得慢（data/gear.ts 的負重）
+  if (pl.stDelay > 0) pl.stDelay -= dt; else if (!pl.charging) pl.st = Math.min(pl.maxSt, pl.st + (pl.drink > 0 ? 15 : 48) * LOAD_TIERS[pl.loadTier ?? 1].st * (1 + ((pl.tfx && pl.tfx.stRegen) || 0) / 100) * dt);   // 飾品「體力回復速度」   // 蓄力時體力不會回（不然蓄力等於免費）；太重回得慢（data/gear.ts 的負重）
   if (pl.swing) { const s = pl.swing; s.t += dt; if (s.t >= s.d) { if (s.anim) { const g = s.f + s.r1 * s.sd; pl.wFrom = s.ranged ? g : Math.atan2(Math.sin(g) * s.sy, Math.cos(g)); pl.wRec = pl.wRecD = s.back; pl.wTy = s.ty; pl.wRot = Math.sign(s.r1 - (s.rs ?? s.r0)) * s.sd; } pl.swing = null; } }
   if (pl.wRec > 0) pl.wRec -= dt;
   if (pl.rollRec > 0) { pl.rollRec -= dt; if (pl.rollRec <= 0) pl.rollRec = 0; }   // 翻滾完站穩中：不能走、不能出手（combat.ts 的 busy）

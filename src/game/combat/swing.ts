@@ -54,6 +54,7 @@ export function swingSmear(pl: Player, s, type, cols, fin) {                    
 }
 export function tryAttack(pl: Player) {
   if (pl.atkCd > 0 || busy(pl) || G.time < (pl.wheelT || 0)) return false;   // 普攻不耗體力（體力只用在翻滾和蓄力）；雙頭刀風車轉的時候不能普攻
+  pl.skillT = 0;                                                         // 普攻出手 → 後面的命中不算技能傷害
   const type = pl.weapon.type, W = WT[type], cols = wcols(pl, type), A = ANIM[type] || ANIM.sword;
   /* 戰鎚、戰斧沒有三連擊：戰鎚每一下都舉高往下砸；戰斧左右來回橫掃，連續砍中越砍越快（最多快 30%），停下來就重來
      雙頭刀是四連擊（第四下整支轉一圈） */

@@ -30,6 +30,7 @@ const sureMul = (pl: Player) => pl.critMul || CRIT_BASE;
 function calcDmg(pl: Player, mult, cb = 0) {                                   // cb = 額外暴擊率（細劍連刺）
   let v = (pl.atkPow || pl.weapon.atk) * mult * rr(.9, 1.1);           // atkPow = 武器攻擊 × 能力值加成（recalc 算好的）
   const T = pl.tfx || {};
+  if (T.skillPct && G.time < (pl.skillT || 0)) v *= 1 + T.skillPct / 100;   // 飾品「技能傷害」：武器技能打出來的（combat/skills.ts 的 skillT）
   if (T.lowHp && pl.hp < pl.maxHp * .35) v *= 1 + T.lowHp / 100;            // 飾品：低血量時加攻
   if (T.dodgeAtk && G.time < (pl.dodgeAtkT || 0)) { v *= 1 + T.dodgeAtk / 100; pl.dodgeAtkT = 0; }   // 飾品：翻滾後的下一擊
   const ctr = T.counter && G.time < (pl.counterT || 0); if (ctr) { v *= 1 + T.counter / 100 * retalMul(pl); pl.counterT = 0; }   // 反擊之誓：被打中後的下一擊

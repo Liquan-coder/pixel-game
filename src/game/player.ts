@@ -61,7 +61,7 @@ export function calcStats(pl0: Player, eq) {
   const P = perks(pl); add({ heal: P.heal, retal: P.retal, charge: P.charge, chargeDmg: P.chargeDmg, dodgeSave: P.dodgeSave, fxBuild: P.fxBuild });   // 能力值的流派副效果（data/attrs.ts 的 PERK）
   if (T.lifesteal) a.lifesteal = (a.lifesteal || 0) + T.lifesteal;
   const A = armorStats(eq.armor), C = A ? ACLS[A.cls] : null;
-  const def = (A ? A.def : 0) + Math.round(.5 * at('end'));
+  const def = (A ? A.def : 0) + Math.round(.5 * at('end')) + (T.def || 0);   // 飾品「防禦力」
   return { maxHp: Math.round((100 + 22 * at('vit') + (a.hp || 0) + (A ? A.hp : 0)) * (1 + (T.hpPct || 0) / 100)), maxSt: Math.round(80 + 8 * at('end')) + (T.stam || 0),
     crit: Math.min(60, Math.round(5 + (a.crit || 0) + (T.crit || 0) + P.crit)), critMul: Math.round((CRIT_BASE + P.critDmg) * 100) / 100, ls: (a.lifesteal || 0) / 100,
     aspd: 1 + ((a.speed || 0) + (T.aspd || 0)) / 100 + Math.min(.15, .006 * at('dex')),

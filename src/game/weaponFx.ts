@@ -107,12 +107,14 @@ function jag(x0: number, y0: number, x1: number, y1: number, n: number, dev: num
 /** 每次命中（proc = 由效果本身造成的傷害，不再觸發，避免連鎖無限）
     B 也照武器速度調：慢的武器每下累積比較多 / 比較容易觸發，所以每種武器大約一樣快爆（太刀 0.34 秒一下 = 1 倍；短刀 0.76 倍、戰鎚 2.35 倍） */
 export const SPD_REF = .34;
+/** 飾品「異常傷害」：所有刻印效果打出來的傷害（出血、凍傷、燃燒、劇毒、雷擊、衝擊、重力、迴響、星辰）都乘這個 */
+export const ailMul = (pl: Player) => 1 + ((pl && pl.tfx && pl.tfx.ailPct) || 0) / 100;
 export function onHit(pl: Player, e: Enemy, v: number, crit: boolean) {
   const fx = fxOf(pl.weapon); if (!fx || e.hp <= 0) return;
-  const pow = pl.atkPow || pl.weapon.atk || 10, B = (1 + ((pl.tfx && pl.tfx.fxBuild) || 0) / 100) * (WT[pl.weapon.type]?.cd || SPD_REF) / SPD_REF;   // 飾品「刻印效果加強」× 武器速度
+  const pow = (pl.atkPow || pl.weapon.atk || 10) * ailMul(pl), B = (1 + ((pl.tfx && pl.tfx.fxBuild) || 0) / 100) * (WT[pl.weapon.type]?.cd || SPD_REF) / SPD_REF;   // 飾品「刻印效果加強」× 武器速度
   if (fx === 'burn') { if (Math.random() < .3 * B) { const fresh = !(e.burnT > 0); ignite(pl, e, pow); if (fresh) spread(pl, e, fx, pow); } return; }
   if (fx === 'shock') {                                                // 雷鳴：打中就劈（冷卻 2 秒，飾品「刻印效果」會縮短），雷照這一下的傷害算 → 慢而重的武器比較吃香
-    if (G.time < (pl.shockCd || 0)) return; pl.shockCd = G.time + 2 / (1 + ((pl.tfx && pl.tfx.fxBuild) || 0) / 100); thunder(pl, e, v * .5); return; }
+    if (G.time < (pl.shockCd || 0)) return; pl.shockCd = G.time + 2 / (1 + ((pl.tfx && pl.tfx.fxBuild) || 0) / 100); thunder(pl, e, v * .5 * ailMul(pl)); return; }
   if (fx === 'star') { sendStars(pl, e); return; }
   if (fx === 'poison') { poisonAdd(pl, e, B, pow); return; }
   if (fx === 'impact') { impactHit(pl, e, B, pow); return; }
@@ -120,7 +122,7 @@ export function onHit(pl: Player, e: Enemy, v: number, crit: boolean) {
   if (fx === 'mark') { const m = pl.markE; if (!m || m.hp <= 0 || m.dead || m.gone) setMark(pl, e); return; }
   if (fx === 'echo') { if (G.time - (pl.echoT ?? -9) < .12) return; pl.echoT = G.time;   // 同一刀砍到好幾隻只算一拍
     pl.echoC = (pl.echoC || 0) + Math.min(2, B); if (pl.echoC >= 4) { pl.echoC = 0;   // 每刀最多 2 拍（最快每 2 刀響一次）；響了就歸零，不留零頭 → 刀上的提示一定會暗掉一次
-    echoes.push({ t: .3, pl, e, v: Math.max(1, Math.round(v * .7)) }); G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 22, r1: 3, t: 0, d: .3, col: '#7ae8c8' }); } return; }   // 往內收的青色圈 = 0.3 秒後會響
+    echoes.push({ t: .3, pl, e, v: Math.max(1, Math.round(v * .7 * ailMul(pl))) }); G.fx.push({ k: 'ring', x: e.x, y: e.y - 6, h: 6, r0: 22, r1: 3, t: 0, d: .3, col: '#7ae8c8' }); } return; }   // 往內收的青色圈 = 0.3 秒後會響
   const inc = fx === 'bleed' ? (22 + (crit ? 15 : 0)) * B : fx === 'frost' ? 25 * B : 0; if (!inc) return;
   build(pl, e, fx, inc, pow, true);
 }
@@ -131,7 +133,7 @@ function build(pl: Player, e: Enemy, fx: string, inc: number, pow: number, canSp
   if (e[k] < 100) return; e[k] = 0; pop(pl, e, fx, pow); if (canSpread) spread(pl, e, fx, pow);
 }
 function pop(pl: Player, e: Enemy, fx: string, pow: number) {
-  if (fx === 'bleed') { const d = Math.round(Math.max(pow * .6, Math.min(e.maxHp * (e.boss ? .02 : .15), pow * 3))); num(e, '出血 ' + d, WFXD.bleed.c); bleedPop(e); rawHit(pl, e, d, WFXD.bleed.c); }   // Boss 2% 最大血量、小怪 15%，但最多攻擊力 ×3（以前 Boss 5% 沒上限：攻擊力很低的出血細劍也能磨死高等的王）
+  if (fx === 'bleed') { const d = Math.round(Math.max(pow * .6, Math.min(e.maxHp * (e.boss ? .02 : .15) * ailMul(pl), pow * 3))); num(e, '出血 ' + d, WFXD.bleed.c); bleedPop(e); rawHit(pl, e, d, WFXD.bleed.c); }   // Boss 2% 最大血量、小怪 15%，但最多攻擊力 ×3（以前 Boss 5% 沒上限：攻擊力很低的出血細劍也能磨死高等的王）
   else if (fx === 'frost') { const d = Math.round(pow * 1.5); if (!e.boss) e.stun = Math.max(e.stun || 0, ICE_SECS(e)); num(e, '凍傷 ' + d, WFXD.frost.c); freezePop(e); rawHit(pl, e, d, WFXD.frost.c); }
   else if (fx === 'shock') thunder(pl, e, pow * .5);
 }
@@ -317,7 +319,7 @@ function tickStars(dt: number) {
     o.x += o.vx * dt; o.y += o.vy * dt;
     if (o.tg && d < (o.tg.r || 6) + 4) { const tg = o.tg; stars.splice(i, 1); o.done = true; tg.flash = .1; sparks(tg, '#ff9ad0', 10);
       G.fx.push({ k: 'ring', x: tg.x, y: tg.y - 8, h: 8, r0: 2, r1: 16, t: 0, d: .2, col: '#ff9ad0' });
-      const dm = Math.max(1, Math.round(o.dmg)); starNum(tg, dm); sfx.hit(); rawHit(pl, tg, dm, WFXD.star.c); continue; }
+      const dm = Math.max(1, Math.round(o.dmg * ailMul(pl))); starNum(tg, dm); sfx.hit(); rawHit(pl, tg, dm, WFXD.star.c); continue; }
     if (o.tg || Math.random() < .4) G.parts.push({ x: o.x + rr(-1, 1), y: o.y + rr(-1, 1), vx: rr(-6, 6), vy: rr(-6, 6), life: rr(.2, .35), max: .35, col: pick(['#ff9ad0', '#ffc0e0', '#ffffff']), star: rr(.6, 1.3), drag: 2 });   // 星屑（等著的時候少一點）
   }
 }

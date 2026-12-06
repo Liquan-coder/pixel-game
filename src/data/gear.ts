@@ -11,21 +11,23 @@ import type { Item } from '../types';
 /* ---- 效果：防具的額外效果、飾品、獨特裝備共用 ---- */
 export const REGION_N: Record<string, string> = { plains: '翠風平原', forest: '迷霧森林', wastes: '骸骨荒地', lava: '熔岩高地', snow: '霜寒雪原', swamp: '幽影沼澤' };
 export const EFF: Record<string, (v: number) => string> = {
-  hpPct: v => '生命上限 +' + v + '%',
+  hpPct: v => '最大生命 +' + v + '%',
+  def: v => '防禦力 +' + v,
+  stRegen: v => '體力回復速度 +' + v + '%',
   stam: v => '體力上限 +' + v,
   crit: v => '暴擊率 +' + v + '%',
   cdr: v => '技能冷卻 -' + v + '%',
   aspd: v => '攻擊速度 +' + v + '%',
   atkPct: v => '攻擊力 +' + v + '%',
   bossPct: v => '對首領傷害 +' + v + '%',
-  skillPct: v => '星技與武器技傷害 +' + v + '%',
+  skillPct: v => '技能傷害 +' + v + '%',
   heavyPct: v => '蓄力與重擊傷害 +' + v + '%',
-  ailPct: v => '對異常敵人傷害 +' + v + '%',
+  ailPct: v => '異常傷害（出血、燃燒、劇毒、雷擊…）+' + v + '%',
   guard: v => '受到的傷害 -' + v + '%',
   dodgeAtk: v => '翻滾後 1.5 秒內，下一擊傷害 +' + v + '%',
   killHeal: v => '打倒敵人時回復 ' + v + '% 生命',
   charge: v => '蓄力速度 +' + v + '%',
-  fxBuild: v => '刻印效果（出血、凍傷的累積、燃燒機率，雷鳴的冷卻更短）+' + v + '%',
+  fxBuild: v => '異常累積（出血、凍傷累積更快、燃燒機率更高、雷鳴冷卻更短）+' + v + '%',
   lowHp: v => '生命低於 35% 時，攻擊力 +' + v + '%',
   potion: v => '藥水多回 ' + v + '% 生命',
   souls: v => '得到的魂晶 +' + v + '%',
@@ -98,26 +100,22 @@ export const ARMOR_BASIC = ['cloth', 'hunter', 'chain'];
 export const ARMOR_REGION: Record<string, string> = { forest: 'mistcoat', wastes: 'sandrobe', lava: 'ember', snow: 'fur', swamp: 'bog' };
 
 /* 一般飾品：每件一個效果 */
+/* 一般飾品：一件一條詞條，只用 data/stars.ts 的 13 條核心詞條（使用者 12-06 定的）
+   舊存檔裡已經拿掉的飾品（貪婪指環、草藥囊…）讀檔時會換成鷹眼戒指 / 生命護符（data/items.ts 的 fixGear） */
 export const TRINKETS: Record<string, { type: 'ring' | 'amulet'; name: string; eff: Record<string, number>; d?: string }> = {
-  fang:    { type: 'amulet', name: '狼牙項鍊', eff: { dodgeAtk: 25 } },
-  knuckle: { type: 'ring', name: '巨人的指節', eff: { charge: 35 } },
-  ember:   { type: 'amulet', name: '殘燈墜子', eff: { lowHp: 20 } },
-  herb:    { type: 'amulet', name: '草藥囊', eff: { potion: 15 } },
-  greed:   { type: 'ring', name: '貪婪指環', eff: { souls: 20 } },
-  feather: { type: 'amulet', name: '風之羽', eff: { stam: 25 } },
-  hawk:    { type: 'ring', name: '鷹眼戒指', eff: { crit: 6 } },
-  rune:    { type: 'ring', name: '秘儀指環', eff: { cdr: 15 } },
-  iron:    { type: 'amulet', name: '鐵心護符', eff: { guard: 8 } },
-  life:    { type: 'amulet', name: '生命護符', eff: { hpPct: 10 } },
-  frost:   { type: 'ring', name: '霜之心', eff: { fxBuild: 40 } },
-  vigil:   { type: 'amulet', name: '守夜燈', eff: { killHeal: 2 } },
   might:   { type: 'ring', name: '力之戒', eff: { atkPct: 6 } },
   wind:    { type: 'ring', name: '疾風戒指', eff: { aspd: 7 } },
-  cinder:  { type: 'amulet', name: '燼石護符', eff: { res_lava: 18 } },
-  foxtail: { type: 'amulet', name: '雪狐毛結', eff: { res_snow: 18 } },
-  bogsack: { type: 'amulet', name: '沼氣濾囊', eff: { res_swamp: 18 } },
+  hawk:    { type: 'ring', name: '鷹眼戒指', eff: { crit: 6 } },
+  sage:    { type: 'amulet', name: '咒文墜子', eff: { skillPct: 12 } },
+  rune:    { type: 'ring', name: '秘儀指環', eff: { cdr: 15 } },
+  knuckle: { type: 'ring', name: '巨人的指節', eff: { charge: 35 } },
+  frost:   { type: 'ring', name: '霜之心', eff: { fxBuild: 40 } },
+  fang:    { type: 'amulet', name: '毒牙項鍊', eff: { ailPct: 15 } },
+  iron:    { type: 'amulet', name: '鐵心護符', eff: { def: 10 } },
+  life:    { type: 'amulet', name: '生命護符', eff: { hpPct: 10 } },
+  vigil:   { type: 'amulet', name: '血滴墜子', eff: { lifesteal: 3 } },
+  feather: { type: 'amulet', name: '風之羽', eff: { stRegen: 25 } },
   thorn:   { type: 'ring', name: '荊棘指環', eff: { thorns: 25 } },
-  shadow:  { type: 'amulet', name: '影步護符', eff: { evade: 8 } },
 };
 export const TRINKET_KEYS = Object.keys(TRINKETS);
 

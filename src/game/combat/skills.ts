@@ -192,4 +192,6 @@ export function trySkill(pl: Player) {
         sfx.boom(); shake(6, .25); G.hitStop = Math.max(G.hitStop, .06); } });
       break;
   }
+  let tmax = 0; for (const tm of pl.timers) tmax = Math.max(tmax, tm.t);   // 技能的後續段（第二圈、延遲的劍浪）
+  pl.skillT = G.time + Math.max(pl.skillLock, tmax, (pl.wheelT || 0) - G.time) + .6;   // 飾品「技能傷害」：再多 0.6 秒給飛出去的劍氣、月牙；普攻 / 蓄力一出手就結束（swing.ts、charge.ts）
 }

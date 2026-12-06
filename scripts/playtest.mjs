@@ -305,6 +305,27 @@ const pageScript = async () => {
     if (getComputedStyle(bar()).visibility === 'hidden') throw new Error('關掉選單後，試驗場的工具列沒回來');
   });
 
+  await run('飾品詞條：只用 13 條核心詞條；防禦力、體力回復、異常傷害有作用；舊存檔副詞條會換新', async () => {
+    const ST = await imp('data/stars'), GR = await imp('data/gear'), FX = await imp('game/weaponFx'), keepT = G.me.trinkets.slice();
+    const want = '攻擊力,攻擊速度,暴擊率,技能傷害,技能冷卻,蓄力速度,異常累積,異常傷害,防禦力,最大生命,吸血,體力回復速度,反傷';
+    if (ST.STAT_KEYS.map(k => ST.STAT_META[k].n).join(',') !== want) throw new Error('詞條池不是那 13 條：' + ST.STAT_KEYS.map(k => ST.STAT_META[k].n).join(','));
+    const bad = new Set();
+    for (let n = 0; n < 30; n++) for (const s of ST.SSET_KEYS) for (const p of ST.PARTS) for (let q = 1; q <= 4; q++) for (const l of ST.starLines(ST.makeStar(s, p.k, q))) if (!ST.STAT_META[l.k]) bad.add(l.k);
+    for (const k of Object.keys(ST.SUNIQ)) for (const l of ST.starLines(ST.makeStarUnique(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
+    for (const k of Object.keys(ST.SRAIN)) for (const l of ST.starLines(ST.makeStarRain(k))) if (!ST.STAT_META[l.k]) bad.add(k + ':' + l.k);
+    for (const [k, t] of Object.entries(GR.TRINKETS)) for (const e of Object.keys(t.eff)) if (!ST.STAT_META[e]) bad.add(k + ':' + e);
+    if (bad.size) throw new Error('有飾品用了 13 條以外的詞條：' + [...bad].join(', '));
+    const old = ST.makeStar('star', 'ring', 4); old.st.sub = ['bossPct', 18]; ST.fixStarSub(old);
+    if (!ST.STAT_META[old.st.sub[0]]) throw new Error('舊存檔的副詞條（對首領傷）讀檔後沒有換成新詞條');
+    G.me.trinkets = [null, null, null, null]; recalc(G.me); const def0 = G.me.def, am0 = FX.ailMul(G.me);
+    G.me.trinkets = [null, ST.makeStar('bone', 'pendant', 2), null, ST.makeStar('blight', 'relic', 2)]; recalc(G.me);   // 紫色：只有主詞條（金以上會多抽一條，數字不固定）
+    if (G.me.def !== def0 + 8) throw new Error('紫色巨骸星墜應該 +8 防禦力：' + def0 + ' → ' + G.me.def);
+    if (!(FX.ailMul(G.me) > am0)) throw new Error('戴了異常傷害，刻印傷害倍率沒變高');
+    G.me.trinkets = [null, ST.makeStar('shadow', 'pendant', 2), null, null]; recalc(G.me);
+    if (G.me.tfx.stRegen !== 16) throw new Error('紫色疾影星墜應該 +16% 體力回復速度：' + G.me.tfx.stRegen);
+    G.me.trinkets = keepT; recalc(G.me);
+  });
+
   await run('背包 100 格：第 100 件撿得到，滿了撿不到', async () => {
     const I = ITEMS, keep = G.me.inv; setMenu(null);
     if (I.INV_MAX !== 100) throw new Error('背包上限應該是 100：' + I.INV_MAX);

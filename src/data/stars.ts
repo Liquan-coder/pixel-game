@@ -83,46 +83,45 @@ export function rbEmb(sz = 13) {
     '</svg>';
 }
 
-/* 詞條顯示中繼資料（短名、顏色、格式化） */
+/* 詞條：一般飾品只用這 13 條（使用者 12-06 定的），順序 = 面板上的顯示順序
+   輸出：攻擊力、攻擊速度、暴擊率、技能傷害、技能冷卻、蓄力速度
+   異常：異常累積、異常傷害
+   生存：防禦力、最大生命、吸血、體力回復速度、反傷
+   要撐的流派：一般攻擊、技能、蓄力、暴擊、異常、防禦、反傷、吸血 */
 export const STAT_META: Record<string, { n: string; c: string; fmt: (v: number) => string; mech?: boolean }> = {
   atkPct:   { n: '攻擊力',       c: '#f2c14e', fmt: v => '+' + v + '%' },
-  bossPct:  { n: '對首領傷',     c: '#ff9f3a', fmt: v => '+' + v + '%' },
-  skillPct: { n: '星技傷',       c: '#8eb2ff', fmt: v => '+' + v + '%' },
-  heavyPct: { n: '蓄力重擊傷',   c: '#e8a76b', fmt: v => '+' + v + '%' },
-  ailPct:   { n: '對異常傷',     c: '#a8e05c', fmt: v => '+' + v + '%' },
-  dodgeAtk: { n: '翻滾下擊傷',   c: '#56e0c4', fmt: v => '+' + v + '%' },
-  crit:     { n: '暴擊率',       c: '#ffd04d', fmt: v => '+' + v + '%' },
-  cdr:      { n: '技能冷卻',     c: '#56e0c4', fmt: v => '-' + v + '%' },
   aspd:     { n: '攻擊速度',     c: '#56e0c4', fmt: v => '+' + v + '%' },
+  crit:     { n: '暴擊率',       c: '#ffd04d', fmt: v => '+' + v + '%' },
+  skillPct: { n: '技能傷害',     c: '#8eb2ff', fmt: v => '+' + v + '%' },
+  cdr:      { n: '技能冷卻',     c: '#8eb2ff', fmt: v => '-' + v + '%' },
   charge:   { n: '蓄力速度',     c: '#e8a76b', fmt: v => '+' + v + '%' },
-  fxBuild:  { n: '刻印累積',     c: '#a8e05c', fmt: v => '+' + v + '%' },
-  hpPct:    { n: '生命上限',     c: '#ff848b', fmt: v => '+' + v + '%' },
-  stam:     { n: '體力上限',     c: '#6fd97c', fmt: v => '+' + v },
-  guard:    { n: '受到傷害',     c: '#93c5ff', fmt: v => '-' + v + '%' },
-  regen:    { n: '每秒回血',     c: '#6fd97c', fmt: v => '+' + v + '%' },
+  fxBuild:  { n: '異常累積',     c: '#a8e05c', fmt: v => '+' + v + '%' },
+  ailPct:   { n: '異常傷害',     c: '#a8e05c', fmt: v => '+' + v + '%' },
+  def:      { n: '防禦力',       c: '#93c5ff', fmt: v => '+' + v },
+  hpPct:    { n: '最大生命',     c: '#ff848b', fmt: v => '+' + v + '%' },
   lifesteal:{ n: '吸血',         c: '#ff7a84', fmt: v => '+' + v + '%' },
-  potion:   { n: '藥水回血',     c: '#ff848b', fmt: v => '+' + v + '%' },
-  thorns:   { n: '受擊反傷',     c: '#e8a76b', fmt: v => '+' + v + '%' },
-  critCdr:  { n: '暴擊減冷卻',   c: '#ff7b8b', fmt: v => '-' + v + 's', mech: true },
+  stRegen:  { n: '體力回復速度', c: '#6fd97c', fmt: v => '+' + v + '%' },
+  thorns:   { n: '反傷',         c: '#c88aff', fmt: v => v + '%' },
 };
+export const STAT_KEYS = Object.keys(STAT_META);
 
-/* 4 套 × 4 部位固定主詞條：[詞條 key, [藍, 紫, 金, 緋紅]] */
+/* 4 套 × 4 部位固定主詞條：[詞條 key, [藍, 紫, 金, 緋紅]]
+   星詠 = 技能流、疾影 = 暴擊／攻速、巨骸 = 蓄力／防禦／反傷、蝕星 = 異常／吸血 */
 const MAIN_STAT: Record<string, Record<Part, [string, [number, number, number, number]]>> = {
-  star:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['hpPct', [6, 10, 15, 20]],  crest: ['cdr', [5, 8, 12, 16]],      relic: ['skillPct', [8, 14, 20, 28]] },
-  shadow: { ring: ['crit', [4, 7, 10, 14]],    pendant: ['stam', [15, 25, 40, 55]],  crest: ['dodgeAtk', [12, 20, 30, 42]], relic: ['bossPct', [7, 12, 18, 25]] },
-  bone:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['guard', [4, 6, 9, 12]],    crest: ['charge', [12, 20, 30, 40]], relic: ['heavyPct', [10, 16, 24, 34]] },
-  blight: { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['regen', [0.4, 0.7, 1.1, 1.5]], crest: ['fxBuild', [15, 25, 38, 50]], relic: ['ailPct', [10, 16, 24, 34]] },
+  star:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['hpPct', [6, 10, 15, 20]],      crest: ['cdr', [5, 8, 12, 16]],      relic: ['skillPct', [8, 14, 20, 28]] },
+  shadow: { ring: ['crit', [4, 7, 10, 14]],    pendant: ['stRegen', [10, 16, 24, 32]],   crest: ['aspd', [4, 7, 10, 14]],     relic: ['atkPct', [5, 9, 13, 18]] },
+  bone:   { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['def', [5, 8, 12, 16]],         crest: ['charge', [12, 20, 30, 40]], relic: ['thorns', [15, 25, 35, 50]] },
+  blight: { ring: ['atkPct', [5, 9, 13, 18]],  pendant: ['lifesteal', [1, 2, 3, 4]],     crest: ['fxBuild', [15, 25, 38, 50]], relic: ['ailPct', [10, 16, 24, 34]] },
 };
 
-/* 金／緋紅隨機第 2 條詞條池（通用 8 條＋套裝專屬 2 條，數值固定不浮動） */
+/* 金／緋紅隨機第 2 條詞條池（通用 6 條＋套裝專屬 2 條，數值固定不浮動：[金, 緋紅]） */
 const SUB_COMMON: [string, [number, number]][] = [
-  ['atkPct', [8, 12]], ['bossPct', [12, 18]], ['crit', [6, 9]], ['cdr', [7, 10]],
-  ['hpPct', [10, 15]], ['guard', [5, 8]], ['lifesteal', [3, 5]], ['potion', [15, 25]],
+  ['atkPct', [8, 12]], ['crit', [6, 9]], ['hpPct', [10, 15]], ['def', [8, 12]], ['lifesteal', [2, 3]], ['stRegen', [15, 22]],
 ];
 const SUB_SET: Record<string, [string, [number, number]][]> = {
-  star:   [['skillPct', [12, 18]], ['critCdr', [0.4, 0.6]]],
-  shadow: [['dodgeAtk', [18, 26]], ['aspd', [8, 12]]],
-  bone:   [['heavyPct', [14, 20]], ['thorns', [25, 40]]],
+  star:   [['skillPct', [12, 18]], ['cdr', [7, 10]]],
+  shadow: [['aspd', [8, 12]],      ['crit', [6, 9]]],
+  bone:   [['charge', [18, 26]],   ['thorns', [25, 40]]],
   blight: [['ailPct', [14, 20]],   ['fxBuild', [20, 30]]],
 };
 function rollSub(set: string, q: number): [string, number] | undefined {
@@ -134,20 +133,20 @@ function rollSub(set: string, q: number): [string, number] | undefined {
 
 /* 探索獨特飾品（一次性地牢固定取得）：固定主詞條 ＋ 專屬流派機制（無隨機第 2 條） */
 export const SUNIQ: Record<string, { n: string; part: Part; set: string; main: [string, number]; d: string; flav: string }> = {
-  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['bossPct', 18],  d: '翻滾穿過敵人時，順手劃出一道月牙斬擊', flav: '聽見鈴聲的人，已經被穿過去了。' },
+  shadowbell: { n: '月影之鈴',   part: 'relic',   set: 'shadow', main: ['aspd', 10],     d: '翻滾穿過敵人時，順手劃出一道月牙斬擊', flav: '聽見鈴聲的人，已經被穿過去了。' },
   barrowlamp: { n: '守墓人的燈', part: 'relic',   set: 'star',   main: ['skillPct', 20], d: '打倒敵人回血並縮短星技冷卻', flav: '燈油是什麼做的，守墓人從來不說。' },
   giantheart: { n: '巨人的心臟', part: 'crest',   set: 'bone',   main: ['charge', 30],   d: '蓄滿的重擊放出震波，讓周圍敵人暈眩', flav: '它比你的頭還大，而且還熱著。' },
   plaguevial: { n: '瘟疫之瓶',   part: 'relic',   set: 'blight', main: ['ailPct', 24],   d: '刻印發作時，傳染給附近最多 4 個敵人', flav: '瓶塞上刻著一行字：「別打開」。' },
   lastcrown:  { n: '最後的王冠', part: 'pendant', set: 'star',   main: ['hpPct', 15],    d: '生命越少，技能與星技越痛', flav: '王國只剩這頂冠，冠也只剩一半。' },
-  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stam', 40],     d: '戰鬥中慢慢回復生命與體力', flav: '凝住的不是寶石，是一整座森林的春天。' },
+  queenheart: { n: '翠凝之心',   part: 'pendant', set: 'shadow', main: ['stRegen', 24], d: '戰鬥中慢慢回復生命與體力', flav: '凝住的不是寶石，是一整座森林的春天。' },
 };
 
 /* 虹光神物（秘境 1%）：全部自帶百搭（計入身上最多套裝），但限戴 1 件；固定雙頂規詞條 ＋ 王牌機制 */
 export const SRAIN: Record<string, { n: string; part: Part; eff: [string, number][]; d: string; flav: string }> = {
-  starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['bossPct', 18]],  d: '百搭任意套裝，並讓套裝所有效果大幅強化', flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
+  starcore:     { n: '萬能星核',   part: 'crest',   eff: [['atkPct', 15], ['crit', 9]],  d: '百搭任意套裝，並讓套裝所有效果大幅強化', flav: '不屬於任何偽星的真星碎片，星紋都會向它靠攏。' },
   twinwolf:     { n: '雙狼星印',   part: 'pendant', eff: [['hpPct', 20], ['crit', 9]],       d: '進戰召喚冰炎雙星狼協戰，重擊時雙狼同步撲咬', flav: '兩匹狼，一匹記得冬天，一匹記得火。' },
   infinitering: { n: '無盡星環',   part: 'ring',    eff: [['atkPct', 18], ['cdr', 12]],      d: '星技與武器技能耗體減半，翻滾後重來一輪普攻', flav: '環上的星繞了一圈又回到起點。' },
-  echochime:    { n: '真星殘響鈴', part: 'relic',   eff: [['skillPct', 25], ['bossPct', 18]], d: '刻印發作或星技命中後，1 秒後原地再迴響一次', flav: '你聽見的不是鈴聲，是很久以前的回音。' },
+  echochime:    { n: '真星殘響鈴', part: 'relic',   eff: [['skillPct', 25], ['ailPct', 20]], d: '刻印發作或星技命中後，1 秒後原地再迴響一次', flav: '你聽見的不是鈴聲，是很久以前的回音。' },
 };
 
 /* ---- 做一件 ---- */
@@ -160,6 +159,11 @@ export function makeStarUnique(k: string): Item {
 }
 export function makeStarRain(k: string): Item {
   const R = SRAIN[k]; return { id: G.uid++, slot: 'trinket', type: 'st_rb_' + k, ilvl: 0, rarity: 4, aff: {}, name: R.n, st: { part: R.part, q: 3, rb: k } } as Item;
+}
+/** 讀檔：舊存檔的金／緋紅飾品，第 2 條是已經拿掉的詞條（對首領傷、藥水回血…）→ 從新的池子重抽一條 */
+export function fixStarSub(it: Item) {
+  const s = it.st; if (s && s.set && s.sub && !STAT_META[s.sub[0]]) s.sub = rollSub(s.set, s.q);
+  return it;
 }
 export const isStar = (it: Item | null) => !!(it && it.st);
 

@@ -32,6 +32,7 @@ export function bowShot(pl: Player) {
 }
 export function releaseCharge(pl: Player, lv) {
   if (pl.st <= 0) return;
+  pl.skillT = 0;                                                         // 蓄力出手 → 不算技能傷害
   const type = pl.weapon.type, cols = wcols(pl, type), s = lv >= 2 ? 1.45 * (1 + ((pl.tfx && pl.tfx.chargeDmg) || 0) / 100) : 1;   // 蓄滿：力量讓這一下更痛
   spendSt(pl, lv >= 2 ? 26 : 18); pl.atkCd = .35; pl.combo = 0; pl.comboT = 0; sfx.release(lv);
   if (lv >= 2) fullCharge(pl);                                           // 重擊流：蓄滿放出震波（game/builds.ts）

@@ -82,6 +82,7 @@ export interface Player {
   axeN?: number; axeSide?: boolean;   // 戰斧：連續砍中幾下（越砍越快）、這一下往哪邊掃
   moonN?: number;                     // 暗月大劍：存了幾層月光
   rapT?: Enemy; rapN?: number;        // 細劍：正在連刺哪一隻、刺了幾下
+  skillT?: number;                    // 技能打出來的傷害算到什麼時候（G.time）：飾品「技能傷害」只加在這段時間內的命中
   wheelT?: number;                    // 雙頭刀風車轉到什麼時候（G.time）
   safeX?: number; safeY?: number;     // 最後一次站在 Boss 區外面的位置（死在 Boss 區時，掉的那包放這裡）
 
