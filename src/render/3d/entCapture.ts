@@ -103,6 +103,15 @@ function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: numbe
   const fx = cur.foot.x + CB.x * z, fy = cur.foot.y + CB.y * z, fz = cur.foot.z + CB.z * z;
   const rx = CR.x * U, ry = CR.y * U, rz = CR.z * U, ux = -SU.x * U, uy = -SU.y * U, uz = -SU.z * U;
   const sx1 = sx0 + dwx, sy1 = sy0 + dwy, sx2 = sx1 + dhx, sy2 = sy1 + dhy, sx3 = sx0 + dhx, sy3 = sy0 + dhy;
+  if (dwx * dhy - dwy * dhx < 0) {                                        // 左右翻面（scale(-1, 1)）：四個角換成另一個順序，不然會變成「背面朝鏡頭」，打光算反、整張變黑
+    B.pos.push(
+      fx + rx * sx1 + ux * sy1, fy + ry * sx1 + uy * sy1, fz + rz * sx1 + uz * sy1,
+      fx + rx * sx0 + ux * sy0, fy + ry * sx0 + uy * sy0, fz + rz * sx0 + uz * sy0,
+      fx + rx * sx3 + ux * sy3, fy + ry * sx3 + uy * sy3, fz + rz * sx3 + uz * sy3,
+      fx + rx * sx2 + ux * sy2, fy + ry * sx2 + uy * sy2, fz + rz * sx2 + uz * sy2,
+    );
+    B.uv.push(u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
+  } else {
   B.pos.push(
     fx + rx * sx0 + ux * sy0, fy + ry * sx0 + uy * sy0, fz + rz * sx0 + uz * sy0,
     fx + rx * sx1 + ux * sy1, fy + ry * sx1 + uy * sy1, fz + rz * sx1 + uz * sy1,
@@ -110,6 +119,7 @@ function addQuad(tex: THREE.Texture, dx: number, dy: number, w: number, h: numbe
     fx + rx * sx3 + ux * sy3, fy + ry * sx3 + uy * sy3, fz + rz * sx3 + uz * sy3,
   );
   B.uv.push(u0, 1 - v0, u1, 1 - v0, u1, 1 - v1, u0, 1 - v1);
+  }
   // 頂點色不先乘透明度：材質開了 premultipliedAlpha，shader 自己會乘一次（先乘的話半透明會變成 a² 那麼暗，掉落物光柱變灰就是這樣）
   const a = col[3] * ctx.globalAlpha, r = col[0], g = col[1], b = col[2];
   B.col.push(r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a);

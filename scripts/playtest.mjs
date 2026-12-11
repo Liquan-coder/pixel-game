@@ -256,7 +256,7 @@ const pageScript = async () => {
     goHome(); step(2, { god: true });
   });
 
-  await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃都放得出來、站著不動會被打；光環離開頭是破綻；打得倒', async () => {
+  await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃都放得出來、站著不動會被打；光環離開頭是破綻', async () => {
     const { rbs } = await imp('world/regionBoss'); let e = null;
     for (let i = 0; i < 100 && !(e = rbs.find(b => b.id === 'usurper')); i++) await frames(6);   // 圖要先解壓縮，晚一點才放上場
     if (!e) throw new Error('重生點附近沒有蝕星篡奪者');
@@ -276,8 +276,29 @@ const pageScript = async () => {
         tp(e.x + r, e.y); G.me.hp = G.me.maxHp; update(1 / 60); if (f > 300 && e.state === 'idle') break;
         if (e.state === 'halo' && G.me.hp < G.me.maxHp) { if (e.at < 2.2) out++; else back++; } }
       if (out !== 1 || back !== 1) throw new Error(`光環飛刃站在 ${r} 的距離：散開打到 ${out} 下、收回打到 ${back} 下（應該各 1 下）`); }
-    pick('um', ''); e.hp = 1; for (let f = 0; f < 600 && !e.dead; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
-    if (!e.dead) throw new Error('剩 1 滴血砍不倒'); step(30, { god: true }); btn('clear').click(); G.drops.length = 0; setMenu(null); goHome(); step(30, { god: true });
+    pick('um', ''); btn('usurper').click(); goHome(); step(30, { god: true });
+  });
+
+  await run('蝕星篡奪者・二階段（面板）：半血變身（變身時打不進去）；突進抓＋捅、丟杖＋炸開、連劈兩下都各打一次；星雨一直跑就打不到；打完有破綻；倒下演完才掉東西', async () => {
+    const { rbs } = await imp('world/regionBoss'), { damageEnemy } = await imp('game/combat'); let e = rbs.find(b => b.id === 'usurper');
+    const tick = f => { update(1 / 60); if (f % 8 === 0) render(); }, full = () => { G.me.hp = G.me.maxHp; };
+    btn('usurper').click(); e = rbs.find(b => b.id === 'usurper'); tp(e.x + 60, e.y); step(150, { god: true });
+    if (e.phase !== 1) throw new Error('一開始就是二階段');
+    damageEnemy(G.me, e, 999, G.me.x, G.me.y);                           // 一刀超過一整條血：也要先變身，不能直接打死
+    if (e.dead || e.state !== 'morph') throw new Error('血剩一半沒有變身：' + e.state);
+    const hp = e.hp; let out = 0; for (let f = 0; f < 400 && e.state === 'morph'; f++) { tp(e.x + 40, e.y); full(); if (f === 60) damageEnemy(G.me, e, 1, G.me.x, G.me.y); tick(f); if (G.me.hp < G.me.maxHp) out++; }
+    if (e.state !== 'idle' || e.phase !== 2 || e.immune) throw new Error('變身完沒有開始打：' + e.state); if (e.hp !== hp) throw new Error('變身時還打得進去'); if (out !== 1) throw new Error('變身炸開：站在圈裡被打到 ' + out + ' 下（應該 1 下）');
+    for (const [m, n, parts, lo, d] of [['dash', '晶翼突進', [1.5], 2, 46], ['throw', '斷杖飛擲', [1.3], 2, 46], ['cleave', '六翼連劈', [1.1], 2, 40], ['storm', '星雨突襲', [], 2, 60]]) {
+      pick('um', m); await frames(4); for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); } e.t = 0; full(); tp(e.x + d, e.y); G.me.iframe = 0;
+      const at = []; let open = false; for (let f = 0; f < 600 && !(e.state === 'idle' && e.last === m && f > 20); f++) { G.me.kx = G.me.ky = 0; full(); tick(f); if (G.me.hp < G.me.maxHp) at.push(e.at); if (e.mStun > 0) open = true; }
+      if (e.last !== m) throw new Error(n + '：沒有放出來（' + e.last + '）'); if (at.length < lo) throw new Error(`${n}：站著不動只被打到 ${at.length} 下（${at.map(v => v.toFixed(2))}）`);
+      if (parts.length && !(at.some(t => t < parts[0]) && at.some(t => t > parts[0]))) throw new Error(`${n}：前後兩下應該都打得到（${at.map(v => v.toFixed(2))}）`); if (!open) throw new Error(n + '：打完沒有破綻'); }
+    { for (let f = 0; f < 600 && !(e.state === 'stormWind'); f++) { G.me.iframe = 1; e.t = Math.min(e.t, 0); tick(f); } tp(e.x + 60, e.y); G.me.iframe = 0; let n = 0, a = 0;   // 星雨：繞著他跑（走路的速度）就打不到
+      for (let f = 0; f < 400 && e.state !== 'idle'; f++) { a += 72 / 60 / 70; tp(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70); full(); tick(f); if (G.me.hp < G.me.maxHp) n++; } if (n > 1) throw new Error('星雨突襲：一直跑還是被打到 ' + n + ' 下'); }
+    pick('um', ''); await frames(4); for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); }
+    const d0 = G.drops.length; e.hp = 1; tp(e.x - 14, e.y); for (let f = 0; f < 600 && e.state !== 'die'; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
+    if (e.state !== 'die' || e.dead) throw new Error('剩 1 滴血砍不倒：' + e.state); if (G.drops.length !== d0) throw new Error('還沒倒完就掉東西了');
+    step(260, { god: true }); if (!e.dead) throw new Error('倒下的動畫演完了還沒算打倒'); btn('clear').click(); G.drops.length = 0; setMenu(null); goHome(); step(30, { god: true });
   });
 
   await run('選單：營火升級、世界地圖、暫停選單（設定）、切出去自動暫停', async () => {

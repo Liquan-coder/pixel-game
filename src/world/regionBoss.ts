@@ -109,11 +109,12 @@ export function updateRegionBosses(dt) {
     const e = rbs[i];
     if (e.dead) continue; e.anim += dt; if (e.flash > 0) e.flash -= dt; const d = e.def;
     if (e.state === 'sleep') { if (G.players.some(pl => !pl.dead && Math.hypot(pl.x - d.x, pl.y - d.y) < d.R - 14)) startRB(e); continue; }
-    if (!G.players.some(pl => !pl.dead && Math.hypot(pl.x - d.x, pl.y - d.y) < d.R + 40)) {   // 結界裡沒有活著的玩家（死了 / 傳送走了）→ Boss 回去睡、血補滿，不會一直卡在「戰鬥中」
+    if (e.state !== 'die' && !G.players.some(pl => !pl.dead && Math.hypot(pl.x - d.x, pl.y - d.y) < d.R + 40)) {   // 結界裡沒有活著的玩家（死了 / 傳送走了）→ Boss 回去睡、血補滿，不會一直卡在「戰鬥中」
       rbs[i] = makeRB(d); G.enemies = G.enemies.filter(x => x.rbAdd !== d.id); continue; }
     if (e.state === 'intro') { e.t -= dt; keepPlayersIn(d); if (e.t <= 0) { e.state = 'idle'; e.t = .6; } continue; }
     e.tgt = nearestPlayer(e.x, e.y);                                  // 每幀瞄準最近的活著的玩家
-    if (e.tgt.dead) continue;
+    if (e.tgt.dead && e.state !== 'die') continue;
+    if (e.phase === 1 && d.morph && e.hp < e.maxHp * .5) d.morph(e);        // 自己演變身的 Boss（dev/usurperP2.ts）
     if (e.phase === 1 && !d.onePhase && e.hp < e.maxHp * .5) {
       e.phase = 2; toast(d.short + '發怒了！', '#ff6a5a'); G.hitStop = Math.max(G.hitStop, .25); shake(6, .5);
       G.fx.push({ k:'flash', col:d.aura[0], a:.3, t:0, d:.45 });
@@ -139,7 +140,8 @@ export function updateRegionBosses(dt) {
   }
 }
 export function regionBossDie(e, by) {                                  // by = 打死它的玩家
-  const d = e.def; e.dead = true; rbDead.add(d.id); fragNotice(d.id); G.enemies = G.enemies.filter(x => x.rbAdd !== d.id); $('bossBar').hidden = true;
+  const d = e.def; if (d.onDie?.(e, by)) return;                          // 自己演「倒下」的 Boss：先演完，再回來掉東西
+  e.dead = true; rbDead.add(d.id); fragNotice(d.id); G.enemies = G.enemies.filter(x => x.rbAdd !== d.id); $('bossBar').hidden = true;
   G.hitStop = Math.max(G.hitStop, .4); G.fx.push({ k:'flash', col:'#ffffff', a:.7, t:0, d:.6 });
   for (const dl of [0, .12, .24]) G.fx.push({ k:'warp', x:e.x, y:e.y, r0:6, r1:90, th:5, delay:dl, t:0, d:.6 + dl, col:dl ? '#f2c14e' : d.aura[0] });
   for (let i = 0; i < 40; i++) G.parts.push({ x:e.x + rr(-12, 12), y:e.y - rr(0, 24), vx:rr(-15, 15), vy:-rr(40, 140), life:rr(.7, 1.4), max:1.4, col:pick(d.aura.concat(['#f2c14e', '#b49cff'])), star:rr(1, 3), drag:1 });
