@@ -240,7 +240,7 @@ function findSpot(px: number, py: number, tr: number): [number, number] {
 }
 export async function putUsurper() {
   await load(); warmUp(); const tr = 11, [tx, ty] = findSpot(G.me.x, G.me.y, tr);
-  SPR[ID] = { ...SPR.boss, w: 40, h: 68 }; SPR[ID + '2'] = { ...SPR[ID], h: 56 };                                 // 只用到高度（驚嘆號、圖示擺哪裡）
+  SPR[ID] = { ...SPR.boss, w: 32, h: Math.round(70 * HK * SC) }; SPR[ID + '2'] = { ...SPR[ID], h: Math.round(62 * HK * SC) };   // 世界像素高度（驚嘆號、異常狀態圖示貼在頭頂）
   RBDEF[ID] = { id: ID, name: '蝕星篡奪者', short: '蝕星篡奪者', sub: '那圈光環，是他自己拼上去的', tx, ty, tr, x: tx * TS + 8, y: ty * TS + 8, R: tr * TS, lv: 10, hp: 900, kind: ID, ai: ID, region: true, r: 20, morph, onDie,
     ring: ['#a066e0', '#e6c8fa'], aura: ['#6a34a4', '#ac6ce8', '#e6c8fa'], souls: 200, gold: 100, star: false, reward: () => makeGear('ring', 6, 2), draw, ground: groundFx, items };
   reviveRB(ID);

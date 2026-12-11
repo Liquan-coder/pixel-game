@@ -257,9 +257,10 @@ const pageScript = async () => {
   });
 
   await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃、星光旋掃都放得出來；光環與星光旋掃有破綻；星光旋掃四道覆蓋全區、貼近繞圈走躲得掉', async () => {
-    const { rbs } = await imp('world/regionBoss'); let e = null;
+    const { rbs } = await imp('world/regionBoss'), { SPR } = await imp('art/monsters'); let e = null;
     for (let i = 0; i < 100 && !(e = rbs.find(b => b.id === 'usurper')); i++) await frames(6);   // 圖要先解壓縮，晚一點才放上場
     if (!e) throw new Error('重生點附近沒有蝕星篡奪者');
+    if (SPR.usurper.h > 52 || SPR.usurper2.h > 46) throw new Error(`蝕星篡奪者頭頂高度過高（${SPR.usurper.h} / ${SPR.usurper2.h}），異常狀態圖示會飛到空中`);
     if (Math.hypot(home.x - e.x, home.y - e.y) < e.def.R) throw new Error('起點在結界裡面，一進試驗場就會開打');
     btn('usurper').click(); e = rbs.find(b => b.id === 'usurper'); tp(e.x + 60, e.y); step(150, { god: true });
     if (e.state === 'sleep' || e.state === 'intro') throw new Error('走進結界沒有開打：' + e.state);
