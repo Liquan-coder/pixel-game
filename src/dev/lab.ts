@@ -151,7 +151,7 @@ function panel() {
   <select class="ld" tabindex="-1"><option value="-1">負重：自動</option>${LOAD_TIERS.map((T, i) => `<option value="${i}">負重：${T.n}（滾速 ${Math.round(T.rollSpd * 100)}% / 硬直 ${T.roll}s）</option>`).join('')}</select>
   <button type="button" tabindex="-1" data-a="usurper" style="color:#e6c8fa">蝕星篡奪者</button>
   <button type="button" tabindex="-1" data-a="usurper2" style="color:#e6c8fa">直接看二階段</button>
-  <select tabindex="-1" class="um"><option value="">他的招：自己選</option><option value="rain">只放晶雨</option><option value="bolt">只放晶彈</option><option value="halo">只放光環飛刃</option><option value="dash">二階段：只放晶翼突進</option><option value="throw">二階段：只放斷杖飛擲</option><option value="cleave">二階段：只放六翼連劈</option><option value="storm">二階段：只放星雨突襲</option></select>
+  <select tabindex="-1" class="um"><option value="">他的招：自己選</option><option value="rain">只放晶雨</option><option value="bolt">只放晶彈</option><option value="halo">只放光環飛刃</option><option value="dash">二階段：只放晶翼突進</option><option value="throw">二階段：只放斷杖飛擲</option><option value="cleave">二階段：只放六翼連劈</option><option value="claw">二階段：只放連爪三段</option><option value="spin">二階段：只放迴身翼掃</option><option value="storm">二階段：只放星雨突襲</option></select>
   <select tabindex="-1" class="boss"><option value="">去 Boss 前…</option>${(() => { const L = bossList(), G2 = ['主線 Boss', '區域 Boss', '地城 Boss'];
     return G2.map(g => `<optgroup label="${g}">` + L.filter(b => b.group === g).map(b => `<option value="${b.id}">${b.name}</option>`).join('') + '</optgroup>').join(''); })()}</select>
   <span class="sep"></span>

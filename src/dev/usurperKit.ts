@@ -127,4 +127,4 @@ export const inLane = (pl, x: number, y: number, a: number, L: number, W: number
 export const inFan = (pl, x: number, y: number, a: number, r: number, half: number) => { const q = Math.hypot(pl.x - x, pl.y - y); if (q > r + pl.r - DG) return false; let d = (Math.atan2(pl.y - y, pl.x - x) - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return q < 16 || Math.abs(d) < half + .12; };
 export const near = (pl, x: number, y: number, r: number) => Math.hypot(pl.x - x, pl.y - y) < r + pl.r - DG;
 export function hit(pl, k: number, x: number, y: number, extra?) { if (hurtPlayer(pl, Math.round(base * k), x, y, extra)) { hitSpark(pl.x, pl.y - 8, true, Math.atan2(pl.y - y, pl.x - x)); return true; } return false; }
-export function rest(e, t: number) { e.state = 'idle'; e.t = t; e.tele = null; e.mStun = 0; e.glide = 0; e.hover = 0; play(e, e.phase === 2 ? 'stand2' : 'stand'); }
+export function rest(e, t: number) { e.state = 'idle'; e.t = t; e.tele = null; e.mStun = 0; e.glide = 0; e.hover = 0; e.chained = false; play(e, e.phase === 2 ? 'stand2' : 'stand'); }

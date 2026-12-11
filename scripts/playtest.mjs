@@ -279,7 +279,7 @@ const pageScript = async () => {
     pick('um', ''); btn('usurper').click(); goHome(); step(30, { god: true });
   });
 
-  await run('蝕星篡奪者・二階段（面板）：半血變身（變身時打不進去）；突進抓＋捅、丟杖＋炸開、連劈兩下都各打一次；三招用走的躲不掉、看到白光再滾就躲得掉；星雨一直跑就打不到；打完有破綻；倒下演完才掉東西', async () => {
+  await run('蝕星篡奪者・二階段（面板）：半血變身（變身時打不進去）；六招各段都打得到（含連爪三段、迴身翼掃抓背後）；用走的躲不掉、看白光翻滾躲得掉；血少會接招且有破綻；星雨一直跑就打不到；倒下演完才掉東西', async () => {
     const { rbs } = await imp('world/regionBoss'), { damageEnemy } = await imp('game/combat'); let e = rbs.find(b => b.id === 'usurper');
     const tick = f => { update(1 / 60); if (f % 8 === 0) render(); }, full = () => { G.me.hp = G.me.maxHp; };
     btn('usurper').click(); e = rbs.find(b => b.id === 'usurper'); tp(e.x + 60, e.y); step(150, { god: true });
@@ -288,20 +288,22 @@ const pageScript = async () => {
     if (e.dead || e.state !== 'morph') throw new Error('血剩一半沒有變身：' + e.state);
     const hp = e.hp; let out = 0; for (let f = 0; f < 400 && e.state === 'morph'; f++) { tp(e.x + 40, e.y); full(); if (f === 60) damageEnemy(G.me, e, 1, G.me.x, G.me.y); tick(f); if (G.me.hp < G.me.maxHp) out++; }
     if (e.state !== 'idle' || e.phase !== 2 || e.immune) throw new Error('變身完沒有開始打：' + e.state); if (e.hp !== hp) throw new Error('變身時還打得進去'); if (out !== 1) throw new Error('變身炸開：站在圈裡被打到 ' + out + ' 下（應該 1 下）');
-    for (const [m, n, parts, lo, d] of [['dash', '晶翼突進', [1.5], 2, 46], ['throw', '斷杖飛擲', [1.3], 2, 46], ['cleave', '六翼連劈', [1.1], 2, 40], ['storm', '星雨突襲', [], 2, 60]]) {
+    for (const [m, n, parts, lo, d] of [['dash', '晶翼突進', [1.5], 2, 46], ['throw', '斷杖飛擲', [1.3], 2, 46], ['cleave', '六翼連劈', [1.1], 2, 40], ['claw', '連爪三段', [.9, 1.6], 3, 40], ['spin', '迴身翼掃', [], 1, -40], ['storm', '星雨突襲', [], 2, 60]]) {
       pick('um', m); await frames(4); for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); } e.t = 0; full(); tp(e.x + d, e.y); G.me.iframe = 0;
       const at = []; let open = false; for (let f = 0; f < 600 && !(e.state === 'idle' && e.last === m && f > 20); f++) { G.me.kx = G.me.ky = 0; full(); tick(f); if (G.me.hp < G.me.maxHp) at.push(e.at); if (e.mStun > 0) open = true; }
       if (e.last !== m) throw new Error(n + '：沒有放出來（' + e.last + '）'); if (at.length < lo) throw new Error(`${n}：站著不動只被打到 ${at.length} 下（${at.map(v => v.toFixed(2))}）`);
-      if (parts.length && !(at.some(t => t < parts[0]) && at.some(t => t > parts[0]))) throw new Error(`${n}：前後兩下應該都打得到（${at.map(v => v.toFixed(2))}）`); if (!open) throw new Error(n + '：打完沒有破綻'); }
+      if (parts.length === 1 && !(at.some(t => t < parts[0]) && at.some(t => t > parts[0]))) throw new Error(`${n}：前後兩下應該都打得到（${at.map(v => v.toFixed(2))}）`);
+      if (parts.length === 2 && !(at.some(t => t < parts[0]) && at.some(t => t >= parts[0] && t < parts[1]) && at.some(t => t >= parts[1]))) throw new Error(`${n}：三下應該都打得到（${at.map(v => v.toFixed(2))}）`);
+      if (!open) throw new Error(n + '：打完沒有破綻'); }
     let maxHover = 0, sawGlideTrail = false, airHit = '';
-    for (const [m, n, d] of [['dash', '晶翼突進', 46], ['throw', '斷杖飛擲', 60], ['cleave', '六翼連劈', 36]]) for (const roll of [false, true]) {   // 往 8 個方向、左右繞圈躲：一直用走的 → 幾乎都會中；紅色變白後 0.12 秒翻滾 → 都躲得掉
+    for (const [m, n, d] of [['dash', '晶翼突進', 46], ['throw', '斷杖飛擲', 60], ['cleave', '六翼連劈', 36], ['claw', '連爪三段', 38], ['spin', '迴身翼掃', 38]]) for (const roll of [false, true]) {   // 往 8 個方向、左右繞圈躲：一直用走的 → 幾乎都會中；紅色變白後 0.12 秒翻滾 → 都躲得掉
       pick('um', m); await frames(4); let safe = 0;
       for (let h = 0; h < 10; h++) { for (let f = 0; f < 900 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); } e.x = e.def.x; e.y = e.def.y; e.want = undefined;
         for (let f = 0; f < 60 && e.state === 'idle'; f++) { tp(e.x + d, e.y); G.me.iframe = 1; e.t = 0; tick(f); }
         let hurt = 0, t = 0, wait = -1, left = 0, cool = 0, a = h * Math.PI / 4; G.me.iframe = 0;
         for (let f = 0; f < 400 && e.state !== 'idle'; f++) { t += 1 / 60; cool -= 1 / 60; if (roll && cool <= 0 && e.tele?.some(q => q.hot)) { wait = .12; cool = .5; }
           if (wait > 0 && (wait -= 1 / 60) <= 0) { left = .3; G.me.iframe = .26; } const v = left > 0 ? 185 : t > .2 ? 84 : 0; left -= 1 / 60; if (h > 7) a = Math.atan2(G.me.y - e.y, G.me.x - e.x) + (h === 8 ? 1 : -1) * Math.PI / 2; const x = G.me.x, y = G.me.y; full(); G.me.kx = G.me.ky = 0; tick(f); if (G.me.hp < G.me.maxHp) hurt++;
-          if (e.hover > maxHover) maxHover = e.hover; if (e.trail?.some(p => p.glide)) sawGlideTrail = true; if ((e.state === 'stab' || e.state === 'cleave') && e.hover > 1) airHit = `${n}(${e.state} hover=${e.hover.toFixed(1)})`;
+          if (e.hover > maxHover) maxHover = e.hover; if (e.trail?.some(p => p.glide)) sawGlideTrail = true; if ((e.state === 'stab' || e.state === 'cleave' || e.state === 'claw' || e.state === 'spin') && e.hover > 1) airHit = `${n}(${e.state} hover=${e.hover.toFixed(1)})`;
           let X = x + Math.cos(a) * v / 60 - e.def.x, Y = y + Math.sin(a) * v / 60 - e.def.y; const q = Math.max(1, Math.hypot(X, Y) / (e.def.R - 12)); tp(e.def.x + X / q, e.def.y + Y / q); }
         if (!hurt) { safe++; if (h > 7 && !roll) throw new Error(n + '：貼身繞圈走就躲得掉'); } }
       if (roll ? safe < 10 : safe > 3) throw new Error(`${n}：${roll ? '看到白光再滾' : '一直用走的'}，10 種走法有 ${safe} 種躲掉`); }
@@ -310,10 +312,13 @@ const pageScript = async () => {
     pick('um', 'storm'); await frames(4);
     { for (let f = 0; f < 600 && !(e.state === 'stormWind'); f++) { G.me.iframe = 1; e.t = Math.min(e.t, 0); tick(f); } tp(e.x + 60, e.y); G.me.iframe = 0; let n = 0, a = 0;   // 星雨：繞著他跑（走路的速度）就打不到
       for (let f = 0; f < 400 && e.state !== 'idle'; f++) { a += 72 / 60 / 70; tp(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70); full(); tick(f); if (G.me.hp < G.me.maxHp) n++; } if (n > 1) throw new Error('星雨突襲：一直跑還是被打到 ' + n + ' 下'); }
-    pick('um', ''); await frames(4); let seenDir = 0;                      // 繞著他亂滾：有方向的紅色範圍（長條、扇形）一定在他面對的那一邊，不會跑到他正下方、背後
-    for (let f = 0, a = 0, r = 50; f < 3600; f++) { if (f % 25 === 0) { a += (Math.random() - .5) * 3; r = 24 + Math.random() * 60; } G.me.iframe = 1; full(); G.me.x += (e.x + Math.cos(a) * r - G.me.x) * .12; G.me.y += (e.y + Math.sin(a) * r - G.me.y) * .12; tick(f);
+    pick('um', ''); await frames(4); let seenDir = 0, sawChain = false, chainOpen = false;   // 血降到 20% 繞著他打：有方向的紅線一定在面對側，且會觸發殘血接招並於第二招後給破綻
+    e.hp = Math.round(e.maxHp * .2);
+    for (let f = 0, a = 0, r = 46; f < 3600; f++) { if (f % 25 === 0) { a += (Math.random() - .5) * 3; r = 24 + Math.random() * 52; } G.me.iframe = 1; full(); G.me.x += (e.x + Math.cos(a) * r - G.me.x) * .12; G.me.y += (e.y + Math.sin(a) * r - G.me.y) * .12; tick(f);
+      if (e.chained) { sawChain = true; if (e.mStun > 0) chainOpen = true; }
       for (const t of e.tele || []) if (t.k === 'lane' || t.k === 'sector') { seenDir++; if (Math.cos(t.a) * (e.flip ? -1 : 1) < .8) throw new Error(`他面向${e.flip ? '左' : '右'}，紅色範圍卻在 ${Math.round(t.a * 57.3)} 度（${e.state}）`); } }
     if (seenDir < 60) throw new Error('一分鐘內幾乎沒放有方向的招：' + seenDir);
+    if (!sawChain || !chainOpen) throw new Error(`血少接招未觸發或接完沒破綻（chain=${sawChain}, open=${chainOpen}）`);
     for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); }
     const d0 = G.drops.length; e.hp = 1; tp(e.x - 14, e.y); for (let f = 0; f < 600 && e.state !== 'die'; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
     if (e.state !== 'die' || e.dead) throw new Error('剩 1 滴血砍不倒：' + e.state); if (G.drops.length !== d0) throw new Error('還沒倒完就掉東西了');
