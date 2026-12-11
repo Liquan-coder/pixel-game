@@ -4,7 +4,7 @@
    · 身體：art/usurperArt.ts，跟 GIF 同一套骨架程式輸出的去背圖，一格都沒重畫。圖只分左右，攻擊照實際方向打
    · 水晶、刀刃、晶彈：場上真的東西，每一片有自己的腳底位置 → 跟角色一起排前後（轉到背後會被身體擋住），2D / 3D 都對
    · 時間點直接抄 GIF 的關鍵格（下面的 T_xxx），畫面和傷害才對得上；距離是在遊戲裡重新量的
-   一階段四招：晶雨（遠）、晶彈（中）、光環飛刃（貼身；光環離開頭的時候是破綻，受傷 ×1.5）、星光旋掃（兩道對稱貼地星光束繞一整圈，貼近繞跑或翻滾穿過；射完撐杖喘氣是破綻）
+   一階段四招：晶雨（遠）、晶彈（中）、光環飛刃（貼身；光環離開頭的時候是破綻，受傷 ×1.5）、星光旋掃（四道十字激光擴張到整個區域繞一整圈，貼近繞跑或滾穿；射完撐杖喘氣是破綻）
    用區域 Boss 的系統（world/regionBoss.ts）：def.draw / def.ground / def.items 是給這種「自己畫」的 Boss 用的掛勾 */
 import { G } from '../core/state';
 import { TAU, clamp, pick, rr } from '../core/util';
@@ -28,9 +28,15 @@ export { ID };
 
 /* ---------- 時間點（秒，抄 GIF） ---------- */
 const T_RAIN = { mark: .6, slam: 1.05, fall: 1.32, gap: .1, end: 2.7 }, T_BOLT = { fire: .8, end: 1.95 }, T_HALO = { spin: .42, out: .84, stop: 1.92, back: 2.22, home: 2.52, end: 3.12 };
-const T_BEAM = { fire: .92, endFire: 3.18, open: 3.36, end: 4.2 }, BEAM_R = 108, BEAM_R0 = 14, BEAM_W = 14, BEAM_RATE = .68;   // 旋轉段放慢到 0.68x（3.32 秒一圈）：貼近 r≈40 繞著跑剛好跟得上，站遠要滾穿
+const T_BEAM = { fire: .92, grow: 1.14, endFire: 3.18, open: 3.36, end: 4.2 }, BEAM_R0 = 14, BEAM_W = 11, BEAM_RATE = .54;   // 四道十字激光：0.54x（約 4.2 秒一圈），貼近 r≈42~54 繞跑從容跟上，站遠每 1 秒滾穿一道
+const BEAM_OFFS = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
 const HALO_R = 76, HALO_N = 10, BOLT_N = 5, BOLT_A = .2, WALK_RATE = 1.4, WALK_SPD = WALK_RATE * SC * HK / DT;   // 走路：地面速度跟動畫配好，杖不會滑
 const beamAng = (e, t = e.at) => e.aim + (e.bdir || 1) * clamp((t - T_BEAM.fire) / (T_BEAM.endFire - T_BEAM.fire), 0, 1) * TAU;
+/** 從 Boss 位置沿角度 a 射到結界圓邊緣的距離（四道激光擴張到整個區域、精準貼齊結界） */
+function beamLen(e, a: number) {
+  const D = e.def, dx = e.x - D.x, dy = e.y - D.y, b = dx * Math.cos(a) + dy * Math.sin(a), disc = D.R * D.R - (dx * dx + dy * dy) + b * b;
+  return Math.max(40, -b + Math.sqrt(Math.max(0, disc)));
+}
 
 
 /* ---------- 光環飛刃：第 n 片在哪 ---------- k：0 = 還立在頭後面、1 = 倒下來繞著腰轉 */
@@ -60,7 +66,7 @@ function start(e, m: 'rain' | 'bolt' | 'halo' | 'beam') {
   e.last = m; play(e, m); e.done = 0; e.cd = new Map();
   if (m === 'rain') rbWind(e, 'rainWind', T_RAIN.slam);
   else if (m === 'bolt') { rbWind(e, 'boltWind', T_BOLT.fire); e.aim = front(e, Math.atan2(e.tgt.y - e.y, e.tgt.x - e.x)); }
-  else if (m === 'beam') { e.bdir = Math.random() < .5 ? 1 : -1; e.aim = Math.atan2(e.tgt.y - e.y, e.tgt.x - e.x) - e.bdir * .6; rbWind(e, 'rayWind', T_BEAM.fire); }   // 偏開一點起手，順／逆時針掃向玩家
+  else if (m === 'beam') { e.bdir = Math.random() < .5 ? 1 : -1; e.aim = Math.atan2(e.tgt.y - e.y, e.tgt.x - e.x) - e.bdir * (Math.PI / 4); rbWind(e, 'rayWind', T_BEAM.fire); }   // 四道起手剛好把你夾在 45° 安全區中間，接著順／逆時針掃來
   else rbWind(e, 'haloWind', T_HALO.out, [{ k: 'circle', r: HALO_R + 4 }]);
   sfx.skill();
 }
@@ -120,23 +126,23 @@ AI.usurper = (e, dt, d, dx, dy) => {
           if (hit(pl, .9, pl.x + c * k, pl.y + n * k)) e.cd.set(pl, 1); } }
       if (t >= T_HALO.end) rest(e, rr(.6, .9));
       break; }
-    /* ---- 星光旋掃：高舉法杖蓄力 → 腳下星陣射出兩道對稱粗星光束繞一整圈 → 放下杖撐地喘氣（破綻） ---- */
+    /* ---- 星光旋掃：高舉法杖蓄力 → 腳下星陣射出四道十字激光擴張到整個區域繞一整圈 → 放下杖撐地喘氣（破綻） ---- */
     case 'rayWind': {
-      const still = T_BEAM.fire - t; e.t = still;
+      const still = T_BEAM.fire - t, grow = clamp(t / .55, .15, 1); e.t = still;
       if (t > .3) { const [x, y] = tipOf(e); if (Math.random() < .85) gather(x, y, 14); }
-      e.tele = [{ k: 'lane', a: e.aim, L: BEAM_R, W: BEAM_W, hot: still < WARN }, { k: 'lane', a: e.aim + Math.PI, L: BEAM_R, W: BEAM_W, hot: still < WARN }];
-      if (pass(T_BEAM.fire)) { e.state = 'ray'; e.tele = null; sfx.fire(); sfx.boom(); shake(4, .2);
-        G.fx.push({ k: 'warp', x: e.x, y: e.y, r0: 10, r1: BEAM_R, th: 3, t: 0, d: .38, col: COL[2] }); }
+      e.tele = BEAM_OFFS.map(off => ({ k: 'lane', a: e.aim + off, L: beamLen(e, e.aim + off) * grow, W: BEAM_W, hot: still < WARN }));
+      if (pass(T_BEAM.fire)) { e.state = 'ray'; e.tele = null; sfx.fire(); sfx.boom(); shake(5, .24);
+        G.fx.push({ k: 'warp', x: e.x, y: e.y, r0: 12, r1: e.def.R, th: 4, t: 0, d: .45, col: COL[2] }); }
       break; }
     case 'ray': {
       if (t < T_BEAM.endFire) {
-        const a = beamAng(e, t), [tx, ty] = tipOf(e);
+        const a = beamAng(e, t), [tx, ty] = tipOf(e), ext = 1 - (1 - clamp((t - T_BEAM.fire) / (T_BEAM.grow - T_BEAM.fire), 0, 1)) ** 3;
         if (Math.random() < .65) G.parts.push({ fy: e.y, x: tx + rr(-6, 6), y: ty, vx: rr(-10, 10), vy: rr(50, 90), life: .36, max: .36, col: pick([...COL, '#ffffff']), star: rr(.45, .9), drag: 1 });   // 星光沿法杖灌進腳下法陣
-        for (const off of [0, Math.PI]) {
-          const A = a + off, c = Math.cos(A), s = Math.sin(A);
-          if (Math.random() < .5) { const r = rr(BEAM_R0 + 16, BEAM_R); G.parts.push({ x: e.x + c * r, y: e.y + s * r, vx: -s * e.bdir * rr(18, 45) + rr(-10, 10), vy: c * e.bdir * rr(18, 45) - rr(10, 26), life: .24, max: .24, col: pick([COL[2], COL[1], '#ffffff']), s: 1, drag: 2.5 }); }
-          for (const pl of G.players) { if (pl.dead || (e.cd.get(pl) ?? -9) > t - .5) continue;
-            if (inLane(pl, e.x, e.y, A, BEAM_R, BEAM_W) && hit(pl, .9, e.x + c * 10, e.y + s * 10)) e.cd.set(pl, t); }
+        for (const off of BEAM_OFFS) {
+          const A = a + off, c = Math.cos(A), s = Math.sin(A), L = BEAM_R0 + (beamLen(e, A) - BEAM_R0) * ext;
+          if (Math.random() < .35) { const r = rr(BEAM_R0 + 18, L); G.parts.push({ x: e.x + c * r, y: e.y + s * r, vx: -s * e.bdir * rr(18, 45) + rr(-10, 10), vy: c * e.bdir * rr(18, 45) - rr(10, 26), life: .24, max: .24, col: pick([COL[2], COL[1], '#ffffff']), s: 1, drag: 2.5 }); }
+          for (const pl of G.players) { if (pl.dead || (e.cd.get(pl) ?? -9) > t - .4) continue;
+            if (inLane(pl, e.x, e.y, A, L, BEAM_W) && hit(pl, .9, e.x + c * 10, e.y + s * 10)) e.cd.set(pl, t); }
         }
       }
       if (pass(T_BEAM.endFire)) { const [tx, ty] = tipOf(e); bits(tx, ty, 16, 80, 30); sfx.hit(); }
@@ -169,14 +175,10 @@ function draw(e) {                                                         // �
 }
 function groundFx(e) {                                                     // 貼在地上的：光環飛刃、星光旋掃的範圍虛線與星陣環
   if (e.phase === 2) { if (e.cuts) ground2(e); return; }
-  if ((e.state === 'rayWind' || (e.state === 'ray' && e.at < T_BEAM.endFire))) {
-    const blink = e.state === 'rayWind' && T_BEAM.fire - e.at < WARN && Math.floor(G.time * 14) % 2;
+  if (e.state === 'ray' && e.at < T_BEAM.endFire) {                        // 腳下星陣光環（整個結界本身就是激光範圍）
     ground.at(e.x, e.y, () => {
-      artPath(); const n = 560; for (let i = 0; i < n; i++) if (i % 14 < 7) { const a = i / n * TAU; artDot(e.x + Math.cos(a) * BEAM_R, e.y + Math.sin(a) * BEAM_R, 2); } ctx.fillStyle = blink ? '#ffffff' : '#d660e0'; ctx.fill();
-      if (e.state === 'ray') {                                             // 腳下星陣光環
-        for (const [rr0, col] of [[17, Math.floor(G.time * 16) % 2 ? COL[2] : COL[1]], [13, '#ffffff']] as [number, string][]) {
-          artPath(); const m = 96; for (let i = 0; i < m; i++) { const a = i / m * TAU; artDot(e.x + Math.cos(a) * rr0, e.y + Math.sin(a) * rr0, 2); } ctx.fillStyle = col; ctx.fill();
-        }
+      for (const [rr0, col] of [[18, Math.floor(G.time * 16) % 2 ? COL[2] : COL[1]], [13, '#ffffff']] as [number, string][]) {
+        artPath(); const m = 96; for (let i = 0; i < m; i++) { const a = i / m * TAU; artDot(e.x + Math.cos(a) * rr0, e.y + Math.sin(a) * rr0, 2); } ctx.fillStyle = col; ctx.fill();
       }
     });
     return;
@@ -201,22 +203,22 @@ function items(e, list) {                                                  // �
         if (t > .6 && !(t > T_HALO.stop && t < T_HALO.back)) for (let j = 1; j < 6; j++) { const g = blade(e, n, Math.max(T_HALO.spin, t - j * .018)); ctx.fillStyle = j < 2 ? COL[2] : j < 4 ? COL[1] : COL[0]; const w = HK * (j < 4 ? 3 : 2); ctx.fillRect(snapF(g.x - w / 2), snapF(g.y - g.z - w / 2), w, w); }
         gem(b.x, b.y - b.z, rad + da * m, (n % 2 ? 0 : 1) + (b.k > 0 ? 2 : 0), hot, b.k > 0 ? .66 + .34 * b.k : 1); }); } }   // 離開頭的時候再長大一點
   const flash = (x: number, y: number, r: number, col?: string) => put(e.x, e.y + .6, () => star(x, y, r, col));   // 杖頭、光環的閃光
-  if (e.state === 'ray' && t < T_BEAM.endFire + .14) {                     // 兩道對稱貼地星光束：分段排前後，轉到背後自然被身體擋住
-    const fd = 1 - clamp((t - T_BEAM.endFire) / .14, 0, 1), a0 = beamAng(e, Math.min(t, T_BEAM.endFire));
-    for (const off of [0, Math.PI]) {
-      const A = a0 + off, c = Math.cos(A), s = Math.sin(A), flat = Math.abs(c) > Math.abs(s);
-      for (let r = BEAM_R0; r <= BEAM_R; r += 3.2) {
-        const bx = e.x + c * r, by = e.y + s * r, w0 = 5.4 * fd;
+  if (e.state === 'ray' && t < T_BEAM.endFire + .14) {                     // 四道十字貼地星光束（擴張到整個結界邊緣）：分段排前後，轉到背後自然被身體擋住
+    const fd = 1 - clamp((t - T_BEAM.endFire) / .14, 0, 1), a0 = beamAng(e, Math.min(t, T_BEAM.endFire)), ext = 1 - (1 - clamp((t - T_BEAM.fire) / (T_BEAM.grow - T_BEAM.fire), 0, 1)) ** 3;
+    for (const off of BEAM_OFFS) {
+      const A = a0 + off, c = Math.cos(A), s = Math.sin(A), flat = Math.abs(c) > Math.abs(s), L = BEAM_R0 + (beamLen(e, A) - BEAM_R0) * ext;
+      for (let r = BEAM_R0; r <= L; r += 5.2) {
+        const bx = e.x + c * r, by = e.y + s * r, w0 = 5.6 * fd;
         put(bx, by, () => {
           for (const [k, col] of [[1, COL[0]], [.72, COL[1]], [.46, COL[2]], [.22, '#ffffff']] as [number, string][]) {
             const w = Math.max(HK, w0 * k); ctx.fillStyle = col;
-            if (flat) ctx.fillRect(snapF(bx - 1.8), snapF(by - 6 - w), 3.6, w * 2);
-            else ctx.fillRect(snapF(bx - w), snapF(by - 6 - 1.8), w * 2, 3.6);
+            if (flat) ctx.fillRect(snapF(bx - 2.9), snapF(by - 6 - w), 5.8, w * 2);
+            else ctx.fillRect(snapF(bx - w), snapF(by - 6 - 2.9), w * 2, 5.8);
           }
         });
       }
       if (t < T_BEAM.endFire) {
-        const sx = e.x + c * BEAM_R0, sy = e.y + s * BEAM_R0, gx = e.x + c * BEAM_R, gy = e.y + s * BEAM_R;
+        const sx = e.x + c * BEAM_R0, sy = e.y + s * BEAM_R0, gx = e.x + c * L, gy = e.y + s * L;
         put(sx, sy + .4, () => star(sx, sy - 6, 7 + Math.floor(G.time * 16) % 2));
         put(gx, gy + .4, () => star(gx, gy - 6, 8 + Math.floor(G.time * 16) % 2));
       }
