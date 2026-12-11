@@ -15,7 +15,7 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, SC, beside, bits, body, dirOf, ease, frameNo, front, gather, gem, hit, inFan, inLane, look, lp, near, play, rest, spear, star, tipOf, turn } from './usurperKit';
+import { COL, GOLD, ID, LOCK, SC, WARN, beside, bits, body, dirOf, ease, frameNo, front, gather, gem, hit, inFan, inLane, look, lp, near, play, rest, slide, spear, star, tipOf, track } from './usurperKit';
 
 const q_ = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1), CELL_W = HK * SC;      // CELL_W = 圖的一格是世界的幾像素
 export const MOVES2 = ['dash', 'throw', 'cleave', 'storm'] as const;
@@ -25,10 +25,10 @@ const CYAN = ['#60c8e2', '#bef6fc', '#ffffff'], DUST = ['#b8b09a', '#8a846e', '#
 /* ---------- 時間點、距離 ---------- */
 const T_MORPH = { snap: 1.15, pull: 1.55, boom: 2.34, call: 3.5, grab: 3.9, grow: 4.14, end: 5.1 }, BOOM_R = 64;
 const T_DIE = { wing: .95, gap: .22, spear: 2.28, core: 2.42, fly: 3.45, end: 4.02 };
-const T_DASH = { lock: .5, go: .72, slash: 1, wind: 1.24, lock2: 1.6, stab: 1.8, open: 1.98, end: 2.9 }, SLASH_R = 48, STAB_L = 82, STAB_W = 18, STAB_TILT = .14;   // STAB_TILT：捅刺上下最多偏多少（圖裡的槍是平的，偏太多槍尖會離開紅色）
-const T_THROW = { lock: .5, go: .88, land: 1.02, wind: 1.4, dash: 1.8, grab: 1.98, boom: 2.34, open: 2.46, end: 3.3 }, LAND_R = 27, PULL_R = 44;
+const T_DASH = { go: .72, slash: 1, wind: 1.24, stab: 1.8, open: 1.98, end: 2.9 }, SLASH_R = 48, STAB_L = 82, STAB_W = 18, STAB_TILT = .14;   // STAB_TILT：捅刺上下最多偏多少（圖裡的槍是平的，偏太多槍尖會離開紅色）
+const T_THROW = { go: .88, land: 1.02, wind: 1.4, dash: 1.8, grab: 1.98, boom: 2.34, open: 2.46, end: 3.3 }, LAND_R = 27, PULL_R = 66;          // PULL_R：從正中間用走的剛好走不出去
 const STUCK = { a: .818, hand: 32, deep: 12.5 };                          // 插在地上的斷杖：往前斜幾弧度、離他的腳多遠、杖尖埋多深（export.py 印出來的）
-const T_CLEAVE = { lock: .6, one: .9, hold0: .96, hold1: 1.14, two: 1.22, open: 1.5, end: 2.3 }, R1 = 58, H1 = .75, R2 = 72, H2 = 1;
+const T_CLEAVE = { one: .9, hold0: .96, hold1: 1.14, two: 1.22, open: 1.5, end: 2.3 }, R1 = 58, H1 = .75, R2 = 72, H2 = 1;
 const T_STORM = { fire: 1.2, gap: .055, n: 10, land: 2.2, end: 2.9 }, STAR_T = .74;
 const LOW = 6;                                                            // 刀光、槍氣離地多高：跟預警的紅色一樣（world/regionBoss.ts 的長條、扇形畫在 y - 6），才會打在紅色上
 const WALK2 = 1.75, SPD2 = WALK2 * 2 * CELL_W / DT;                       // 走路：地面速度跟動畫配好，腳不會滑
@@ -82,7 +82,7 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
       if (e.acc > e.maxHp * .12 && e.hitCd <= 0) { e.acc = 0; e.hitCd = 6; e.state = 'hurt'; play(e, 'hit2', .36); break; }
       const w = e.an === 'walk2';                                        // 走到你的左邊或右邊（不是正上方、正下方），招式才打得到
       if (d > (w ? 40 : 48) || !beside(dx, dy, w ? .3 : .75)) { const gx = dx + (dx < 0 ? 36 : -36), q = Math.hypot(gx, dy); if (!w) play(e, 'walk2'); if (q > 1) moveEnt(e, gx / q * SPD2 * dt, dy / q * SPD2 * dt); } else if (w || e.an !== 'stand2') play(e, 'stand2');
-      if (e.t <= 0) { const m: Move = e.want ??= choose(e, d, only); if (m === 'storm' || beside(dx, dy) || e.t < -1.4) start(e, m); }   // 還沒走到旁邊 → 等一下再出手（最多等 1.4 秒）
+      if (e.t <= 0) { const m: Move = e.want ??= choose(e, d, only); if (m === 'storm' || beside(dx, dy) || e.t < -1.4) { start(e, m); e.aim = front(e, to); } }   // 還沒走到旁邊 → 等一下再出手（最多等 1.4 秒）
       break; }
     case 'hurt': if (t >= 1.2) rest(e, .15); break;
 
@@ -116,19 +116,22 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 晶翼突進：瞄準 → 衝過來抓 → 手肘往後拉、再瞄一次 → 整隻手打直往前捅 ---- */
     case 'dashWind': {
-      left(T_DASH.go); if (t < T_DASH.lock) { look(e, dx); const gx = dirOf(e) * Math.max(24, dx * dirOf(e) - 16); e.aim = front(e, Math.atan2(dy, gx)); e.len = clamp(Math.hypot(gx, dy), 34, 124); }   // 停在你旁邊、跟你一樣高 → 接下來的捅刺就是平的
-      e.tele = [{ k: 'lane', a: e.aim, L: e.len + 30, W: 26 }];
-      if (pass(T_DASH.go)) { e.tele = null; e.state = 'dash'; sfx.dodge(); shake(2, .1); }
+      left(T_DASH.go); if (t < T_DASH.go - LOCK) { look(e, dx); const gx = dirOf(e) * Math.max(24, dx * dirOf(e) - 16); e.aim = front(e, Math.atan2(dy, gx)); e.len = clamp(Math.hypot(gx, dy), 34, 124); e.aim0 = e.aim; }   // 停在你旁邊、跟你一樣高 → 接下來的捅刺就是平的
+      e.tele = [{ k: 'lane', a: e.aim, L: e.len + 30, W: 26, hot: T_DASH.go - t < WARN }];
+      if (pass(T_DASH.go)) { e.state = 'dash'; e.wt = T_DASH.slash - T_DASH.go; sfx.dodge(); shake(2, .1); }
       break; }
     case 'dash': {
-      rush(e, t0, t, T_DASH.go, T_DASH.slash, Math.cos(e.aim) * e.len, Math.sin(e.aim) * e.len, .8);
-      if (pass(T_DASH.slash)) { cut(e, e.aim, SLASH_R, 1.15, 17); cut(e, e.aim, SLASH_R - 18, .95, 9); sfx.swing(); shake(3, .12);
+      rush(e, t0, t, T_DASH.go, T_DASH.slash, Math.cos(e.aim0) * e.len, Math.sin(e.aim0) * e.len, .8);
+      if (t < T_DASH.slash) { if (T_DASH.slash - t > LOCK) slide(e, Math.max(0, 22 - dx * dirOf(e)) * -dirOf(e), dy, 120, dt); left(T_DASH.slash);      // 你貼著他繞 → 往後讓一點，把你留在面前
+        track(e, dx, dy, T_DASH.slash - t, 9, dt); e.tele = [{ k: 'sector', r: SLASH_R, a: e.aim, half: 1.1, hot: true }]; }      // 爪子抓得到哪：跟著他一起衝過來
+      if (pass(T_DASH.slash)) { e.tele = null; cut(e, e.aim, SLASH_R, 1.15, 17); cut(e, e.aim, SLASH_R - 18, .95, 9); sfx.swing(); shake(3, .12);
         for (const pl of G.players) if (inFan(pl, e.x, e.y, e.aim, SLASH_R, 1.1)) hit(pl, .9, e.x, e.y); }
       if (pass(T_DASH.wind)) { e.aim = front(e, e.aim, STAB_TILT); rbWind(e, 'stabWind', T_DASH.stab - T_DASH.wind); sfx.charge(1); }
       break; }
     case 'stabWind': {
-      left(T_DASH.stab); if (t < T_DASH.lock2) e.aim = turn(e.aim, front(e, to, STAB_TILT), 4.5 * dt); { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
-      e.tele = [{ k: 'lane', a: e.aim, L: STAB_L, W: STAB_W }];
+      const still = T_DASH.stab - t; left(T_DASH.stab); track(e, dx, dy, still, 4.5, dt, STAB_TILT, .44); if (still > LOCK) slide(e, dx - dirOf(e) * 32, dy, 170, dt);      // 邊蓄力邊滑步，跟你保持一樣高 → 槍才會平平地戳在紅色上
+      { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
+      e.tele = [{ k: 'lane', a: e.aim, L: STAB_L, W: STAB_W, hot: still < WARN }];
       if (pass(T_DASH.stab)) { e.tele = null; e.state = 'stab'; const c = Math.cos(e.aim), s = Math.sin(e.aim); for (const pl of G.players) if (inLane(pl, e.x, e.y, e.aim, STAB_L, STAB_W)) hit(pl, 1.2, pl.x - c * 10, pl.y - s * 10);
         moveEnt(e, c * 5, s * 5); sfx.crit(); shake(5, .18); bits(e.x + c * (STAB_L - 8), e.y + s * (STAB_L - 8) - LOW, 14, 70, 20); G.kickX = -c * 3; G.kickY = -s * 3; }
       break; }
@@ -136,15 +139,15 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 斷杖飛擲：舉過頭 → 丟出去插在你腳邊 → 衝過去拔起來，水晶炸開 ---- */
     case 'throwWind': {
-      left(T_THROW.land); if (t < T_THROW.lock) { look(e, dx); const a = front(e, to), p = { x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d }; keepIn(p, D, 30); e.spot = [p.x, p.y]; }
-      const [x, y] = e.spot; e.tele = [{ k: 'circle', x, y, r: LAND_R }]; if (t < T_THROW.go) { const [a, b] = tipOf(e); if (Math.random() < .8) gather(a, b, 12); }
+      left(T_THROW.land); if (t < T_THROW.go) { if (t < T_THROW.go - .1) look(e, dx); const a = front(e, to, 1.25), p = { x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d }; keepIn(p, D, 30); e.spot = [p.x, p.y]; }
+      const [x, y] = e.spot; e.tele = [{ k: 'circle', x, y, r: LAND_R, hot: T_THROW.land - t < WARN }]; if (t < T_THROW.go) { const [a, b] = tipOf(e); if (Math.random() < .8) gather(a, b, 12); }
       if (pass(T_THROW.go)) { e.spear = { x, y, x0: e.x + dirOf(e) * 24, y0: e.y - 34, s: dirOf(e) }; sfx.swing(); sfx.fire(); }
       if (pass(T_THROW.land)) { e.tele = null; e.state = 'throw'; quakeFx(x, y, 34); bits(x, y - 2, 18, 90, 60); shake(5, .2); sfx.boom(); G.fx.push({ k: 'warp', x, y, r0: 4, r1: LAND_R + 6, th: 3, t: 0, d: .35, col: COL[2] });
         for (const pl of G.players) if (near(pl, x, y, LAND_R)) hit(pl, 1, x, y); }
       break; }
     case 'throw': if (pass(T_THROW.wind)) { rbWind(e, 'ripWind', T_THROW.boom - T_THROW.wind); const S = e.spear; S.s = S.x < e.x ? -1 : 1; e.flip = S.s < 0; e.go = [S.x - S.s * STUCK.hand - e.x, S.y - .5 - e.y]; e.cd.clear(); sfx.charge(2); } break;
     case 'ripWind': {
-      const S = e.spear, [vx, vy] = e.go; left(T_THROW.boom); e.tele = [{ k: 'circle', x: S.x, y: S.y, r: PULL_R }];
+      const S = e.spear, [vx, vy] = e.go; left(T_THROW.boom); e.tele = [{ k: 'circle', x: S.x, y: S.y, r: PULL_R, hot: T_THROW.boom - t < WARN }];
       if (pass(T_THROW.dash)) sfx.dodge();
       rush(e, t0, t, T_THROW.dash, T_THROW.grab, vx, vy, 0); if (t > T_THROW.grab && Math.random() < .8) gather(S.x, S.y - 6, 20);
       if (pass(T_THROW.boom)) { e.tele = null; e.spear = null; e.state = 'rip'; G.hitStop = Math.max(G.hitStop, .05); shake(7, .3); sfx.boom(); sfx.iceBreak(); quakeFx(S.x, S.y, PULL_R);
@@ -156,11 +159,11 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 六翼連劈：翅膀全部豎起 → 三片劈下來 → 停一下 → 全部再砸一次，地上長出水晶 ---- */
     case 'cleaveWind': {
-      left(T_CLEAVE.one); if (t < T_CLEAVE.lock) { look(e, dx); e.aim = front(e, to); } e.tele = [{ k: 'sector', r: R1, a: e.aim, half: H1 }]; if (Math.random() < .5) gather(e.x, e.y - 40, 26);
+      const still = T_CLEAVE.one - t; left(T_CLEAVE.one); track(e, dx, dy, still, 8, dt); if (still > LOCK && d > 40) slide(e, dx, dy, 70, dt); e.tele = [{ k: 'sector', r: R1, a: e.aim, half: H1, hot: still < WARN }]; if (Math.random() < .5) gather(e.x, e.y - 40, 26);
       if (pass(T_CLEAVE.one)) { chop(e, R1, H1, 1, 4); rbWind(e, 'cleave2Wind', T_CLEAVE.two - T_CLEAVE.one); }
       break; }
     case 'cleave2Wind': {
-      left(T_CLEAVE.two); if (t < 1.06) e.aim = turn(e.aim, front(e, to), 2.6 * dt); e.tele = [{ k: 'sector', r: R2, a: e.aim, half: H2 }];
+      const still = T_CLEAVE.two - t + Math.max(0, T_CLEAVE.hold1 - t) * 1.38; left(T_CLEAVE.two); track(e, dx, dy, still, 4, dt); if (still > LOCK && d > 44) slide(e, dx, dy, 70, dt); e.tele = [{ k: 'sector', r: R2, a: e.aim, half: H2, hot: still < WARN }];      // 1.38：停住時動畫放慢，換算成真的還剩幾秒
       if (pass(T_CLEAVE.two)) { e.tele = null; e.state = 'cleave'; chop(e, R2, H2, 1.5, 7); G.hitStop = Math.max(G.hitStop, .06);
         for (let i = 0; i < 11; i++) { const r = [30, 46, 62][i % 3] + rr(-4, 4), a = e.aim + (i / 10 - .5) * 2 * (H2 - .15); e.spikes.push({ x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r, t: -(r - 30) * .003, a: -Math.PI / 2 + Math.cos(a) * .35 + rr(-.15, .15), s: i % 3 ? 3 : 4 }); } }
       break; }

@@ -22,12 +22,12 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, SC, beside, bits, body, dirOf, frameNo, front, gather, gem, hit, load, look, lp, near, play, ready, rest, star, tipOf, warmUp } from './usurperKit';
+import { COL, GOLD, ID, SC, WARN, beside, bits, body, dirOf, frameNo, front, gather, gem, hit, load, look, lp, near, play, ready, rest, star, tipOf, track, warmUp } from './usurperKit';
 import { MOVES2, ai2, ground2, init2, items2, lift2, morph, onDie, rate2, tick2 } from './usurperP2';
 export { ID };
 
 /* ---------- 時間點（秒，抄 GIF） ---------- */
-const T_RAIN = { mark: .6, slam: 1.05, fall: 1.32, gap: .1, end: 2.7 }, T_BOLT = { lock: .54, fire: .8, end: 1.95 }, T_HALO = { spin: .42, out: .84, stop: 1.92, back: 2.22, home: 2.52, end: 3.12 };
+const T_RAIN = { mark: .6, slam: 1.05, fall: 1.32, gap: .1, end: 2.7 }, T_BOLT = { fire: .8, end: 1.95 }, T_HALO = { spin: .42, out: .84, stop: 1.92, back: 2.22, home: 2.52, end: 3.12 };
 const HALO_R = 76, HALO_N = 10, BOLT_N = 5, BOLT_A = .2, WALK_RATE = 1.4, WALK_SPD = WALK_RATE * SC * HK / DT;   // 走路：地面速度跟動畫配好，杖不會滑
 
 
@@ -57,14 +57,15 @@ function choose(e, d: number, dx: number, dy: number) {
 function start(e, m: 'rain' | 'bolt' | 'halo') {
   e.last = m; play(e, m); e.done = 0; e.cd = new Map();
   if (m === 'rain') rbWind(e, 'rainWind', T_RAIN.slam);
-  else if (m === 'bolt') rbWind(e, 'boltWind', T_BOLT.fire);
+  else if (m === 'bolt') { rbWind(e, 'boltWind', T_BOLT.fire); e.aim = front(e, Math.atan2(e.tgt.y - e.y, e.tgt.x - e.x)); }
   else rbWind(e, 'haloWind', T_HALO.out, [{ k: 'circle', r: HALO_R + 4 }]);
   sfx.skill();
 }
 const boltAt = (e, a: number): [number, number] => [e.x + Math.cos(a) * 34, e.y + Math.sin(a) * 22];       // 晶彈從哪裡出發（地面位置）
 AI.usurper = (e, dt, d, dx, dy) => {
-  if (!e.shots) { play(e, 'stand'); e.shots = []; e.shards = []; e.pend = []; e.acc = 0; e.hp0 = e.hp; e.hitCd = 0; init2(e); }
+  if (!e.shots) { play(e, 'stand'); e.shots = []; e.shards = []; e.pend = []; e.acc = 0; e.hp0 = e.hp; e.hitCd = 0; e.pvx = e.pvy = 0; init2(e); }
   const D = e.def, t0 = e.at; e.at += dt * (e.phase === 2 ? rate2(e) : e.an === 'walk' ? WALK_RATE : 1); const t = e.at, pass = (k: number) => t0 < k && t >= k;
+  { const p = e.tgt, k = Math.min(1, dt * 8), v = (a: number, b: number) => clamp((a - b) / Math.max(dt, .001), -90, 90); if (e.plx !== undefined) { e.pvx += (v(p.x, e.plx) - e.pvx) * k; e.pvy += (v(p.y, e.ply) - e.pvy) * k; } e.plx = p.x; e.ply = p.y; }      // 你現在往哪走、走多快（晶雨用）
   e.acc += Math.max(0, e.hp0 - e.hp); e.hp0 = e.hp; e.hitCd -= dt;
   tick(e, dt); tick2(e, dt);
   if (e.phase === 2) { ai2(e, dt, d, dx, dy, t0, only); return; }
@@ -84,15 +85,15 @@ AI.usurper = (e, dt, d, dx, dy) => {
       if (pass(T_RAIN.mark)) { const a = Math.atan2(dy, dx), n = 7, gap = clamp(d / 3.5, 24, 36);
         const spot = (x: number, y: number, i: number) => { const q = { x, y }; keepIn(q, D, 12); const T = T_RAIN.fall - T_RAIN.mark + i * T_RAIN.gap; e.pend.push({ ...q, r: 17, t: T, T }); };
         for (let i = 0; i < n; i++) { const r = gap * (i + 1), j = i % 2 ? 7 : -7; spot(e.x + Math.cos(a) * r - Math.sin(a) * j, e.y + Math.sin(a) * r + Math.cos(a) * j, i); }
-        for (let i = 0; i < 4; i++) { const b = rr(0, TAU), r = i ? rr(28, 60) : 0; spot(e.tgt.x + Math.cos(b) * r, e.tgt.y + Math.sin(b) * r, 1.5 + i * 1.7); } }
+        for (let i = 0; i < 4; i++) { const b = rr(0, TAU), r = i > 1 ? rr(28, 60) : 0, k = i === 1 ? T_RAIN.fall - T_RAIN.mark + .3 : 0; spot(e.tgt.x + e.pvx * k + Math.cos(b) * r, e.tgt.y + e.pvy * k + Math.sin(b) * r, i < 2 ? 1.5 + i * 1.5 : 1.5 + i * 1.7); } }      // 第 2 顆算準你往哪走：一直往同一邊走會撞上，要換方向或用滾的
       if (pass(T_RAIN.slam)) { e.state = 'rain'; const x = e.x + dirOf(e) * 20 * HK * SC; quakeFx(x, e.y, 36); bits(x, e.y, 14, 70, 60); shake(4, .2); sfx.boom();
         for (const pl of G.players) if (near(pl, x, e.y, 32)) hit(pl, .7, x, e.y); }
       if (t >= T_RAIN.end) rest(e, rr(.7, 1.1));
       break; }
-    /* ---- 晶彈：雙手握杖往後抽 → 往前刺，五發扇形。0.54 秒後就不再瞄準 ---- */
+    /* ---- 晶彈：雙手握杖往後抽 → 往前刺，五發扇形 ---- */
     case 'boltWind': {
-      e.t -= dt; if (t < T_BOLT.lock) { look(e, dx); e.aim = front(e, Math.atan2(dy, dx)); } { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 11); }
-      const [x, y] = boltAt(e, e.aim); e.tele = Array.from({ length: BOLT_N }, (_, i) => ({ k: 'lane', x, y, a: e.aim + (i - 2) * BOLT_A, L: 140, W: 6 }));
+      e.t -= dt; const still = T_BOLT.fire - t; track(e, dx, dy, still, 6, dt); { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 11); }
+      const [x, y] = boltAt(e, e.aim); e.tele = Array.from({ length: BOLT_N }, (_, i) => ({ k: 'lane', x, y, a: e.aim + (i - 2) * BOLT_A, L: 140, W: 6, hot: still < WARN }));
       if (pass(T_BOLT.fire)) { e.tele = null; e.state = 'bolt';
         for (let i = 0; i < BOLT_N; i++) e.shots.push({ x, y, a: e.aim + (i - 2) * BOLT_A, wait: Math.abs(i - 2) * .03, life: 1.6 });
         G.kickX = -Math.cos(e.aim) * 2; sfx.fire(); shake(2, .1); }

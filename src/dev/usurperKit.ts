@@ -6,6 +6,8 @@ import { ANIM, BOX, DATA, DT, PAL, TIP } from '../art/usurperArt';
 import { DG } from '../data/items';
 import { hurtPlayer } from '../game/combat';
 import { hitSpark } from '../game/worldUpdate';
+import { moveEnt } from '../game/collision';
+import { keepIn } from '../world/regionBoss';
 import { ground } from '../render/groundAt';
 
 export const ID = 'usurper';
@@ -105,6 +107,17 @@ export function front(e, to: number, tilt = TILT) { const side = e.flip ? Math.P
 export const beside = (dx: number, dy: number, k = .75) => Math.abs(dy) < Math.abs(dx) * k + 5;
 /** 從 a 往 to 轉，最多轉 max */
 export const turn = (a: number, to: number, max: number) => a + clamp(wrap(to - a), -max, max);
+/* 難度的關鍵：打下來前 LOCK 秒才停止瞄準（這點時間用走的離不開紅色，翻滾才行）；前 WARN 秒紅色閃白光、也不再轉身 = 該滾了 */
+export const LOCK = .12, WARN = .3;
+/** 跟著玩家瞄準：離打下來還有 left 秒；最多一秒轉 sp 弧度。太晚就不轉身（滾到他背後是安全的） */
+export function track(e, dx: number, dy: number, left: number, sp: number, dt: number, tilt = TILT, face = WARN) {      // face：剩幾秒就不再轉身
+  if (left <= LOCK) return; const f = e.flip; if (left > face) look(e, dx);
+  const a = front(e, Math.atan2(dy, dx), tilt); e.aim = f !== e.flip ? a : turn(e.aim, a, sp * dt);
+}
+/** 蓄力時貼著地滑過去一點（gx, gy = 還差多少），一秒最多 sp */
+export function slide(e, gx: number, gy: number, sp: number, dt: number) {
+  const q = Math.hypot(gx, gy), m = Math.min(q, sp * dt); if (q < 1.5) return; moveEnt(e, gx / q * m, gy / q * m); keepIn(e, e.def, e.r); if (Math.random() < .35) bits(e.x, e.y, 1, 30, 14, ['#b8b09a', '#8a846e', '#dcd6c0']);
+}
 /** 站在從 (x, y) 往 a 方向、長 L、寬 W 的長條裡 */
 export const inLane = (pl, x: number, y: number, a: number, L: number, W: number) => { const c = Math.cos(a), s = Math.sin(a), u = (pl.x - x) * c + (pl.y - y) * s, v = (pl.y - y) * c - (pl.x - x) * s; return u > -8 && u < L + pl.r - DG && Math.abs(v) < W / 2 + pl.r - DG; };
 /** 站在面前的扇形裡（half = 半邊幾弧度）；貼在身上一定算 */

@@ -13,7 +13,7 @@ import { dropItem } from '../game/enemies';
 import { PAGES, hasPage, oreForLevel, pageOfDungeon } from '../data/forge';
 import { dropGold, dropSouls, shake, dropMat, tagProjs } from '../game/worldUpdate';
 import { artDot, artPath, drawOrb } from '../render/fx';
-import { teleCircle, teleLane, teleRing, teleSector, warnMark } from '../render/enemy';
+import { teleCircle, teleHot, teleLane, teleRing, teleSector, warnMark } from '../render/enemy';
 import { showBanner, toast } from '../ui/hud';
 import { save } from '../game/save';
 import { flags } from '../game/quest';
@@ -176,9 +176,10 @@ export function drawRBTele(e) {
   if ((e.state === 'breath' || (e.state === 'sweep' && e.def.ai === 'dragon')) && e.glow) { const [gx, gy, ga] = e.glow; drawOrb(gx, gy, 6 + Math.sin(G.time * 40), REGION_FX[e.def.id] ? rmapCols(e.def.id, FIREC) : FIREC); for (const k of [30, 60, 90]) G.RB_L.push({ x:gx + Math.cos(ga) * k, y:gy + Math.sin(ga) * k, r:46, warm:1 }); }
   for (const b of e.burns || []) { if (vis2(b.x, b.y)) flame(b.x + Math.sin(b.ph) * 2, b.y + 2, 3 + 2 * Math.min(1, b.t), b.ph, fc); }
   drawMore(e);                                                          // 第二批招式的東西（world/bossAI4.ts）
-  for (const t of e.tele || []) { const qq = t.q !== undefined ? t.q : q;
+  for (const t of e.tele || []) { const qq = t.q !== undefined ? t.q : q; teleHot.on = !!t.hot;       // hot = 閃白光，馬上要打下來了
     if (t.k === 'circle') teleCircle(t.x !== undefined ? t.x : e.x, t.y !== undefined ? t.y : e.y, t.r, qq);
     else if (t.k === 'lane') teleLane(t.x ?? e.x, (t.y ?? e.y) - 6, t.a, t.L, t.W, qq);   // x / y：不是從 Boss 身上出發的線（網格）
     else if (t.k === 'sector') teleSector(e.x, e.y - 6, t.r, t.a, t.half, qq);
     else if (t.k === 'ring') teleRing(e.x, e.y, t.r0, t.r, qq); }
+  teleHot.on = false;
 }

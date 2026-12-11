@@ -83,9 +83,10 @@ function sealIcons(e, bottom: number) {
   buildRow(icons, e.x, bottom);
 }
 const TELE = ['#ff3b3b', '#ff3b3b', '#ffd0d0'];
+export const teleHot = { on: false };                                  // true = 馬上就要打下來了：整塊變亮白（Boss 用，提醒玩家現在要滾）
 function teleDraw(y0, y1, sh, prog, inner, extra?) {                    // 預警：淡紅區域 + 依進度填滿的深紅 + 亮邊
   const p = .7 + .3 * Math.sin(G.time * 26);
-  fillSpans(y0, y1, [{ sh, col:TELE[0], a:.22 * p }, { sh:prog, col:TELE[1], a:.3 }, { sh, sub:inner, col:TELE[2], a:.85 * p }]);
+  fillSpans(y0, y1, [{ sh, col:TELE[0], a:.22 * p }, { sh:prog, col:TELE[1], a:.3 }, { sh, sub:inner, col:TELE[2], a:.85 * p }, ...(teleHot.on ? [{ sh, col:'#ffffff', a:.3 }] : [])]);
   if (extra) extra();
 }
 // 3D 時每個預警在自己的位置（扇形、長條取中間）量一次怎麼貼地（render/groundAt.ts），離主角遠也貼得準
