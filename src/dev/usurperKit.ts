@@ -90,7 +90,8 @@ export const base = 22;                                                         
 export const ease = { io: (t: number) => t * t * (3 - 2 * t), out: (t: number) => 1 - (1 - t) ** 3, in: (t: number) => t ** 3, lin: (t: number) => t };
 export function lp(t: number, ks: [number, number, keyof typeof ease][]) { for (let i = 1; i < ks.length; i++) if (t <= ks[i][0]) { const [a, u] = ks[i - 1], [b, v, e] = ks[i]; return u + (v - u) * ease[e](clamp((t - a) / (b - a), 0, 1)); } return ks[ks.length - 1][1]; }
 export const dirOf = (e) => e.flip ? -1 : 1;
-export function tipOf(e): [number, number] { const a: number[] = TIP[e.an as Act], i = frameNo(e) * 2; return [e.x + dirOf(e) * a[i] * HK * SC, e.y + 2 + a[i + 1] * HK * SC]; }   // 杖頭寶石在世界的哪裡（畫面位置）
+export function hoverOf(e) { return e.phase === 2 && e.hover > .05 ? e.hover + (e.hover > 1 ? Math.sin(G.time * 22) * 1.1 : 0) : 0; }   // 振翼貼地滑行時離地多高（帶一點翅膀微震）
+export function tipOf(e): [number, number] { const a: number[] = TIP[e.an as Act], i = frameNo(e) * 2; return [e.x + dirOf(e) * a[i] * HK * SC, e.y + 2 + a[i + 1] * HK * SC - hoverOf(e)]; }   // 杖頭寶石在世界的哪裡（畫面位置）
 const LOOP = new Set(['stand', 'walk', 'stand2', 'walk2']);
 export function frameNo(e) { const n = ANIM[e.an as Act].length, i = Math.floor(e.at / DT + 1e-6); return LOOP.has(e.an) ? i % n : Math.min(i, n - 1); }
 export function play(e, an: Act, at = 0) { e.an = an; e.at = at; }
@@ -114,9 +115,11 @@ export function track(e, dx: number, dy: number, left: number, sp: number, dt: n
   if (left <= LOCK) return; const f = e.flip; if (left > face) look(e, dx);
   const a = front(e, Math.atan2(dy, dx), tilt); e.aim = f !== e.flip ? a : turn(e.aim, a, sp * dt);
 }
-/** 蓄力時貼著地滑過去一點（gx, gy = 還差多少），一秒最多 sp */
+/** 蓄力時靠六翼貼地懸浮滑近（gx, gy = 還差多少），一秒最多 sp；有動才觸發浮空、殘影和噴射光屑 */
 export function slide(e, gx: number, gy: number, sp: number, dt: number) {
-  const q = Math.hypot(gx, gy), m = Math.min(q, sp * dt); if (q < 1.5) return; moveEnt(e, gx / q * m, gy / q * m); keepIn(e, e.def, e.r); if (Math.random() < .35) bits(e.x, e.y, 1, 30, 14, ['#b8b09a', '#8a846e', '#dcd6c0']);
+  const q = Math.hypot(gx, gy), m = Math.min(q, sp * dt); if (q < 1.5) return;
+  const nx = gx / q, ny = gy / q; moveEnt(e, nx * m, ny * m); keepIn(e, e.def, e.r);
+  e.glide = Math.max(e.glide || 0, sp > 110 ? 1 : .78); e.gdx = nx; e.gdy = ny;   // 速度越快浮得越明顯（stab 170 → 滿浮；cleave 70 → 低空掠行）
 }
 /** 站在從 (x, y) 往 a 方向、長 L、寬 W 的長條裡 */
 export const inLane = (pl, x: number, y: number, a: number, L: number, W: number) => { const c = Math.cos(a), s = Math.sin(a), u = (pl.x - x) * c + (pl.y - y) * s, v = (pl.y - y) * c - (pl.x - x) * s; return u > -8 && u < L + pl.r - DG && Math.abs(v) < W / 2 + pl.r - DG; };
@@ -124,4 +127,4 @@ export const inLane = (pl, x: number, y: number, a: number, L: number, W: number
 export const inFan = (pl, x: number, y: number, a: number, r: number, half: number) => { const q = Math.hypot(pl.x - x, pl.y - y); if (q > r + pl.r - DG) return false; let d = (Math.atan2(pl.y - y, pl.x - x) - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return q < 16 || Math.abs(d) < half + .12; };
 export const near = (pl, x: number, y: number, r: number) => Math.hypot(pl.x - x, pl.y - y) < r + pl.r - DG;
 export function hit(pl, k: number, x: number, y: number, extra?) { if (hurtPlayer(pl, Math.round(base * k), x, y, extra)) { hitSpark(pl.x, pl.y - 8, true, Math.atan2(pl.y - y, pl.x - x)); return true; } return false; }
-export function rest(e, t: number) { e.state = 'idle'; e.t = t; e.tele = null; e.mStun = 0; play(e, e.phase === 2 ? 'stand2' : 'stand'); }
+export function rest(e, t: number) { e.state = 'idle'; e.t = t; e.tele = null; e.mStun = 0; e.glide = 0; e.hover = 0; play(e, e.phase === 2 ? 'stand2' : 'stand'); }

@@ -22,7 +22,7 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, SC, WARN, beside, bits, body, dirOf, frameNo, front, gather, gem, hit, load, look, lp, near, play, ready, rest, star, tipOf, track, warmUp } from './usurperKit';
+import { COL, GOLD, ID, SC, WARN, beside, bits, body, dirOf, frameNo, front, gather, gem, hit, hoverOf, load, look, lp, near, play, ready, rest, star, tipOf, track, warmUp } from './usurperKit';
 import { MOVES2, ai2, ground2, init2, items2, lift2, morph, onDie, rate2, tick2 } from './usurperP2';
 export { ID };
 
@@ -135,9 +135,10 @@ function tick(e, dt: number) {                                            // 場
 /* ---------- 畫 ---------- */
 function draw(e) {                                                         // 身體（render/enemy.ts 的 drawEnemy 呼叫）
   if (!ready()) return; if (!e.an) play(e, 'stand'); if (e.state === 'sleep' || e.state === 'intro') e.at = G.time;
-  drawShadow(e.x, e.y + 1, 38 * (1 - .35 * lift2(e)));
+  const hv = hoverOf(e);
+  drawShadow(e.x, e.y + 1, 38 * (1 - .35 * lift2(e) - .025 * hv));
   const m = G.me, hid = m.y < e.y && e.y - m.y < 46 && Math.abs(m.x - e.x) < 24; e.fade = clamp((e.fade ?? 1) + (hid ? -.08 : .08), .45, 1);   // 女巫在他背後：變半透明，才看得到自己
-  const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * e.fade; body(ANIM[e.an][frameNo(e)], e.x, e.y, e.flip, e.flash > 0 || (e.state === 'hurt' && e.at < .42), true); ctx.globalAlpha = a0;
+  const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * e.fade; body(ANIM[e.an][frameNo(e)], e.x, e.y - hv, e.flip, e.flash > 0 || (e.state === 'hurt' && e.at < .42), true); ctx.globalAlpha = a0;
 }
 function groundFx(e) {                                                     // 貼在地上的：光環飛刃最遠到哪（虛線圈）
   if (e.phase === 2) { if (e.cuts) ground2(e); return; }

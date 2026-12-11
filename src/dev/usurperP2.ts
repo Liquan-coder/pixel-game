@@ -15,7 +15,7 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, LOCK, SC, WARN, beside, bits, body, dirOf, ease, frameNo, front, gather, gem, hit, inFan, inLane, look, lp, near, play, rest, slide, spear, star, tipOf, track } from './usurperKit';
+import { COL, GOLD, ID, LOCK, SC, WARN, beside, bits, body, dirOf, ease, frameNo, front, gather, gem, hit, hoverOf, inFan, inLane, look, lp, near, play, rest, slide, spear, star, tipOf, track } from './usurperKit';
 
 const q_ = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1), CELL_W = HK * SC;      // CELL_W = 圖的一格是世界的幾像素
 export const MOVES2 = ['dash', 'throw', 'cleave', 'storm'] as const;
@@ -30,7 +30,7 @@ const T_THROW = { go: .88, land: 1.02, wind: 1.4, dash: 1.8, grab: 1.98, boom: 2
 const STUCK = { a: .818, hand: 32, deep: 12.5 };                          // 插在地上的斷杖：往前斜幾弧度、離他的腳多遠、杖尖埋多深（export.py 印出來的）
 const T_CLEAVE = { one: .9, hold0: .96, hold1: 1.14, two: 1.22, open: 1.5, end: 2.3 }, R1 = 58, H1 = .75, R2 = 72, H2 = 1;
 const T_STORM = { fire: 1.2, gap: .055, n: 10, land: 2.2, end: 2.9 }, STAR_T = .74;
-const LOW = 6;                                                            // 刀光、槍氣離地多高：跟預警的紅色一樣（world/regionBoss.ts 的長條、扇形畫在 y - 6），才會打在紅色上
+const LOW = 6, HOVER_Z = 9;                                               // 刀光、槍氣離地多高（對齊預警紅線）；HOVER_Z = 振翼貼地滑行最多浮高幾像素
 const WALK2 = 1.75, SPD2 = WALK2 * 2 * CELL_W / DT;                       // 走路：地面速度跟動畫配好，腳不會滑
 /** 動畫播多快：走路要快一點；連劈的兩下之間、射星晶的時候放慢，才看得清楚、也躲得掉 */
 export function rate2(e) {
@@ -41,7 +41,7 @@ export function rate2(e) {
 }
 
 /* ---------- 變身、倒下：regionBoss 叫過來的 ---------- */
-function wipe(e) { e.pend = []; e.shots = []; e.tele = null; e.mStun = 0; e.spear = null; e.spikes = []; e.stars = []; e.trail = []; e.cuts = []; }
+function wipe(e) { e.pend = []; e.shots = []; e.tele = null; e.mStun = 0; e.spear = null; e.spikes = []; e.stars = []; e.trail = []; e.cuts = []; e.glide = 0; e.hover = 0; e.glideTrail = 0; }
 export function morph(e) {                                                 // 血剩一半：正在出的招直接停掉
   wipe(e); e.phase = 2; e.last = ''; e.immune = true; e.z = 0; e.state = 'morph'; e.kind = ID + '2'; play(e, 'morph'); sfx.charge(1);
 }
@@ -66,7 +66,7 @@ function start(e, m: Move) {
 /** 衝刺：t0 → t 之間該走多少（v = 整段要走的向量），沿路留殘影、撞到人算一下（k = 0：只是跑過去，不會撞痛人） */
 function rush(e, t0: number, t: number, a: number, b: number, vx: number, vy: number, k: number) {
   const p = q_(t, a, b) - q_(t0, a, b); if (p <= 0) return;
-  e.trail.push({ x: e.x, y: e.y, k: ANIM[e.an][frameNo(e)], t: G.time, flip: e.flip }); if (Math.random() < .8) bits(e.x, e.y, 2, 40, 25, DUST);
+  e.trail.push({ x: e.x, y: e.y, z: hoverOf(e), k: ANIM[e.an][frameNo(e)], t: G.time, flip: e.flip }); if (Math.random() < .8) bits(e.x, e.y, 2, 40, 25, DUST);
   moveEnt(e, vx * p, vy * p); keepIn(e, e.def, e.r);
   if (k) for (const pl of G.players) if (!e.cd.has(pl) && near(pl, e.x, e.y, 15) && hit(pl, k, e.x - vx * .1, e.y - vy * .1)) e.cd.add(pl);
 }
@@ -189,14 +189,25 @@ function chop(e, r: number, half: number, k: number, step: number) {
   const x = e.x + c * r * .6, y = e.y + s * r * .6; bits(x, y - 2, r > 60 ? 26 : 14, 100, 50); if (r > 60) quakeFx(x, y, 40); G.fx.push({ k: 'warp', x, y, r0: 4, r1: r * .55, th: 3, t: 0, d: .35, col: COL[2] });
   for (const pl of G.players) if (inFan(pl, e.x, e.y, e.aim, r, half)) hit(pl, k, e.x, e.y);
 }
-/** 場上的小東西（刀光、碎片、地上的水晶）：每幀都跑 */
+/** 場上的小東西（刀光、碎片、地上的水晶）與振翼懸浮滑行特效：每幀都跑 */
 export function tick2(e, dt: number) {
   for (const c of e.cuts) c.t += dt; e.cuts = e.cuts.filter(c => c.t < .34);
   for (const s of e.spikes) s.t += dt; e.spikes = e.spikes.filter(s => s.t < 1.1);
   e.chips = e.chips.filter(c => { c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.vz -= 260 * dt; c.a += c.w * dt; return c.z > 0 && c.t < 1.2; });
   e.trail = e.trail.filter(p => G.time - p.t < .22);
+  /* 振翼貼地滑行：移動時平順浮起、拖紫色殘影並從翅膀往後噴星光與氣流；停止滑行（出手前 LOCK 秒）迅速落回地面發力 */
+  const g = e.phase === 2 ? (e.glide || 0) : 0, want = g * HOVER_Z, prev = e.hover || 0;
+  e.hover = want > prev ? Math.min(want, prev + 115 * dt) : Math.max(want, prev - 105 * dt);
+  if (prev > 2.5 && e.hover <= .01) bits(e.x, e.y, 6, 48, 16, DUST);     // 落回地面重踏揚塵
+  if (g > 0) {
+    const hv = hoverOf(e), bx = -(e.gdx || dirOf(e)), by = -(e.gdy || 0), s = dirOf(e);
+    if ((e.glideTrail = (e.glideTrail || 0) - dt) <= 0) { e.glideTrail = .045; e.trail.push({ x: e.x, y: e.y, z: hv, k: ANIM[e.an][frameNo(e)], t: G.time, flip: e.flip, glide: true }); }
+    if (Math.random() < .85) G.parts.push({ fy: e.y, x: e.x - s * rr(8, 22), y: e.y - rr(18, 42) - hv, vx: bx * rr(45, 95) + rr(-14, 14), vy: by * rr(18, 36) + rr(-14, 14), life: rr(.18, .32), max: .32, col: pick(COL), star: rr(.5, 1.05), drag: 2 });   // 翅膀噴射星屑（立在 3D 空中）
+    if (Math.random() < .7) G.parts.push({ x: e.x + rr(-10, 10), y: e.y + rr(-3, 3), vx: bx * rr(32, 70) + rr(-12, 12), vy: by * rr(20, 45) - rr(4, 14), life: rr(.2, .34), max: .34, col: pick([COL[1], COL[2], DUST[2]]), s: 1, drag: 2.5 });       // 貼地推進氣流
+  } else e.glideTrail = 0;
+  e.glide = 0;
 }
-export function init2(e) { e.cuts = []; e.spikes = []; e.chips = []; e.trail = []; e.spear = null; }
+export function init2(e) { e.cuts = []; e.spikes = []; e.chips = []; e.trail = []; e.spear = null; e.glide = 0; e.hover = 0; e.glideTrail = 0; }
 
 /* ---------- 畫 ---------- */
 export function ground2(e) {                                               // 斷杖插著的時候：地上一圈虛線，水晶會炸到哪（比預警的圈早一點出現）
@@ -208,7 +219,7 @@ function starAt(m, u: number) { const [x0, y0, z0, vx] = m.star, e = u * u * .6 
 const GROW = [[-2.7, 15, 3], [-.4, 16, 4], [-1.9, 13, 4], [2.6, 14, 3], [.5, 15, 3], [1.6, 12, 4], [3.1, 24, 3], [0, 25, 3], [-1.2, 19, 3]];   // 斷杖旁邊長出來一圈水晶：[哪個方向, 離多遠, 大小]
 export function items2(e, put: (x: number, y: number, f: () => void) => void) {
   const t = e.at, s = dirOf(e), flash = (x: number, y: number, r: number, col?: string, up = .6) => put(e.x, e.y + up, () => star(x, y, r, col));
-  for (const p of e.trail) { const a = .34 * (1 - (G.time - p.t) / .22); if (a > .02) put(p.x, p.y - 1, () => { ctx.globalAlpha = a; body(p.k, p.x, p.y, p.flip); ctx.globalAlpha = 1; }); }   // 衝刺的殘影
+  for (const p of e.trail) { const a = (p.glide ? .28 : .34) * (1 - (G.time - p.t) / .22); if (a > .02) put(p.x, p.y - 1, () => { ctx.globalAlpha = a; body(p.k, p.x, p.y - (p.z || 0), p.flip); ctx.globalAlpha = 1; }); }   // 衝刺與振翼滑行的殘影
   for (const c of e.chips) put(c.x, c.y, () => gem(c.x, c.y - c.z, c.a, c.w > 0 ? 1 : 2, false, 1 - c.t * .5));
   for (const p of e.spikes) if (p.t > 0) put(p.x, p.y, () => { const g = ease.out(Math.min(1, p.t / .12)) * (1 - q_(p.t, .75, 1.1)); if (g > .1) gem(p.x, p.y - 6 * g, p.a, p.s, p.t < .08, g); });
   for (const m of e.pend) if (m.star) { const u = 1 - m.t / m.T, p = starAt(m, u), b = starAt(m, Math.min(1, u + .03)); put(p.x, p.y, () => {

@@ -293,6 +293,7 @@ const pageScript = async () => {
       const at = []; let open = false; for (let f = 0; f < 600 && !(e.state === 'idle' && e.last === m && f > 20); f++) { G.me.kx = G.me.ky = 0; full(); tick(f); if (G.me.hp < G.me.maxHp) at.push(e.at); if (e.mStun > 0) open = true; }
       if (e.last !== m) throw new Error(n + '：沒有放出來（' + e.last + '）'); if (at.length < lo) throw new Error(`${n}：站著不動只被打到 ${at.length} 下（${at.map(v => v.toFixed(2))}）`);
       if (parts.length && !(at.some(t => t < parts[0]) && at.some(t => t > parts[0]))) throw new Error(`${n}：前後兩下應該都打得到（${at.map(v => v.toFixed(2))}）`); if (!open) throw new Error(n + '：打完沒有破綻'); }
+    let maxHover = 0, sawGlideTrail = false, airHit = '';
     for (const [m, n, d] of [['dash', '晶翼突進', 46], ['throw', '斷杖飛擲', 60], ['cleave', '六翼連劈', 36]]) for (const roll of [false, true]) {   // 往 8 個方向、左右繞圈躲：一直用走的 → 幾乎都會中；紅色變白後 0.12 秒翻滾 → 都躲得掉
       pick('um', m); await frames(4); let safe = 0;
       for (let h = 0; h < 10; h++) { for (let f = 0; f < 900 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); } e.x = e.def.x; e.y = e.def.y; e.want = undefined;
@@ -300,9 +301,12 @@ const pageScript = async () => {
         let hurt = 0, t = 0, wait = -1, left = 0, cool = 0, a = h * Math.PI / 4; G.me.iframe = 0;
         for (let f = 0; f < 400 && e.state !== 'idle'; f++) { t += 1 / 60; cool -= 1 / 60; if (roll && cool <= 0 && e.tele?.some(q => q.hot)) { wait = .12; cool = .5; }
           if (wait > 0 && (wait -= 1 / 60) <= 0) { left = .3; G.me.iframe = .26; } const v = left > 0 ? 185 : t > .2 ? 84 : 0; left -= 1 / 60; if (h > 7) a = Math.atan2(G.me.y - e.y, G.me.x - e.x) + (h === 8 ? 1 : -1) * Math.PI / 2; const x = G.me.x, y = G.me.y; full(); G.me.kx = G.me.ky = 0; tick(f); if (G.me.hp < G.me.maxHp) hurt++;
+          if (e.hover > maxHover) maxHover = e.hover; if (e.trail?.some(p => p.glide)) sawGlideTrail = true; if ((e.state === 'stab' || e.state === 'cleave') && e.hover > 1) airHit = `${n}(${e.state} hover=${e.hover.toFixed(1)})`;
           let X = x + Math.cos(a) * v / 60 - e.def.x, Y = y + Math.sin(a) * v / 60 - e.def.y; const q = Math.max(1, Math.hypot(X, Y) / (e.def.R - 12)); tp(e.def.x + X / q, e.def.y + Y / q); }
         if (!hurt) { safe++; if (h > 7 && !roll) throw new Error(n + '：貼身繞圈走就躲得掉'); } }
       if (roll ? safe < 10 : safe > 3) throw new Error(`${n}：${roll ? '看到白光再滾' : '一直用走的'}，10 種走法有 ${safe} 種躲掉`); }
+    if (maxHover < 4 || !sawGlideTrail) throw new Error(`振翼滑行沒浮起或沒殘影（hover=${maxHover.toFixed(1)}, trail=${sawGlideTrail}）`);
+    if (airHit) throw new Error('出手打下來時還沒落回地面：' + airHit);
     pick('um', 'storm'); await frames(4);
     { for (let f = 0; f < 600 && !(e.state === 'stormWind'); f++) { G.me.iframe = 1; e.t = Math.min(e.t, 0); tick(f); } tp(e.x + 60, e.y); G.me.iframe = 0; let n = 0, a = 0;   // 星雨：繞著他跑（走路的速度）就打不到
       for (let f = 0; f < 400 && e.state !== 'idle'; f++) { a += 72 / 60 / 70; tp(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70); full(); tick(f); if (G.me.hp < G.me.maxHp) n++; } if (n > 1) throw new Error('星雨突襲：一直跑還是被打到 ' + n + ' 下'); }
