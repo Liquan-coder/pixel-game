@@ -270,6 +270,12 @@ const pageScript = async () => {
         if (e.state === m) { seen = true; if (e.mStun > 0) open = true; } if (seen && G.me.hp < G.me.maxHp) hurt = true; }
       if (!seen) throw new Error(n + '：15 秒內沒有放出來（' + e.state + '）'); if (!hurt) throw new Error(n + '：站在旁邊不動卻沒被打到');
       if (open !== (m === 'halo')) throw new Error(n + '：破綻不對（光環離開頭才有）'); }
+    pick('um', 'halo'); await frames(4);                                 // 光環飛刃：貼身、中間、靠邊，散開和收回都要各打到一下
+    for (const r of [24, 45, 70]) { for (let f = 0; f < 600 && e.state !== 'idle'; f++) { tp(e.x + r, e.y); update(1 / 60); }
+      let out = 0, back = 0; for (let f = 0; f < 900 && !(e.state === 'idle' && out + back); f++) {
+        tp(e.x + r, e.y); G.me.hp = G.me.maxHp; update(1 / 60); if (f > 300 && e.state === 'idle') break;
+        if (e.state === 'halo' && G.me.hp < G.me.maxHp) { if (e.at < 2.2) out++; else back++; } }
+      if (out !== 1 || back !== 1) throw new Error(`光環飛刃站在 ${r} 的距離：散開打到 ${out} 下、收回打到 ${back} 下（應該各 1 下）`); }
     pick('um', ''); e.hp = 1; for (let f = 0; f < 600 && !e.dead; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
     if (!e.dead) throw new Error('剩 1 滴血砍不倒'); step(30, { god: true }); btn('clear').click(); G.drops.length = 0; setMenu(null); goHome(); step(30, { god: true });
   });

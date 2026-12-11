@@ -157,11 +157,16 @@ AI.usurper = (e, dt, d, dx, dy) => {
       if (e.state === 'haloWind') { e.t -= dt; if (Math.random() < .7) gather(e.x, e.y - 36, 20); }
       if (pass(T_HALO.out)) { e.state = 'halo'; e.tele = null; G.fx.push({ k: 'warp', x: e.x, y: e.y, r0: 16, r1: HALO_R, th: 4, t: 0, d: .4, col: COL[2] }); sfx.swing(); shake(3, .15); }
       if (pass(T_HALO.stop)) sfx.skill();
-      if (pass(T_HALO.back)) { e.cd.clear(); sfx.swing(); }              // 收回來：再打一次
+      if (pass(T_HALO.back)) { e.cd.clear(); sfx.swing(); }              // 收回來：重新算，再打一次
       e.mStun = t > T_HALO.out && t < T_HALO.home ? .1 : 0;              // 光環離開頭 = 破綻（game/combat/hit.ts：受傷 ×1.5）
       if (pass(T_HALO.home)) { bits(e.x, e.y - 40, 18, 70, 20); shake(2, .1); }
-      if (t > T_HALO.out + .08 && t < T_HALO.home) for (let n = 0; n < HALO_N; n++) { const b = blade(e, n); if (b.k < .6) continue;
-        for (const pl of G.players) if (!pl.dead && G.time > (e.cd.get(pl) || 0) && near(pl, b.x, b.y, 7)) { e.cd.set(pl, G.time + .6); hit(pl, .9, b.x, b.y); } }
+      /* 傷害：刀刃圍成的那一圈掃過你就中。散開一次、收回一次，各最多一下（翻滾的無敵躲得掉）。
+         看「上一格到這一格之間掃過的範圍」，收回來很快也不會跳過去；從貼著身體的地方就開始算 */
+      if (t > T_HALO.out && t0 < T_HALO.home) { const back = t >= T_HALO.back, r0 = blade(e, 0, Math.max(t0, T_HALO.out)).r, r1 = blade(e, 0, Math.min(t, T_HALO.home)).r;
+        for (const pl of G.players) { if (pl.dead || e.cd.has(pl)) continue; const q = Math.hypot(pl.x - e.x, pl.y - e.y), w = 7 + pl.r - DG;
+          if (q < Math.min(r0, r1) - w || q > Math.max(r0, r1) + w) continue;
+          const c = (pl.x - e.x) / (q || 1), n = (pl.y - e.y) / (q || 1), k = back ? 10 : -10;       // 收回來的刀是從外面來的 → 往他那邊推
+          if (hit(pl, .9, pl.x + c * k, pl.y + n * k)) e.cd.set(pl, 1); } }
       if (t >= T_HALO.end) rest(e, rr(.6, .9));
       break; }
     default: e.state = 'idle'; e.t = .5;                                 // intro 結束
