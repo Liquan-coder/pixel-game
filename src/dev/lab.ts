@@ -7,8 +7,8 @@
    只有開發模式（npm run dev）才會載入這個檔案（main.ts 用 import.meta.env.DEV 判斷），上線的版本裡沒有它。 */
 import { PARTS, SRAIN, makeStar, makeStarRain } from '../data/stars';
 import { G } from '../core/state';
-import { iso, perf, three } from '../render/isoState';
-import { setRoughCliffs, setThreeVisible, stand } from '../render/three3d';
+import { perf } from '../render/isoState';
+import { setRoughCliffs, stand } from '../render/three3d';
 import { gpuGround } from '../render/gpuGround';
 const BILLN = () => ({ half: '立牌：半立', up: '立牌：直立', cam: '立牌：面向鏡頭' })[stand.mode];
 import { cliffOpt } from '../render/cliff3d';
@@ -69,7 +69,6 @@ function setWeapon(type: string, fx: string) {
 const near = (d: number) => { const a = rr(0, Math.PI * 2); return [G.me.x + Math.cos(a) * d, G.me.y + Math.sin(a) * d]; };
 function add(kind: string, x: number, y: number, sp = FOE) { const e = makeEnemy(kind, 3, x, y, sp); G.enemies.push(e); return e; }
 /* 一群小怪擠在一起：雷鳴要旁邊有別的怪才會跳電；噬魂要打死才看得到魂飛回來 */
-const ISON = () => '視角：' + (three.on ? '3D' : !iso.on ? '俯視' : iso.mode === 'dia' ? '45°' : '正面');
 function pack() { const [cx, cy] = near(70); for (let i = 0; i < 5; i++) add(i % 2 ? 'wolf' : 'slime', cx + rr(-14, 14), cy + rr(-14, 14)); }
 function elite() { const [x, y] = near(70); add('skel', x, y, { ...FOE, elite: true } as any); }
 /* 沙包：打不死（每一幀補滿血），用來看累積圖示慢慢變滿、爆發、凍成冰塊、身上一直燒 */
@@ -151,7 +150,7 @@ function panel() {
   <select tabindex="-1" class="boss"><option value="">去 Boss 前…</option>${(() => { const L = bossList(), G2 = ['主線 Boss', '區域 Boss', '地城 Boss'];
     return G2.map(g => `<optgroup label="${g}">` + L.filter(b => b.group === g).map(b => `<option value="${b.id}">${b.name}</option>`).join('') + '</optgroup>').join(''); })()}</select>
   <span class="sep"></span>
-  <button type="button" tabindex="-1" data-a="iso" class="${iso.on ? 'on' : ''}">${ISON()}</button><button type="button" tabindex="-1" data-a="cliff" class="${cliffOpt.rough ? 'on' : ''}">${cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'}</button><button type="button" tabindex="-1" data-a="bill" class="${stand.mode !== 'cam' ? 'on' : ''}">${BILLN()}</button><span class="perf" style="font-variant-numeric:tabular-nums;opacity:.85"></span>
+  <button type="button" tabindex="-1" data-a="cliff" class="${cliffOpt.rough ? 'on' : ''}">${cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'}</button><button type="button" tabindex="-1" data-a="bill" class="${stand.mode !== 'cam' ? 'on' : ''}">${BILLN()}</button><span class="perf" style="font-variant-numeric:tabular-nums;opacity:.85"></span>
   <button type="button" tabindex="-1" data-a="smith">鐵匠・刻印</button>
   <button type="button" tabindex="-1" data-a="min" class="keep">－</button>`;
   document.body.appendChild(bar);
@@ -168,9 +167,6 @@ function panel() {
     if (b.dataset.fx !== undefined && !G.me.weapon.uq) setWeapon(G.me.weapon.type, b.dataset.fx);   // 獨特武器不能裝刻印
     const a = b.dataset.a;
     if (a === 'pack') pack(); else if (a === 'elite') elite(); else if (a === 'bag') sandbag(); else if (a === 'brute') brute(); else if (a === 'clear') clearFoes(); else if (a === 'smith') smith();
-    else if (a === 'iso') { if (three.on) three.on = false; else if (!iso.on) { iso.on = true; iso.mode = 'dia'; } else if (iso.mode === 'dia') iso.mode = 'front'; else { iso.on = false; three.on = true; }   // 俯視 → 45° → 正面 → 3D → 俯視
-      setThreeVisible(three.on);
-      iso.init = false; b.classList.toggle('on', iso.on); b.textContent = ISON(); toast('視角：' + ISON().replace('視角：', ''), '#c8a8ff'); }
     else if (a === 'bill') { stand.mode = ({ half: 'up', up: 'cam', cam: 'half' } as const)[stand.mode]; b.classList.toggle('on', stand.mode !== 'cam'); b.textContent = BILLN(); }   // 3D 立牌：半立 → 直立 → 面向鏡頭（docs/11-30討論.md）
     else if (a === 'cliff') { setRoughCliffs(!cliffOpt.rough); b.classList.toggle('on', cliffOpt.rough); b.textContent = cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'; }   // 3D 懸崖：方正方塊 ↔ 岩壁 + 石頭
     else if (a === 'min') { bar.classList.toggle('min'); b.textContent = bar.classList.contains('min') ? '＋' : '－'; }

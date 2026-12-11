@@ -101,6 +101,7 @@ const pageScript = async () => {
     if (!M.BIG) throw new Error('應該是新地圖（BIG），結果是舊世界');
     if (!imp0.iso.three.on) throw new Error('試驗場預設應該是 3D');
     for (const a of ['pack', 'elite', 'bag', 'brute', 'clear', 'smith']) btn(a);
+    if (bar().querySelector('[data-a=iso]')) throw new Error('試驗場只留 3D，不應該有切換視角的按鈕');
     for (const c of ['w', 'b', 'ld']) if (!bar().querySelector('select.' + c)) throw new Error('試驗場面板少了選單 select.' + c);
     if (G.enemies.length) throw new Error('新地圖的試驗場不應該自動叫怪：' + G.enemies.map(e => e.kind).join(','));
     for (const [dx, dy] of [[0, -40], [0, 40], [-40, 0], [40, 0]]) if (collides(home.x + dx, home.y + dy, 7)) throw new Error('起點旁邊有東西擋著（' + dx + ',' + dy + '），走路測試會不準');
