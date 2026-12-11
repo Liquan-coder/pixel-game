@@ -11,6 +11,8 @@ export const ground = {
   at: (_x: number, _y: number, fn: () => void) => fn(),
   up: (_x: number, _y: number, fn: () => void) => fn(),
   flat: (_x: number, _y: number, fn: () => void, _h = 0): boolean => { fn(); return true; },
+  /** 角色的影子照太陽方向躺在地上（給大隻的 Boss，站在地上才有重量）。參數跟 drawImage 一樣：圖、左、上、寬、高。2D 不畫 */
+  shade: (_img: HTMLCanvasElement, _x: number, _y: number, _w: number, _h: number) => {},
 };
 /** syK = 地上的圈上下要乘幾倍（3D 貼地時 = 1 / 鏡頭壓扁的比例，畫面上的扁度才跟 2D 一樣；平常 = 1）；rec = 用 mkPath() 的地方改記錄方塊（3D 貼地時換成地上的四邊形） */
 export const fxOpt = { syK: 1, rec: false };

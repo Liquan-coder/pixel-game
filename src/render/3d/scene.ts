@@ -10,7 +10,7 @@ import { FOV, PITCH } from './consts';
 import { ENT_BIAS, OBJ_BIAS, depthBias, setSU } from './materials';
 import { groundAt, groundFlat, groundUp } from './project';
 import { footGeo, footMat, inst, quadGeo, standGeo } from './bills';
-import { WHITE, entMat, gfxMat, texFor, texOf } from './entCapture';
+import { WHITE, entMat, gfxMat, groundShade, texFor, texOf } from './entCapture';
 import { chimneyMat, winGlowMat } from './houses';
 export const wantRS = () => {
   if (ECO || isTouch) return 3;                                          // 手機一律 1:1：2× 超採樣要算 4 倍的像素，又燙又耗電，小螢幕也看不出差別
@@ -88,7 +88,7 @@ export function init() {
   cam.position.set(0, Math.sin(PITCH), Math.cos(PITCH)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();   // 在南邊（+Z）上方往北看
   CR.set(1, 0, 0).applyQuaternion(cam.quaternion); CU.set(0, 1, 0).applyQuaternion(cam.quaternion); CB.set(0, 0, 1).applyQuaternion(cam.quaternion);
   setSU();
-  ground.at = groundAt; ground.up = groundUp; ground.flat = groundFlat;
+  ground.at = groundAt; ground.up = groundUp; ground.flat = groundFlat; ground.shade = groundShade;
   hemi = new THREE.HemisphereLight(0xc2e2ff, 0x4b5c34, 1.55); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0cc, 2.35); sun.castShadow = true;
   const shSize = isTouch ? 512 : 1024;                                   // 手機陰影貼圖 512×512：硬邊像素影反而更復古，GPU 陰影面積降為 1/4

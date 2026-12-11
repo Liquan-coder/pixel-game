@@ -6,7 +6,7 @@ import { G } from '../../core/state';
 import { perf } from '../isoState';
 import { AR } from '../../world/gen';
 import { ENT_BIAS, SU, depthBias, px, setSU } from './materials';
-import { CB, CR, init, ready, scene } from './scene';
+import { CB, CR, init, ready, scene, sun } from './scene';
 import { U } from './consts';
 import { ov, ovX, ovY } from './project';
 
@@ -15,12 +15,13 @@ import { ov, ovX, ovY } from './project';
    不真的畫，而是記下「哪張圖、四個角在哪、透明度」，在 3D 裡用同一個位置畫出來。
    每張圖只在第一次出現時上傳（走路的每一格、每把武器、每隻怪），之後每一幀只送位置 → 幾十 KB，不是幾百 MB。
    攔不到的指令（少數的路徑、文字）照常畫在疊在上面的 2D 畫布，位置一樣對得上 */
-type Batch = { pos: number[]; uv: number[]; col: number[]; n: number; tex: THREE.Texture; add: boolean; fx?: boolean };
+type Batch = { pos: number[]; uv: number[]; col: number[]; n: number; tex: THREE.Texture; add: boolean; fx?: boolean; shade?: boolean };
 export const texOf = new WeakMap<object, THREE.Texture>();
 const matNorm = new WeakMap<THREE.Texture, THREE.MeshLambertMaterial>();   // 全域共用材質（避免每個 pool 各自建一份、越積越多）
 const matAdd = new WeakMap<THREE.Texture, THREE.MeshBasicMaterial>();
 export const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
 export const batches = new Map<THREE.Texture, Batch>(), addBatches = new Map<THREE.Texture, Batch>(), fxBatches = new Map<THREE.Texture, Batch>();   // fx = 貼地的特效（不受光照，見 groundFlat）
+export const shadeBatches = new Map<THREE.Texture, Batch>();              // 躺在地上的角色影子（ground.shade）
 let fxMatV: THREE.Material;
 /** 貼地特效的材質：不受光照（光圈、魔法陣是發光的，用立牌的打光會變暗變灰），深度跟角色一樣讓 ENT_BIAS，前後關係照幾何 */
 export const gfxMat = () => fxMatV ??= depthBias(new THREE.MeshBasicMaterial({ map: WHITE, vertexColors: true, transparent: true, alphaTest: .02, side: THREE.DoubleSide, premultipliedAlpha: true }), ENT_BIAS);
@@ -53,12 +54,27 @@ export function cssColor(s: string): number[] | null {                         /
   if (colorCache.size < 512) colorCache.set(s, c);
   return c;
 }
-export function getBatch(tex: THREE.Texture, add: boolean, fx = false): Batch {
-  const map = fx ? fxBatches : add ? addBatches : batches; let B = map.get(tex); if (B) return B;
+export function getBatch(tex: THREE.Texture, add: boolean, fx = false, shade = false): Batch {
+  const map = shade ? shadeBatches : fx ? fxBatches : add ? addBatches : batches; let B = map.get(tex); if (B) return B;
   B = batchPool[batchUsed++];
   if (!B) { B = { pos: [], uv: [], col: [], n: 0, tex, add, fx }; batchPool.push(B); }
   else { B.pos.length = 0; B.uv.length = 0; B.col.length = 0; B.n = 0; B.tex = tex; B.add = add; B.fx = fx; }
-  map.set(tex, B); return B;
+  B.shade = shade; map.set(tex, B); return B;
+}
+/* 角色的影子：把立牌上的四個角沿著太陽的方向投到地面，用同一張圖染黑畫一次（不用另外上傳、也不用每幀重算陰影貼圖）。方向、長度跟樹的影子一樣 */
+const shadeMats = new WeakMap<THREE.Texture, THREE.Material>();
+function shadeMat(tex: THREE.Texture) {
+  let m = shadeMats.get(tex);                                             // 跟 gfxMat 同一種 shader（init() 已經預編譯過），只是換貼圖、不寫深度
+  if (!m) shadeMats.set(tex, m = depthBias(new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, alphaTest: .02, side: THREE.DoubleSide, premultipliedAlpha: true, depthWrite: false }), ENT_BIAS));
+  return m;
+}
+export function groundShade(img: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
+  if (ctx.drawImage !== (shimDraw as any)) return;                        // 只有 3D 抓角色的時候才畫
+  const B = getBatch(texFor(img), false, false, true), k = 1 / Math.max(.2, sun.position.y - sun.target.position.y), lx = (sun.position.x - sun.target.position.x) * k, lz = (sun.position.z - sun.target.position.z) * k;
+  const put = (px: number, py: number) => { const s = Math.max(0, cur.y - py) * U, up = SU.y * s; B.pos.push(cur.foot.x + (px - cur.x) * U + SU.x * s - lx * up, .01, cur.foot.z + SU.z * s - lz * up); };
+  put(x, y); put(x + w, y); put(x + w, y + h); put(x, y + h);
+  B.uv.push(0, 1, 1, 1, 1, 0, 0, 0); for (let i = 0; i < 4; i++) B.col.push(0, 0, 0, .42);
+  B.n++;
 }
 const WHITE_COL = [1, 1, 1, 1];
 /* 追蹤畫布變換有沒有被改過：大多數 fillRect / drawImage（血條、圖示、小怪、火苗）都沒旋轉縮放，直接跳過 ctx.getTransform() 省掉大量 DOMMatrix 分配 */
@@ -120,7 +136,7 @@ export function scrAng3(a: number) { const c = Math.cos(a), s = Math.sin(a); ret
 /** render.ts 呼叫：畫有腳底座標的東西（角色、怪、掉落物、營火、火把、殘影、機關…）。回傳是否寫到 2D 疊圖（給 render.ts 判斷下幀是否要 clearRect） */
 export function captureEnts(items: any[]): boolean {
   if (!ready) init();
-  const t0 = performance.now(); batches.clear(); addBatches.clear(); fxBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false; setSU();
+  const t0 = performance.now(); batches.clear(); addBatches.clear(); fxBatches.clear(); shadeBatches.clear(); batchUsed = 0; entCount = 0; capUsed2d = false; setSU();
   items.sort((a, b) => a.y - b.y);                                         // 鏡頭在南邊：越南邊（y 越大）越靠近鏡頭，越後畫
   ctxP.save.call(ctx);
   const cAny = ctx as any;
@@ -222,12 +238,13 @@ function uploadBatch(k: number, B: Batch) {
   (s.uv.array as Float32Array).set(B.uv); s.uv.needsUpdate = true;
   (s.col.array as Float32Array).set(B.col); s.col.needsUpdate = true;
   s.m.geometry.setDrawRange(0, B.n * 6);
-  s.m.material = B.fx ? gfxMat() : entMat(B.tex, B.add); s.m.renderOrder = B.add ? 2 : B.fx ? 1 : 0; s.m.visible = true;
+  s.m.material = B.shade ? shadeMat(B.tex) : B.fx ? gfxMat() : entMat(B.tex, B.add); s.m.renderOrder = B.add ? 2 : B.fx ? 1 : B.shade ? -1 : 0; s.m.visible = true;
 }
 export function placeEnts() {
   let k = 0;
   for (const B of batches.values()) uploadBatch(k++, B);
   for (const B of addBatches.values()) uploadBatch(k++, B);
   for (const B of fxBatches.values()) uploadBatch(k++, B);
+  for (const B of shadeBatches.values()) uploadBatch(k++, B);
   for (; k < pool.length; k++) pool[k].m.visible = false;
 }
