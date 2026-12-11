@@ -94,6 +94,17 @@ export function frameNo(e) { const n = ANIM[e.an as Act].length, i = Math.floor(
 export function play(e, an: Act, at = 0) { e.an = an; e.at = at; }
 export function bits(x: number, y: number, n: number, sp: number, up: number, cols = COL) { for (let i = 0; i < n; i++) { const a = rr(0, TAU), v = rr(sp * .3, sp); G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .6 - rr(0, up), life: rr(.3, .6), max: .6, col: pick(cols), s: 1, g: 90, drag: 1.5 }); } }
 export function gather(x: number, y: number, r: number) { const a = rr(0, TAU); G.parts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: -Math.cos(a) * r * 3, vy: -Math.sin(a) * r * 3, life: .3, max: .3, col: pick(COL), star: rr(.5, 1.2), drag: 0 }); }   // 光點往杖頭聚
+/* 圖只有左右兩面 → 有方向的招只往身體前方打（上下最多偏 TILT），紅色範圍才不會跟他面對的方向對不起來 */
+export const TILT = .6;
+const wrap = (d: number) => { d %= TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
+/** 面向玩家那一邊；玩家幾乎在正上方、正下方時不換邊（不然會左右抖） */
+export function look(e, dx: number) { if (Math.abs(dx) > 5) e.flip = dx < 0; }
+/** 想往 to 打 → 夾在身體前方以內的角度（不換邊） */
+export function front(e, to: number) { const side = e.flip ? Math.PI : 0; return side + clamp(wrap(to - side), -TILT, TILT); }
+/** 玩家在他旁邊（不是在正上方、正下方），打得到 */
+export const beside = (dx: number, dy: number, k = .75) => Math.abs(dy) < Math.abs(dx) * k + 5;
+/** 從 a 往 to 轉，最多轉 max */
+export const turn = (a: number, to: number, max: number) => a + clamp(wrap(to - a), -max, max);
 /** 站在從 (x, y) 往 a 方向、長 L、寬 W 的長條裡 */
 export const inLane = (pl, x: number, y: number, a: number, L: number, W: number) => { const c = Math.cos(a), s = Math.sin(a), u = (pl.x - x) * c + (pl.y - y) * s, v = (pl.y - y) * c - (pl.x - x) * s; return u > -8 && u < L + pl.r - DG && Math.abs(v) < W / 2 + pl.r - DG; };
 /** 站在面前的扇形裡（half = 半邊幾弧度）；貼在身上一定算 */

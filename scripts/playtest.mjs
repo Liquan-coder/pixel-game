@@ -295,7 +295,11 @@ const pageScript = async () => {
       if (parts.length && !(at.some(t => t < parts[0]) && at.some(t => t > parts[0]))) throw new Error(`${n}：前後兩下應該都打得到（${at.map(v => v.toFixed(2))}）`); if (!open) throw new Error(n + '：打完沒有破綻'); }
     { for (let f = 0; f < 600 && !(e.state === 'stormWind'); f++) { G.me.iframe = 1; e.t = Math.min(e.t, 0); tick(f); } tp(e.x + 60, e.y); G.me.iframe = 0; let n = 0, a = 0;   // 星雨：繞著他跑（走路的速度）就打不到
       for (let f = 0; f < 400 && e.state !== 'idle'; f++) { a += 72 / 60 / 70; tp(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70); full(); tick(f); if (G.me.hp < G.me.maxHp) n++; } if (n > 1) throw new Error('星雨突襲：一直跑還是被打到 ' + n + ' 下'); }
-    pick('um', ''); await frames(4); for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); }
+    pick('um', ''); await frames(4); let seenDir = 0;                      // 繞著他亂滾：有方向的紅色範圍（長條、扇形）一定在他面對的那一邊，不會跑到他正下方、背後
+    for (let f = 0, a = 0, r = 50; f < 3600; f++) { if (f % 25 === 0) { a += (Math.random() - .5) * 3; r = 24 + Math.random() * 60; } G.me.iframe = 1; full(); G.me.x += (e.x + Math.cos(a) * r - G.me.x) * .12; G.me.y += (e.y + Math.sin(a) * r - G.me.y) * .12; tick(f);
+      for (const t of e.tele || []) if (t.k === 'lane' || t.k === 'sector') { seenDir++; if (Math.cos(t.a) * (e.flip ? -1 : 1) < .8) throw new Error(`他面向${e.flip ? '左' : '右'}，紅色範圍卻在 ${Math.round(t.a * 57.3)} 度（${e.state}）`); } }
+    if (seenDir < 60) throw new Error('一分鐘內幾乎沒放有方向的招：' + seenDir);
+    for (let f = 0; f < 600 && e.state !== 'idle'; f++) { G.me.iframe = 1; tick(f); }
     const d0 = G.drops.length; e.hp = 1; tp(e.x - 14, e.y); for (let f = 0; f < 600 && e.state !== 'die'; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
     if (e.state !== 'die' || e.dead) throw new Error('剩 1 滴血砍不倒：' + e.state); if (G.drops.length !== d0) throw new Error('還沒倒完就掉東西了');
     step(260, { god: true }); if (!e.dead) throw new Error('倒下的動畫演完了還沒算打倒'); btn('clear').click(); G.drops.length = 0; setMenu(null); goHome(); step(30, { god: true });

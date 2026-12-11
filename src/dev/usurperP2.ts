@@ -15,7 +15,7 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, SC, bits, body, dirOf, ease, frameNo, gather, gem, hit, inFan, inLane, lp, near, play, rest, spear, star, tipOf } from './usurperKit';
+import { COL, GOLD, ID, SC, beside, bits, body, dirOf, ease, frameNo, front, gather, gem, hit, inFan, inLane, look, lp, near, play, rest, spear, star, tipOf, turn } from './usurperKit';
 
 const q_ = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1), CELL_W = HK * SC;      // CELL_W = 圖的一格是世界的幾像素
 export const MOVES2 = ['dash', 'throw', 'cleave', 'storm'] as const;
@@ -60,16 +60,14 @@ function choose(e, d: number, only: string): Move {
   let r = Math.random() * (w.dash + w.throw + w.cleave + w.storm); for (const k of MOVES2) if ((r -= w[k]) < 0) return k; return 'dash';
 }
 function start(e, m: Move) {
-  e.last = m; e.cd = new Set(); e.trail = []; play(e, m); rbWind(e, m + 'Wind', { dash: T_DASH.go, throw: T_THROW.land, cleave: T_CLEAVE.one, storm: T_STORM.fire }[m]); sfx.skill();
+  e.last = m; e.want = undefined; e.cd = new Set(); e.trail = []; play(e, m); rbWind(e, m + 'Wind', { dash: T_DASH.go, throw: T_THROW.land, cleave: T_CLEAVE.one, storm: T_STORM.fire }[m]); sfx.skill();
 }
-const turn = (a: number, to: number, max: number) => { let d = (to - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + clamp(d, -max, max); };
-const face = (e, a: number) => { if (Math.abs(Math.cos(a)) > .1) e.flip = Math.cos(a) < 0; };
-/** 衝刺：t0 → t 之間該走多少（v = 整段要走的向量），沿路留殘影、撞到人算一下 */
+/** 衝刺：t0 → t 之間該走多少（v = 整段要走的向量），沿路留殘影、撞到人算一下（k = 0：只是跑過去，不會撞痛人） */
 function rush(e, t0: number, t: number, a: number, b: number, vx: number, vy: number, k: number) {
   const p = q_(t, a, b) - q_(t0, a, b); if (p <= 0) return;
   e.trail.push({ x: e.x, y: e.y, k: ANIM[e.an][frameNo(e)], t: G.time, flip: e.flip }); if (Math.random() < .8) bits(e.x, e.y, 2, 40, 25, DUST);
   moveEnt(e, vx * p, vy * p); keepIn(e, e.def, e.r);
-  for (const pl of G.players) if (!e.cd.has(pl) && near(pl, e.x, e.y, 15) && hit(pl, k, e.x - vx * .1, e.y - vy * .1)) e.cd.add(pl);
+  if (k) for (const pl of G.players) if (!e.cd.has(pl) && near(pl, e.x, e.y, 15) && hit(pl, k, e.x - vx * .1, e.y - vy * .1)) e.cd.add(pl);
 }
 function cut(e, a: number, r: number, half: number, w: number) { e.cuts.push({ x: e.x, y: e.y, a, r, half, w, t: 0, s: -dirOf(e) }); }   // 刀光（畫在 items2）
 
@@ -79,10 +77,11 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
   const left = (end: number) => { e.t = end - t; };                        // 預警的進度照動畫走（動畫放慢時也對得上）
   switch (e.state) {
     case 'idle': {
-      e.t -= dt; e.flip = dx < 0;
+      e.t -= dt; look(e, dx);
       if (e.acc > e.maxHp * .12 && e.hitCd <= 0) { e.acc = 0; e.hitCd = 6; e.state = 'hurt'; play(e, 'hit2', .36); break; }
-      if (d > (e.an === 'walk2' ? 36 : 46)) { if (e.an !== 'walk2') play(e, 'walk2'); moveEnt(e, dx / d * SPD2 * dt, dy / d * SPD2 * dt); } else if (e.an !== 'stand2') play(e, 'stand2');
-      if (e.t <= 0) start(e, choose(e, d, only));
+      const w = e.an === 'walk2';                                        // 走到你的左邊或右邊（不是正上方、正下方），招式才打得到
+      if (d > (w ? 40 : 48) || !beside(dx, dy, w ? .3 : .75)) { const gx = dx + (dx < 0 ? 36 : -36), q = Math.hypot(gx, dy); if (!w) play(e, 'walk2'); if (q > 1) moveEnt(e, gx / q * SPD2 * dt, dy / q * SPD2 * dt); } else if (w || e.an !== 'stand2') play(e, 'stand2');
+      if (e.t <= 0) { const m: Move = e.want ??= choose(e, d, only); if (m === 'storm' || beside(dx, dy) || e.t < -1.4) start(e, m); }   // 還沒走到旁邊 → 等一下再出手（最多等 1.4 秒）
       break; }
     case 'hurt': if (t >= 1.2) rest(e, .15); break;
 
@@ -116,7 +115,7 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 晶翼突進：瞄準 → 衝過來抓 → 手肘往後拉、再瞄一次 → 整隻手打直往前捅 ---- */
     case 'dashWind': {
-      left(T_DASH.go); if (t < T_DASH.lock) { e.aim = to; face(e, to); e.len = clamp(d - 16, 34, 124); }
+      left(T_DASH.go); if (t < T_DASH.lock) { look(e, dx); e.aim = front(e, to); e.len = clamp(d - 16, 34, 124); }
       e.tele = [{ k: 'lane', a: e.aim, L: e.len + 30, W: 26 }];
       if (pass(T_DASH.go)) { e.tele = null; e.state = 'dash'; sfx.dodge(); shake(2, .1); }
       break; }
@@ -127,7 +126,7 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
       if (pass(T_DASH.wind)) { rbWind(e, 'stabWind', T_DASH.stab - T_DASH.wind); sfx.charge(1); }
       break; }
     case 'stabWind': {
-      left(T_DASH.stab); if (t < T_DASH.lock2) { e.aim = turn(e.aim, to, 4.5 * dt); face(e, e.aim); } { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
+      left(T_DASH.stab); if (t < T_DASH.lock2) e.aim = turn(e.aim, front(e, to), 4.5 * dt); { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
       e.tele = [{ k: 'lane', a: e.aim, L: STAB_L, W: STAB_W }];
       if (pass(T_DASH.stab)) { e.tele = null; e.state = 'stab'; const c = Math.cos(e.aim), s = Math.sin(e.aim); for (const pl of G.players) if (inLane(pl, e.x, e.y, e.aim, STAB_L, STAB_W)) hit(pl, 1.2, pl.x - c * 10, pl.y - s * 10);
         moveEnt(e, c * 5, s * 5); sfx.crit(); shake(5, .18); bits(e.x + c * (STAB_L - 8), e.y + s * (STAB_L - 8) - 12, 14, 70, 20); G.kickX = -c * 3; G.kickY = -s * 3; }
@@ -136,8 +135,8 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 斷杖飛擲：舉過頭 → 丟出去插在你腳邊 → 衝過去拔起來，水晶炸開 ---- */
     case 'throwWind': {
-      left(T_THROW.land); if (t < T_THROW.lock) { const p = { x: e.tgt.x, y: e.tgt.y }; keepIn(p, D, 30); e.mark = [p.x, p.y]; e.flip = dx < 0; }
-      const [x, y] = e.mark; e.tele = [{ k: 'circle', x, y, r: LAND_R }]; if (t < T_THROW.go) { const [a, b] = tipOf(e); if (Math.random() < .8) gather(a, b, 12); }
+      left(T_THROW.land); if (t < T_THROW.lock) { look(e, dx); const a = front(e, to), p = { x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d }; keepIn(p, D, 30); e.spot = [p.x, p.y]; }
+      const [x, y] = e.spot; e.tele = [{ k: 'circle', x, y, r: LAND_R }]; if (t < T_THROW.go) { const [a, b] = tipOf(e); if (Math.random() < .8) gather(a, b, 12); }
       if (pass(T_THROW.go)) { e.spear = { x, y, x0: e.x + dirOf(e) * 24, y0: e.y - 34, s: dirOf(e) }; sfx.swing(); sfx.fire(); }
       if (pass(T_THROW.land)) { e.tele = null; e.state = 'throw'; quakeFx(x, y, 34); bits(x, y - 2, 18, 90, 60); shake(5, .2); sfx.boom(); G.fx.push({ k: 'warp', x, y, r0: 4, r1: LAND_R + 6, th: 3, t: 0, d: .35, col: COL[2] });
         for (const pl of G.players) if (near(pl, x, y, LAND_R)) hit(pl, 1, x, y); }
@@ -145,9 +144,8 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
     case 'throw': if (pass(T_THROW.wind)) { rbWind(e, 'ripWind', T_THROW.boom - T_THROW.wind); const S = e.spear; S.s = S.x < e.x ? -1 : 1; e.flip = S.s < 0; e.go = [S.x - S.s * STUCK.hand - e.x, S.y - .5 - e.y]; e.cd.clear(); sfx.charge(2); } break;
     case 'ripWind': {
       const S = e.spear, [vx, vy] = e.go; left(T_THROW.boom); e.tele = [{ k: 'circle', x: S.x, y: S.y, r: PULL_R }];
-      if (t < T_THROW.dash) e.tele.push({ k: 'lane', a: Math.atan2(vy, vx), L: Math.hypot(vx, vy) + 10, W: 26, q: q_(t, T_THROW.wind, T_THROW.dash) });
       if (pass(T_THROW.dash)) sfx.dodge();
-      rush(e, t0, t, T_THROW.dash, T_THROW.grab, vx, vy, .7); if (t > T_THROW.grab && Math.random() < .8) gather(S.x, S.y - 6, 20);
+      rush(e, t0, t, T_THROW.dash, T_THROW.grab, vx, vy, 0); if (t > T_THROW.grab && Math.random() < .8) gather(S.x, S.y - 6, 20);
       if (pass(T_THROW.boom)) { e.tele = null; e.spear = null; e.state = 'rip'; G.hitStop = Math.max(G.hitStop, .05); shake(7, .3); sfx.boom(); sfx.iceBreak(); quakeFx(S.x, S.y, PULL_R);
         for (const dl of [0, .07]) G.fx.push({ k: 'warp', x: S.x, y: S.y, r0: 6, r1: PULL_R + 4, th: 4, delay: dl, t: 0, d: .4, col: dl ? COL[1] : COL[2] }); bits(S.x, S.y - 8, 30, 130, 80);
         for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + rr(-.2, .2), v = rr(50, 105); e.chips.push({ x: S.x, y: S.y, z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rr(40, 100), a: rr(0, TAU), w: rr(-14, 14), t: 0 }); }
@@ -157,11 +155,11 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 六翼連劈：翅膀全部豎起 → 三片劈下來 → 停一下 → 全部再砸一次，地上長出水晶 ---- */
     case 'cleaveWind': {
-      left(T_CLEAVE.one); if (t < T_CLEAVE.lock) { e.aim = to; face(e, to); } e.tele = [{ k: 'sector', r: R1, a: e.aim, half: H1 }]; if (Math.random() < .5) gather(e.x, e.y - 40, 26);
+      left(T_CLEAVE.one); if (t < T_CLEAVE.lock) { look(e, dx); e.aim = front(e, to); } e.tele = [{ k: 'sector', r: R1, a: e.aim, half: H1 }]; if (Math.random() < .5) gather(e.x, e.y - 40, 26);
       if (pass(T_CLEAVE.one)) { chop(e, R1, H1, 1, 4); rbWind(e, 'cleave2Wind', T_CLEAVE.two - T_CLEAVE.one); }
       break; }
     case 'cleave2Wind': {
-      left(T_CLEAVE.two); if (t < 1.06) e.aim = turn(e.aim, to, 2.6 * dt); e.tele = [{ k: 'sector', r: R2, a: e.aim, half: H2 }];
+      left(T_CLEAVE.two); if (t < 1.06) e.aim = turn(e.aim, front(e, to), 2.6 * dt); e.tele = [{ k: 'sector', r: R2, a: e.aim, half: H2 }];
       if (pass(T_CLEAVE.two)) { e.tele = null; e.state = 'cleave'; chop(e, R2, H2, 1.5, 7); G.hitStop = Math.max(G.hitStop, .06);
         for (let i = 0; i < 11; i++) { const r = [30, 46, 62][i % 3] + rr(-4, 4), a = e.aim + (i / 10 - .5) * 2 * (H2 - .15); e.spikes.push({ x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r, t: -(r - 30) * .003, a: -Math.PI / 2 + Math.cos(a) * .35 + rr(-.15, .15), s: i % 3 ? 3 : 4 }); } }
       break; }
@@ -169,7 +167,7 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 星雨突襲：飛起來 → 星晶一顆一顆追著你落 → 落地喘一下 ---- */
     case 'stormWind': {
-      left(T_STORM.fire); e.flip = dx < 0; if (pass(.5)) { bits(e.x, e.y, 12, 70, 20, DUST); sfx.wind(); } if (t > .6 && Math.random() < .5) gather(e.x, e.y - 62, 30);
+      left(T_STORM.fire); look(e, dx); if (pass(.5)) { bits(e.x, e.y, 12, 70, 20, DUST); sfx.wind(); } if (t > .6 && Math.random() < .5) gather(e.x, e.y - 62, 30);
       if (pass(T_STORM.fire)) { e.state = 'storm'; e.t = 0; }
       break; }
     case 'storm': {

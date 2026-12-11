@@ -166,7 +166,7 @@ export function captureEnts(items: any[]): boolean {
       if (o) {                                                            // 面向、左右翻面換成「畫面上的方向」（照 3D 鏡頭實際角度）
         if (typeof f0 === 'number') o.face = scrAng3(f0);
         if (G.players.includes(o)) { const c = Math.cos(o.face); if (c < -.1) o.flip = true; else if (c > .1) o.flip = false; }
-        else { const wd = G.me.x - o.x, sd = ov.a * (G.me.x - o.x) + ov.c * (G.me.y - o.y); if (wd * sd < 0) o.flip = !o.flip; }
+        else if (!o.def?.draw) { const wd = G.me.x - o.x, sd = ov.a * (G.me.x - o.x) + ov.c * (G.me.y - o.y); if (wd * sd < 0) o.flip = !o.flip; }   // 自己畫的 Boss：面向跟著招式走，不看玩家在哪
       }
       try { it.f(); } finally { if (o) { o.face = f0; o.flip = fl0; } }
       entCount++;

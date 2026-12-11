@@ -22,7 +22,7 @@ import { drawShadow } from '../render/player';
 import { artDot, artPath } from '../render/fx';
 import { ground } from '../render/groundAt';
 import { sfx } from '../core/audio';
-import { COL, GOLD, ID, SC, bits, body, dirOf, frameNo, gather, gem, hit, load, lp, near, play, ready, rest, star, tipOf, warmUp } from './usurperKit';
+import { COL, GOLD, ID, SC, beside, bits, body, dirOf, frameNo, front, gather, gem, hit, load, look, lp, near, play, ready, rest, star, tipOf, warmUp } from './usurperKit';
 import { MOVES2, ai2, ground2, init2, items2, lift2, morph, onDie, rate2, tick2 } from './usurperP2';
 export { ID };
 
@@ -48,9 +48,9 @@ export function onlyMove(m: string) {
 }
 export const goHalf = () => { half = true; };
 const isP2 = (m: string) => MOVES2.includes(m as 'dash');
-function choose(e, d: number) {
+function choose(e, d: number, dx: number, dy: number) {
   if (only && !isP2(only)) return only as 'rain';
-  const w = { rain: d > 80 ? 3 : 1.5, bolt: d < 40 ? 1 : 3, halo: d < 66 ? 6 : d < 95 ? 1 : 0 };
+  const w = { rain: d > 80 ? 3 : 1.5, bolt: !beside(dx, dy) ? 0 : d < 40 ? 1 : 3, halo: d < 66 ? 6 : d < 95 ? 1 : 0 };
   if (e.last) w[e.last as 'rain'] *= e.last === 'halo' ? .15 : .35;       // 同一招不要一直用
   let r = Math.random() * (w.rain + w.bolt + w.halo); for (const k of ['rain', 'bolt', 'halo'] as const) if ((r -= w[k]) < 0) return k; return 'bolt';
 }
@@ -71,16 +71,16 @@ AI.usurper = (e, dt, d, dx, dy) => {
   if (half && e.state === 'idle') { half = false; e.hp = Math.min(e.hp, Math.round(e.maxHp * .5) - 1); e.hp0 = e.hp; return; }   // 下一格就會變身（regionBoss.ts 看血量）
   switch (e.state) {
     case 'idle': {
-      e.t -= dt; e.flip = dx < 0;
+      e.t -= dt; look(e, dx);
       if (e.acc > e.maxHp * .1 && e.hitCd <= 0) { e.acc = 0; e.hitCd = 5; e.state = 'hurt'; play(e, 'hit', .36); break; }   // 累積挨了一成的血才會往後仰（每刀都仰的話永遠出不了招）
       const walk = d > (e.an === 'walk' ? 96 : 118);
       if (walk) { if (e.an !== 'walk') play(e, 'walk'); moveEnt(e, dx / d * WALK_SPD * dt, dy / d * WALK_SPD * dt); } else if (e.an !== 'stand') play(e, 'stand');
-      if (e.t <= 0) start(e, choose(e, d));
+      if (e.t <= 0) start(e, choose(e, d, dx, dy));
       break; }
     case 'hurt': if (t >= 1.26) { e.x -= dirOf(e) * 6 * HK * SC; rest(e, .25); } break;
     /* ---- 晶雨：舉杖 → 插地 → 從近到遠一排依序落下，另外幾顆落在你旁邊 ---- */
     case 'rainWind': case 'rain': {
-      if (e.state === 'rainWind') { e.t -= dt; if (t < .5) e.flip = dx < 0; if (t > .3) { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); } }
+      if (e.state === 'rainWind') { e.t -= dt; if (t < .5) look(e, dx); if (t > .3) { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); } }
       if (pass(T_RAIN.mark)) { const a = Math.atan2(dy, dx), n = 7, gap = clamp(d / 3.5, 24, 36);
         const spot = (x: number, y: number, i: number) => { const q = { x, y }; keepIn(q, D, 12); const T = T_RAIN.fall - T_RAIN.mark + i * T_RAIN.gap; e.pend.push({ ...q, r: 17, t: T, T }); };
         for (let i = 0; i < n; i++) { const r = gap * (i + 1), j = i % 2 ? 7 : -7; spot(e.x + Math.cos(a) * r - Math.sin(a) * j, e.y + Math.sin(a) * r + Math.cos(a) * j, i); }
@@ -91,7 +91,7 @@ AI.usurper = (e, dt, d, dx, dy) => {
       break; }
     /* ---- 晶彈：雙手握杖往後抽 → 往前刺，五發扇形。0.54 秒後就不再瞄準 ---- */
     case 'boltWind': {
-      e.t -= dt; if (t < T_BOLT.lock) { e.aim = Math.atan2(dy, dx); e.flip = dx < 0; } { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 11); }
+      e.t -= dt; if (t < T_BOLT.lock) { look(e, dx); e.aim = front(e, Math.atan2(dy, dx)); } { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 11); }
       const [x, y] = boltAt(e, e.aim); e.tele = Array.from({ length: BOLT_N }, (_, i) => ({ k: 'lane', x, y, a: e.aim + (i - 2) * BOLT_A, L: 140, W: 6 }));
       if (pass(T_BOLT.fire)) { e.tele = null; e.state = 'bolt';
         for (let i = 0; i < BOLT_N; i++) e.shots.push({ x, y, a: e.aim + (i - 2) * BOLT_A, wait: Math.abs(i - 2) * .03, life: 1.6 });
