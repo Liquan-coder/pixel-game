@@ -100,7 +100,7 @@ const wrap = (d: number) => { d %= TAU; return d > Math.PI ? d - TAU : d < -Math
 /** 面向玩家那一邊；玩家幾乎在正上方、正下方時不換邊（不然會左右抖） */
 export function look(e, dx: number) { if (Math.abs(dx) > 5) e.flip = dx < 0; }
 /** 想往 to 打 → 夾在身體前方以內的角度（不換邊） */
-export function front(e, to: number) { const side = e.flip ? Math.PI : 0; return side + clamp(wrap(to - side), -TILT, TILT); }
+export function front(e, to: number, tilt = TILT) { const side = e.flip ? Math.PI : 0; return side + clamp(wrap(to - side), -tilt, tilt); }
 /** 玩家在他旁邊（不是在正上方、正下方），打得到 */
 export const beside = (dx: number, dy: number, k = .75) => Math.abs(dy) < Math.abs(dx) * k + 5;
 /** 從 a 往 to 轉，最多轉 max */

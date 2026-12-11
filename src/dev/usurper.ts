@@ -126,8 +126,8 @@ function tick(e, dt: number) {                                            // å ´
   e.shards = e.shards.filter(s => (s.t += dt) < .75);
   e.shots = e.shots.filter(s => { if ((s.wait -= dt) > 0) return true;
     s.x += Math.cos(s.a) * 185 * dt; s.y += Math.sin(s.a) * 185 * dt; s.life -= dt;
-    for (const pl of G.players) if (!pl.dead && near(pl, s.x, s.y, 5) && (hit(pl, .8, s.x - Math.cos(s.a) * 6, s.y - Math.sin(s.a) * 6) || pl.iframe <= 0)) { bits(s.x, s.y - 14, 6, 50, 20); return false; }
-    if (s.life <= 0 || Math.hypot(s.x - D.x, s.y - D.y) > D.R || solidT(tileAt(Math.floor(s.x / TS), Math.floor(s.y / TS)))) { bits(s.x, s.y - 14, 5, 40, 20); return false; }
+    for (const pl of G.players) if (!pl.dead && near(pl, s.x, s.y, 5) && (hit(pl, .8, s.x - Math.cos(s.a) * 6, s.y - Math.sin(s.a) * 6) || pl.iframe <= 0)) { bits(s.x, s.y - 8, 6, 50, 20); return false; }
+    if (s.life <= 0 || Math.hypot(s.x - D.x, s.y - D.y) > D.R || solidT(tileAt(Math.floor(s.x / TS), Math.floor(s.y / TS)))) { bits(s.x, s.y - 8, 5, 40, 20); return false; }
     return true; });
 }
 
@@ -150,7 +150,7 @@ function items(e, list) {                                                  // æœ
   for (const m of e.pend) if (!m.star) { const q = 1 - m.t / .24; if (q > 0) { const z = 95 * (1 - (q * q * .85 + q * .15)); put(m.x, m.y, () => { ctx.fillStyle = COL[1]; ctx.fillRect(snapF(m.x - HK), snapF(m.y - z - 30), HK * 2, 16); gem(m.x, m.y - z - 8, Math.PI / 2, 4); }); } }
   for (const s of e.shards) put(s.x, s.y, () => gem(s.x, s.y - 5, -Math.PI / 2 + s.a, 3, s.t < .08, 1 - Math.max(0, s.t - .35) * 2));
   for (const s of e.shots) if (s.wait <= 0) put(s.x, s.y, () => { const c = Math.cos(s.a), n = Math.sin(s.a); drawShadow(s.x, s.y + 1, 11);
-    for (let m = 1; m < 6; m++) { ctx.fillStyle = m < 3 ? COL[1] : COL[0]; ctx.fillRect(snapF(s.x - c * (m * 2.4 + 6)), snapF(s.y - 14 - n * (m * 2.4 + 6)), HK * (m < 3 ? 4 : 2), HK * (m < 3 ? 4 : 2)); } gem(s.x, s.y - 14, s.a, 3); });
+    for (let m = 1; m < 6; m++) { ctx.fillStyle = m < 3 ? COL[1] : COL[0]; ctx.fillRect(snapF(s.x - c * (m * 2.4 + 6)), snapF(s.y - 8 - n * (m * 2.4 + 6)), HK * (m < 3 ? 4 : 2), HK * (m < 3 ? 4 : 2)); } gem(s.x, s.y - 8, s.a, 3); });
   const t = e.at; if (e.phase === 2) return;
   if ((e.state === 'haloWind' || e.state === 'halo') && t >= T_HALO.spin && t < T_HALO.home) {
     const hot = (t > T_HALO.out - .1 && t < T_HALO.out + .07) || (t > T_HALO.stop + .06 && t < T_HALO.back + .1);

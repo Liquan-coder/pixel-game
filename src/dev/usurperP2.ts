@@ -25,11 +25,12 @@ const CYAN = ['#60c8e2', '#bef6fc', '#ffffff'], DUST = ['#b8b09a', '#8a846e', '#
 /* ---------- 時間點、距離 ---------- */
 const T_MORPH = { snap: 1.15, pull: 1.55, boom: 2.34, call: 3.5, grab: 3.9, grow: 4.14, end: 5.1 }, BOOM_R = 64;
 const T_DIE = { wing: .95, gap: .22, spear: 2.28, core: 2.42, fly: 3.45, end: 4.02 };
-const T_DASH = { lock: .5, go: .72, slash: 1, wind: 1.24, lock2: 1.6, stab: 1.8, open: 1.98, end: 2.9 }, SLASH_R = 48, STAB_L = 82, STAB_W = 18;
+const T_DASH = { lock: .5, go: .72, slash: 1, wind: 1.24, lock2: 1.6, stab: 1.8, open: 1.98, end: 2.9 }, SLASH_R = 48, STAB_L = 82, STAB_W = 18, STAB_TILT = .14;   // STAB_TILT：捅刺上下最多偏多少（圖裡的槍是平的，偏太多槍尖會離開紅色）
 const T_THROW = { lock: .5, go: .88, land: 1.02, wind: 1.4, dash: 1.8, grab: 1.98, boom: 2.34, open: 2.46, end: 3.3 }, LAND_R = 27, PULL_R = 44;
 const STUCK = { a: .818, hand: 32, deep: 12.5 };                          // 插在地上的斷杖：往前斜幾弧度、離他的腳多遠、杖尖埋多深（export.py 印出來的）
 const T_CLEAVE = { lock: .6, one: .9, hold0: .96, hold1: 1.14, two: 1.22, open: 1.5, end: 2.3 }, R1 = 58, H1 = .75, R2 = 72, H2 = 1;
 const T_STORM = { fire: 1.2, gap: .055, n: 10, land: 2.2, end: 2.9 }, STAR_T = .74;
+const LOW = 6;                                                            // 刀光、槍氣離地多高：跟預警的紅色一樣（world/regionBoss.ts 的長條、扇形畫在 y - 6），才會打在紅色上
 const WALK2 = 1.75, SPD2 = WALK2 * 2 * CELL_W / DT;                       // 走路：地面速度跟動畫配好，腳不會滑
 /** 動畫播多快：走路要快一點；連劈的兩下之間、射星晶的時候放慢，才看得清楚、也躲得掉 */
 export function rate2(e) {
@@ -115,7 +116,7 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
 
     /* ---- 晶翼突進：瞄準 → 衝過來抓 → 手肘往後拉、再瞄一次 → 整隻手打直往前捅 ---- */
     case 'dashWind': {
-      left(T_DASH.go); if (t < T_DASH.lock) { look(e, dx); e.aim = front(e, to); e.len = clamp(d - 16, 34, 124); }
+      left(T_DASH.go); if (t < T_DASH.lock) { look(e, dx); const gx = dirOf(e) * Math.max(24, dx * dirOf(e) - 16); e.aim = front(e, Math.atan2(dy, gx)); e.len = clamp(Math.hypot(gx, dy), 34, 124); }   // 停在你旁邊、跟你一樣高 → 接下來的捅刺就是平的
       e.tele = [{ k: 'lane', a: e.aim, L: e.len + 30, W: 26 }];
       if (pass(T_DASH.go)) { e.tele = null; e.state = 'dash'; sfx.dodge(); shake(2, .1); }
       break; }
@@ -123,13 +124,13 @@ export function ai2(e, dt: number, d: number, dx: number, dy: number, t0: number
       rush(e, t0, t, T_DASH.go, T_DASH.slash, Math.cos(e.aim) * e.len, Math.sin(e.aim) * e.len, .8);
       if (pass(T_DASH.slash)) { cut(e, e.aim, SLASH_R, 1.15, 17); cut(e, e.aim, SLASH_R - 18, .95, 9); sfx.swing(); shake(3, .12);
         for (const pl of G.players) if (inFan(pl, e.x, e.y, e.aim, SLASH_R, 1.1)) hit(pl, .9, e.x, e.y); }
-      if (pass(T_DASH.wind)) { rbWind(e, 'stabWind', T_DASH.stab - T_DASH.wind); sfx.charge(1); }
+      if (pass(T_DASH.wind)) { e.aim = front(e, e.aim, STAB_TILT); rbWind(e, 'stabWind', T_DASH.stab - T_DASH.wind); sfx.charge(1); }
       break; }
     case 'stabWind': {
-      left(T_DASH.stab); if (t < T_DASH.lock2) e.aim = turn(e.aim, front(e, to), 4.5 * dt); { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
+      left(T_DASH.stab); if (t < T_DASH.lock2) e.aim = turn(e.aim, front(e, to, STAB_TILT), 4.5 * dt); { const [x, y] = tipOf(e); if (Math.random() < .8) gather(x, y, 12); }
       e.tele = [{ k: 'lane', a: e.aim, L: STAB_L, W: STAB_W }];
       if (pass(T_DASH.stab)) { e.tele = null; e.state = 'stab'; const c = Math.cos(e.aim), s = Math.sin(e.aim); for (const pl of G.players) if (inLane(pl, e.x, e.y, e.aim, STAB_L, STAB_W)) hit(pl, 1.2, pl.x - c * 10, pl.y - s * 10);
-        moveEnt(e, c * 5, s * 5); sfx.crit(); shake(5, .18); bits(e.x + c * (STAB_L - 8), e.y + s * (STAB_L - 8) - 12, 14, 70, 20); G.kickX = -c * 3; G.kickY = -s * 3; }
+        moveEnt(e, c * 5, s * 5); sfx.crit(); shake(5, .18); bits(e.x + c * (STAB_L - 8), e.y + s * (STAB_L - 8) - LOW, 14, 70, 20); G.kickX = -c * 3; G.kickY = -s * 3; }
       break; }
     case 'stab': e.mStun = t > T_DASH.open && t < T_DASH.end - .1 ? .1 : 0; if (t >= T_DASH.end) rest(e, rr(.3, .6)); break;
 
@@ -213,7 +214,7 @@ export function items2(e, put: (x: number, y: number, f: () => void) => void) {
   /* 刀光：沿著圓弧一小段一小段，每段有自己的腳底位置（繞到背後會被身體擋住） */
   for (const c of e.cuts) { const n = Math.round(c.r * c.half * 2 / 1.8), u = c.t / .34, off = ease.out(Math.min(1, c.t / .09));
     for (let i = 0; i < n; i++) { const v = i / n / off; if (v > 1 || v < u * 1.3 - .3) continue; const a = c.a + c.s * (i / n - .5) * 2 * c.half, w = c.w * Math.sin(Math.PI * v ** 1.7) ** .7 * (1 - u * .75), k = Math.round(w / 1.4); if (k < 1) continue;   // 月牙：兩頭尖、靠前面最厚
-      put(c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r, () => { for (let j = k - 1; j >= 0; j--) { const r = c.r - j * 1.4; ctx.fillStyle = j < Math.max(1, k * .2) ? '#ffffff' : j < k * .5 ? COL[2] : j < k * .78 ? COL[1] : COL[0]; ctx.fillRect(snapF(c.x + Math.cos(a) * r - 1), snapF(c.y + Math.sin(a) * r - 13), 2, 2); } }); } }
+      put(c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r, () => { for (let j = k - 1; j >= 0; j--) { const r = c.r - j * 1.4; ctx.fillStyle = j < Math.max(1, k * .2) ? '#ffffff' : j < k * .5 ? COL[2] : j < k * .78 ? COL[1] : COL[0]; ctx.fillRect(snapF(c.x + Math.cos(a) * r - 1), snapF(c.y + Math.sin(a) * r - LOW - 1), 2, 2); } }); } }
   /* 飛出去的、插在地上的斷杖 */
   const S = e.spear;
   if (S && t < T_THROW.land) { const u = q_(t, T_THROW.go, T_THROW.land), x = S.x0 + (S.x - S.x0) * u, y = e.y + (S.y - e.y) * u, z = 34 * (1 - u), a = Math.atan2(S.y - S.y0, S.x - S.x0);
@@ -235,9 +236,9 @@ export function items2(e, put: (x: number, y: number, f: () => void) => void) {
     case 'stab': if (t < T_DASH.stab + .26) {                             // 槍氣：照實際方向刺出去（圖只分左右，這個才看得出刺哪）
       const u = q_(t, T_DASH.stab, T_DASH.stab + .1), v = q_(t, T_DASH.stab + .1, T_DASH.stab + .26), c = Math.cos(e.aim), n = Math.sin(e.aim), r1 = 26 + (STAB_L - 34) * ease.out(u);
       const flat = Math.abs(c) > Math.abs(n), st = 1.3 / Math.max(Math.abs(c), Math.abs(n));   // 一條一條切：橫的刺切直條、直的刺切橫條
-      for (let r = 18 + 56 * v; r < r1; r += st) put(e.x + c * r, e.y + n * r, () => { const g = q_(r, 18, 46), w = (1 - v) * (1 + 5.5 * g) * (r > r1 - 14 ? (r1 - r) / 14 : 1), X = e.x + c * r, Y = e.y + n * r - 15;
+      for (let r = 38 + 40 * v; r < r1; r += st) put(e.x + c * r, e.y + n * r, () => { const g = q_(r, 38, 56), w = (1 - v) * (1 + 5.5 * g) * (r > r1 - 14 ? (r1 - r) / 14 : 1), X = e.x + c * r, Y = e.y + n * r - LOW;
         for (const [k, col] of [[1, COL[0]], [.68, COL[1]], [.34, '#ffffff']] as [number, string][]) { ctx.fillStyle = col; if (flat) ctx.fillRect(snapF(X), snapF(Y - w * k), 1.4, Math.max(HK, 2 * w * k)); else ctx.fillRect(snapF(X - w * k), snapF(Y), Math.max(HK, 2 * w * k), 1.4); } });
-      if (v < .6) put(e.x + c * r1, e.y + n * r1 + .2, () => gem(e.x + c * r1, e.y + n * r1 - 15, e.aim, 4, u < 1)); } break;
+      if (v < .6) put(e.x + c * r1, e.y + n * r1 + .2, () => gem(e.x + c * r1, e.y + n * r1 - LOW, e.aim, 4, u < 1)); } break;
     case 'throwWind': if (t > .3 && t < T_THROW.go) { const [x, y] = tipOf(e); flash(x, y, 5 + Math.floor(G.time * 16) % 2); } break;
     case 'rip': if (t < T_THROW.boom + .14) { const [x, y] = tipOf(e); flash(x, y, 14); } break;
     case 'stormWind': for (let n = 0; n < 10; n++) { const a = -2.95 + n * .31, q = q_(t, .6, 1.12) * 10 - n; if (q <= 0) continue; const r = 30 + 2.5 * Math.sin(G.time * 9 + n), x = e.x + s * Math.cos(a) * r * 1.2, y = e.y - 58 + Math.sin(a) * r * 1.2; put(e.x, e.y - .6, () => gem(x, y, s > 0 ? a : Math.PI - a, 2, t > 1.08, Math.min(1, q))); } break;
