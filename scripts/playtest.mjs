@@ -256,26 +256,37 @@ const pageScript = async () => {
     goHome(); step(2, { god: true });
   });
 
-  await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃都放得出來、站著不動會被打；光環離開頭是破綻', async () => {
+  await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃、星光旋掃都放得出來；光環與星光旋掃有破綻；星光旋掃站著吃兩道、貼近繞圈走躲得掉', async () => {
     const { rbs } = await imp('world/regionBoss'); let e = null;
     for (let i = 0; i < 100 && !(e = rbs.find(b => b.id === 'usurper')); i++) await frames(6);   // 圖要先解壓縮，晚一點才放上場
     if (!e) throw new Error('重生點附近沒有蝕星篡奪者');
     if (Math.hypot(home.x - e.x, home.y - e.y) < e.def.R) throw new Error('起點在結界裡面，一進試驗場就會開打');
     btn('usurper').click(); e = rbs.find(b => b.id === 'usurper'); tp(e.x + 60, e.y); step(150, { god: true });
     if (e.state === 'sleep' || e.state === 'intro') throw new Error('走進結界沒有開打：' + e.state);
-    for (const [m, n] of [['rain', '晶雨'], ['bolt', '晶彈'], ['halo', '光環飛刃']]) {
+    for (const [m, st, n, hasOpen] of [['rain', 'rain', '晶雨', false], ['bolt', 'bolt', '晶彈', false], ['halo', 'halo', '光環飛刃', true], ['beam', 'ray', '星光旋掃', true]]) {
       pick('um', m); await frames(4); let seen = false, hurt = false, open = false;
       for (let f = 0; f < 900 && !(seen && hurt && e.state === 'idle'); f++) {
         tp(e.x + 45, e.y + 4); G.me.hp = G.me.maxHp; G.me.iframe = 0; update(1 / 60); if (f % 6 === 0) render();
-        if (e.state === m) { seen = true; if (e.mStun > 0) open = true; } if (seen && G.me.hp < G.me.maxHp) hurt = true; }
+        if (e.state === st) { seen = true; if (e.mStun > 0) open = true; } if (seen && G.me.hp < G.me.maxHp) hurt = true; }
       if (!seen) throw new Error(n + '：15 秒內沒有放出來（' + e.state + '）'); if (!hurt) throw new Error(n + '：站在旁邊不動卻沒被打到');
-      if (open !== (m === 'halo')) throw new Error(n + '：破綻不對（光環離開頭才有）'); }
+      if (open !== hasOpen) throw new Error(n + '：破綻不對'); }
     pick('um', 'halo'); await frames(4);                                 // 光環飛刃：貼身、中間、靠邊，散開和收回都要各打到一下
     for (const r of [24, 45, 70]) { for (let f = 0; f < 600 && e.state !== 'idle'; f++) { tp(e.x + r, e.y); update(1 / 60); }
       let out = 0, back = 0; for (let f = 0; f < 900 && !(e.state === 'idle' && out + back); f++) {
         tp(e.x + r, e.y); G.me.hp = G.me.maxHp; update(1 / 60); if (f > 300 && e.state === 'idle') break;
         if (e.state === 'halo' && G.me.hp < G.me.maxHp) { if (e.at < 2.2) out++; else back++; } }
       if (out !== 1 || back !== 1) throw new Error(`光環飛刃站在 ${r} 的距離：散開打到 ${out} 下、收回打到 ${back} 下（應該各 1 下）`); }
+    pick('um', 'beam'); await frames(4);                                 // 星光旋掃：站著不動吃兩道；貼近順著光束繞著走 0 下被打到
+    for (let f = 0; f < 600 && e.state !== 'idle'; f++) { tp(e.x + 55, e.y); update(1 / 60); }
+    { let hits = 0; e.t = 0; for (let f = 0; f < 600 && !(e.state === 'idle' && f > 30); f++) {
+        tp(e.x + 55, e.y); G.me.hp = G.me.maxHp; update(1 / 60); if (e.state === 'ray' && G.me.hp < G.me.maxHp) hits++; }
+      if (hits < 2) throw new Error(`星光旋掃站著不動只被打到 ${hits} 下（兩道對稱應該至少 2 下）`); }
+    { let hits = 0, a = 0; e.t = 0; for (let f = 0; f < 600 && !(e.state === 'idle' && f > 30); f++) {
+        if (e.state === 'rayWind' && f < 5) a = e.aim + (e.bdir || 1) * .6;
+        if (e.state === 'ray') a += (e.bdir || 1) * (80 / 40) / 60;
+        tp(e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40); G.me.hp = G.me.maxHp; update(1 / 60); if (f % 8 === 0) render();
+        if (e.state === 'ray' && G.me.hp < G.me.maxHp) hits++; }
+      if (hits > 0) throw new Error(`星光旋掃貼近順著繞圈走還是被打到 ${hits} 下`); }
     pick('um', ''); btn('usurper').click(); goHome(); step(30, { god: true });
   });
 
