@@ -10,6 +10,7 @@ import { G } from '../core/state';
 import { perf } from '../render/isoState';
 import { setRoughCliffs, stand } from '../render/three3d';
 import { gpuGround } from '../render/gpuGround';
+let US: typeof import('./usurper') | null = null;                        // 蝕星篡奪者（載入好之後直接呼叫，選單一選就生效）
 const BILLN = () => ({ half: '立牌：半立', up: '立牌：直立', cam: '立牌：面向鏡頭' })[stand.mode];
 import { cliffOpt } from '../render/cliff3d';
 import { rr } from '../core/util';
@@ -44,7 +45,7 @@ export function startLab(startGame: (cont: boolean) => void) {
   starTrinkets();                                                       // 新制飾品：身上一套疾影（金金金紫），背包放各種品質、虹光
   setTimeout(() => { if (!BIG) { pack(); sandbag(); }   /* 新地圖先不要怪：不自動叫練習用的怪，要測再按面板的按鈕 */ toast('刻印測試場：地圖、武器、能力全開，不會存檔，主角打不死', '#c8a8ff'); }, 300);
   panel();
-  import('./usurper').then(u => u.putUsurper());                          // 第 1 幕 Boss 試打：放在重生點附近的空地
+  import('./usurper').then(u => { US = u; u.putUsurper(); });                          // 第 1 幕 Boss 試打：放在重生點附近的空地
 }
 
 /* 新制飾品（data/stars.ts）全部拿得到：身上戴疾影 金金金紫（3 階開 3 成），背包有第 4 件金、緋紅、虹光、其他三套全套 */
@@ -170,7 +171,7 @@ function panel() {
     const b = (ev.target as HTMLElement).closest('button'); if (!b) return; b.blur();
     if (b.dataset.fx !== undefined && !G.me.weapon.uq) setWeapon(G.me.weapon.type, b.dataset.fx);   // 獨特武器不能裝刻印
     const a = b.dataset.a;
-    if (a === 'pack') pack(); else if (a === 'elite') elite(); else if (a === 'bag') sandbag(); else if (a === 'brute') brute(); else if (a === 'clear') clearFoes(); else if (a === 'smith') smith(); else if (a === 'usurper') toBoss('usurper'); else if (a === 'usurper2') { toBoss('usurper'); import('./usurper').then(u => u.goHalf()); }
+    if (a === 'pack') pack(); else if (a === 'elite') elite(); else if (a === 'bag') sandbag(); else if (a === 'brute') brute(); else if (a === 'clear') clearFoes(); else if (a === 'smith') smith(); else if (a === 'usurper') toBoss('usurper'); else if (a === 'usurper2') { toBoss('usurper'); US?.goHalf(); }
     else if (a === 'bill') { stand.mode = ({ half: 'up', up: 'cam', cam: 'half' } as const)[stand.mode]; b.classList.toggle('on', stand.mode !== 'cam'); b.textContent = BILLN(); }   // 3D 立牌：半立 → 直立 → 面向鏡頭（docs/11-30討論.md）
     else if (a === 'cliff') { setRoughCliffs(!cliffOpt.rough); b.classList.toggle('on', cliffOpt.rough); b.textContent = cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'; }   // 3D 懸崖：方正方塊 ↔ 岩壁 + 石頭
     else if (a === 'min') { bar.classList.toggle('min'); b.textContent = bar.classList.contains('min') ? '＋' : '－'; }
@@ -178,7 +179,7 @@ function panel() {
   const sel = bar.querySelector<HTMLSelectElement>('select.w'); sel.addEventListener('change', () => { setWeapon(sel.value, fxOf(G.me.weapon) || ''); sel.blur(); });
   const bs = bar.querySelector<HTMLSelectElement>('select.b'); bs.addEventListener('change', () => { setBuild(bs.value); bs.blur(); });
   const lds = bar.querySelector<HTMLSelectElement>('select.ld'); lds.addEventListener('change', () => { labLoad = Number(lds.value); if (labLoad < 0) { recalc(G.me); toast('負重恢復依裝備計算（目前：' + LOAD_TIERS[G.me.loadTier ?? 1].n + '）', '#c8a8ff'); } else { G.me.loadTier = labLoad; const T = LOAD_TIERS[labLoad]; toast('負重強制切為「' + T.n + '」：' + T.d + '（站穩 ' + T.roll + ' 秒）', T.c, true); } lds.blur(); });
-  const um = bar.querySelector<HTMLSelectElement>('select.um'); um.addEventListener('change', () => { import('./usurper').then(u => u.onlyMove(um.value)); um.blur(); });
+  const um = bar.querySelector<HTMLSelectElement>('select.um'); um.addEventListener('change', () => { US?.onlyMove(um.value); um.blur(); });
   const bo = bar.querySelector<HTMLSelectElement>('select.boss'); bo.addEventListener('change', () => { if (bo.value) toBoss(bo.value); bo.value = ''; bo.blur(); });   // 選完回到「去 Boss 前…」，同一隻可以再選一次
   refresh();
 }
