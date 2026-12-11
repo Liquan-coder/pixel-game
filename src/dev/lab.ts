@@ -44,6 +44,7 @@ export function startLab(startGame: (cont: boolean) => void) {
   starTrinkets();                                                       // 新制飾品：身上一套疾影（金金金紫），背包放各種品質、虹光
   setTimeout(() => { if (!BIG) { pack(); sandbag(); }   /* 新地圖先不要怪：不自動叫練習用的怪，要測再按面板的按鈕 */ toast('刻印測試場：地圖、武器、能力全開，不會存檔，主角打不死', '#c8a8ff'); }, 300);
   panel();
+  import('./usurper').then(u => u.putUsurper());                          // 第 1 幕 Boss 試打（一階段）：放在重生點附近的空地
 }
 
 /* 新制飾品（data/stars.ts）全部拿得到：身上戴疾影 金金金紫（3 階開 3 成），背包有第 4 件金、緋紅、虹光、其他三套全套 */
@@ -147,6 +148,8 @@ function panel() {
   <span class="sep"></span>
   <select class="b" tabindex="-1">${BUILDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
   <select class="ld" tabindex="-1"><option value="-1">負重：自動</option>${LOAD_TIERS.map((T, i) => `<option value="${i}">負重：${T.n}（滾速 ${Math.round(T.rollSpd * 100)}% / 硬直 ${T.roll}s）</option>`).join('')}</select>
+  <button type="button" tabindex="-1" data-a="usurper" style="color:#e6c8fa">蝕星篡奪者</button>
+  <select tabindex="-1" class="um"><option value="">他的招：自己選</option><option value="rain">只放晶雨</option><option value="bolt">只放晶彈</option><option value="halo">只放光環飛刃</option></select>
   <select tabindex="-1" class="boss"><option value="">去 Boss 前…</option>${(() => { const L = bossList(), G2 = ['主線 Boss', '區域 Boss', '地城 Boss'];
     return G2.map(g => `<optgroup label="${g}">` + L.filter(b => b.group === g).map(b => `<option value="${b.id}">${b.name}</option>`).join('') + '</optgroup>').join(''); })()}</select>
   <span class="sep"></span>
@@ -166,7 +169,7 @@ function panel() {
     const b = (ev.target as HTMLElement).closest('button'); if (!b) return; b.blur();
     if (b.dataset.fx !== undefined && !G.me.weapon.uq) setWeapon(G.me.weapon.type, b.dataset.fx);   // 獨特武器不能裝刻印
     const a = b.dataset.a;
-    if (a === 'pack') pack(); else if (a === 'elite') elite(); else if (a === 'bag') sandbag(); else if (a === 'brute') brute(); else if (a === 'clear') clearFoes(); else if (a === 'smith') smith();
+    if (a === 'pack') pack(); else if (a === 'elite') elite(); else if (a === 'bag') sandbag(); else if (a === 'brute') brute(); else if (a === 'clear') clearFoes(); else if (a === 'smith') smith(); else if (a === 'usurper') toBoss('usurper');
     else if (a === 'bill') { stand.mode = ({ half: 'up', up: 'cam', cam: 'half' } as const)[stand.mode]; b.classList.toggle('on', stand.mode !== 'cam'); b.textContent = BILLN(); }   // 3D 立牌：半立 → 直立 → 面向鏡頭（docs/11-30討論.md）
     else if (a === 'cliff') { setRoughCliffs(!cliffOpt.rough); b.classList.toggle('on', cliffOpt.rough); b.textContent = cliffOpt.rough ? '懸崖：不規則' : '懸崖：方正'; }   // 3D 懸崖：方正方塊 ↔ 岩壁 + 石頭
     else if (a === 'min') { bar.classList.toggle('min'); b.textContent = bar.classList.contains('min') ? '＋' : '－'; }
@@ -174,6 +177,7 @@ function panel() {
   const sel = bar.querySelector<HTMLSelectElement>('select.w'); sel.addEventListener('change', () => { setWeapon(sel.value, fxOf(G.me.weapon) || ''); sel.blur(); });
   const bs = bar.querySelector<HTMLSelectElement>('select.b'); bs.addEventListener('change', () => { setBuild(bs.value); bs.blur(); });
   const lds = bar.querySelector<HTMLSelectElement>('select.ld'); lds.addEventListener('change', () => { labLoad = Number(lds.value); if (labLoad < 0) { recalc(G.me); toast('負重恢復依裝備計算（目前：' + LOAD_TIERS[G.me.loadTier ?? 1].n + '）', '#c8a8ff'); } else { G.me.loadTier = labLoad; const T = LOAD_TIERS[labLoad]; toast('負重強制切為「' + T.n + '」：' + T.d + '（站穩 ' + T.roll + ' 秒）', T.c, true); } lds.blur(); });
+  const um = bar.querySelector<HTMLSelectElement>('select.um'); um.addEventListener('change', () => { import('./usurper').then(u => u.onlyMove(um.value)); um.blur(); });
   const bo = bar.querySelector<HTMLSelectElement>('select.boss'); bo.addEventListener('change', () => { if (bo.value) toBoss(bo.value); bo.value = ''; bo.blur(); });   // 選完回到「去 Boss 前…」，同一隻可以再選一次
   refresh();
 }

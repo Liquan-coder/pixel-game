@@ -114,7 +114,7 @@ export function updateRegionBosses(dt) {
     if (e.state === 'intro') { e.t -= dt; keepPlayersIn(d); if (e.t <= 0) { e.state = 'idle'; e.t = .6; } continue; }
     e.tgt = nearestPlayer(e.x, e.y);                                  // 每幀瞄準最近的活著的玩家
     if (e.tgt.dead) continue;
-    if (e.phase === 1 && e.hp < e.maxHp * .5) {
+    if (e.phase === 1 && !d.onePhase && e.hp < e.maxHp * .5) {
       e.phase = 2; toast(d.short + '發怒了！', '#ff6a5a'); G.hitStop = Math.max(G.hitStop, .25); shake(6, .5);
       G.fx.push({ k:'flash', col:d.aura[0], a:.3, t:0, d:.45 });
       for (const dl of [0, .1, .2]) G.fx.push({ k:'warp', x:e.x, y:e.y, r0:8, r1:70, th:5, delay:dl, t:0, d:.5 + dl, col:d.aura[0] });
@@ -164,10 +164,11 @@ export function drawBarrier(e, faint?) {                                       /
 }
 /* RB_L → 已移到 G（core/state.js） */
 const vis2 = (x, y) => Math.abs(x - G.me.x) < 260 && Math.abs(y - G.me.y) < 180;   // 畫面附近才畫
+const ownGround = (e) => e.def.ground?.(e);                                    // 自己畫的 Boss：貼在地上的特效
 export function drawRBTele(e) {
   const q = e.wt ? clamp(1 - e.t / e.wt, 0, 1) : 0;
   if (/Wind$/.test(e.state)) warnMark(e.x, e.y - SPR[e.kind].h - 6 - (e.z || 0));
-  drawPools(e);
+  drawPools(e); ownGround(e);
   for (const m of e.pend || []) { const q = clamp(1 - m.t / m.T, 0, 1); teleCircle(m.x, m.y, m.r || 22, q); if (m.fall) drawFall(m, q); }
   const fc = REGION_FX[e.def.id] ? rmapCols(e.def.id, DEFAULT_COLS.fire) : undefined;
   if ((e.state === 'breath' || (e.state === 'sweep' && e.def.ai === 'dragon')) && e.glow) { const [gx, gy, ga] = e.glow; drawOrb(gx, gy, 6 + Math.sin(G.time * 40), REGION_FX[e.def.id] ? rmapCols(e.def.id, FIREC) : FIREC); for (const k of [30, 60, 90]) G.RB_L.push({ x:gx + Math.cos(ga) * k, y:gy + Math.sin(ga) * k, r:46, warm:1 }); }

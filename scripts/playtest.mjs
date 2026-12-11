@@ -256,6 +256,24 @@ const pageScript = async () => {
     goHome(); step(2, { god: true });
   });
 
+  await run('蝕星篡奪者（面板）：走近開打；晶雨、晶彈、光環飛刃都放得出來、站著不動會被打；光環離開頭是破綻；打得倒', async () => {
+    const { rbs } = await imp('world/regionBoss'); let e = null;
+    for (let i = 0; i < 100 && !(e = rbs.find(b => b.id === 'usurper')); i++) await frames(6);   // 圖要先解壓縮，晚一點才放上場
+    if (!e) throw new Error('重生點附近沒有蝕星篡奪者');
+    if (Math.hypot(home.x - e.x, home.y - e.y) < e.def.R) throw new Error('起點在結界裡面，一進試驗場就會開打');
+    btn('usurper').click(); e = rbs.find(b => b.id === 'usurper'); tp(e.x + 60, e.y); step(150, { god: true });
+    if (e.state === 'sleep' || e.state === 'intro') throw new Error('走進結界沒有開打：' + e.state);
+    for (const [m, n] of [['rain', '晶雨'], ['bolt', '晶彈'], ['halo', '光環飛刃']]) {
+      pick('um', m); await frames(4); let seen = false, hurt = false, open = false;
+      for (let f = 0; f < 900 && !(seen && hurt && e.state === 'idle'); f++) {
+        tp(e.x + 45, e.y + 4); G.me.hp = G.me.maxHp; G.me.iframe = 0; update(1 / 60); if (f % 6 === 0) render();
+        if (e.state === m) { seen = true; if (e.mStun > 0) open = true; } if (seen && G.me.hp < G.me.maxHp) hurt = true; }
+      if (!seen) throw new Error(n + '：15 秒內沒有放出來（' + e.state + '）'); if (!hurt) throw new Error(n + '：站在旁邊不動卻沒被打到');
+      if (open !== (m === 'halo')) throw new Error(n + '：破綻不對（光環離開頭才有）'); }
+    pick('um', ''); e.hp = 1; for (let f = 0; f < 600 && !e.dead; f += 8) { tp(e.x - 14, e.y); faceTo(e); pressed.atk = true; step(8, { god: true }); }
+    if (!e.dead) throw new Error('剩 1 滴血砍不倒'); step(30, { god: true }); btn('clear').click(); G.drops.length = 0; setMenu(null); goHome(); step(30, { god: true });
+  });
+
   await run('選單：營火升級、世界地圖、暫停選單（設定）、切出去自動暫停', async () => {
     const AT = ['vit', 'end', 'str', 'dex', 'int', 'luk'], c = M.CAMPS[0], keep = { souls: G.me.souls }; setMenu(null);
     for (const k of AT) { keep[k] = G.me[k]; G.me[k] = 10; } recalc(G.me);   // 試驗場全開是 99（「＋」全灰、升一級的價錢也天價）→ 先降到 10 才能測升級

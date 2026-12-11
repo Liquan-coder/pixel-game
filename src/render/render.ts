@@ -155,6 +155,7 @@ function renderInner() {
   for (const e of G.enemies) if (vis(e.x, e.y)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });
   if (G.B && vis(G.B.x, G.B.y, 60)) list.push({ x:G.B.x, y:G.B.y, o:G.B, f:() => drawEnemy(G.B) });
   for (const e of rbs) if (!e.dead && !e.hidden && vis(e.x, e.y, 80)) list.push({ x:e.x, y:e.y, o:e, f:() => drawEnemy(e) });   // hidden = 鑽進地底 / 飛上天
+  for (const e of rbs) if (!e.dead && e.state !== 'sleep' && e.def.items) e.def.items(e, list);   // 自己畫的 Boss：飛刃、水晶這些有自己腳底位置的東西，一起排前後
   drawMechs(rbs, vis, list, L, addLight);                               // Boss 機制：裂口、水晶、護盾、土丘、影子（world/bossMech.ts）
   for (const c of CAMPS) if (vis(c.x, c.y)) list.push({ x:c.x, y:c.y, f:() => drawCamp(c) });
   for (const d of G.drops) if (vis(d.x, d.y)) { list.push({ x:d.x, y:d.y - 1, f:() => drawDrop(d) }); addLight(L, d.x, d.y - 8, 16 + d.item.rarity * 7, 3); }
